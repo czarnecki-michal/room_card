@@ -76,3 +76,29 @@ test('playbackConflicts returns other playing, ungrouped speakers', () => {
   const confs = ['a', 'b', 'c', 'd'].map((x) => ({ entity: `media_player.${x}` }));
   assert.deepEqual(playbackConflicts(hass, 'media_player.a', confs).map((c) => c.entity), ['media_player.b']);
 });
+
+import { volumeTargets, scaleGroupVolume } from '../../www/floorplan/modules/speaker.js';
+
+test('volumeTargets single vs group', () => {
+  const hass = { states: {
+    'media_player.a': { state: 'playing', attributes: { friendly_name: 'A', volume_level: 0.2, group_members: ['media_player.a', 'media_player.b'] } },
+    'media_player.b': { state: 'playing', attributes: { friendly_name: 'B', volume_level: 0.6, group_members: ['media_player.a', 'media_player.b'] } },
+    'media_player.c': { state: 'idle', attributes: { friendly_name: 'C', volume_level: 0.5 } },
+  } };
+  const confs = [{ entity: 'media_player.a', name: 'Salon' }];
+  assert.deepEqual(volumeTargets(hass, 'media_player.c', confs), {
+    grouped: false, volume: 0.5, members: [{ entity: 'media_player.c', name: 'C', volume: 0.5 }],
+  });
+  const g = volumeTargets(hass, 'media_player.b', confs);
+  assert.equal(g.grouped, true);
+  assert.equal(g.volume, 0.4);
+  assert.deepEqual(g.members.map((m) => m.name), ['Salon', 'B']);
+});
+
+test('scaleGroupVolume keeps proportions and clamps', () => {
+  const m = [{ entity: 'x', volume: 0.2 }, { entity: 'y', volume: 0.6 }];
+  assert.deepEqual(scaleGroupVolume(m, 0.8), [{ entity: 'x', volume_level: 0.4 }, { entity: 'y', volume_level: 1 }]);
+  assert.deepEqual(scaleGroupVolume(m, 0.2), [{ entity: 'x', volume_level: 0.1 }, { entity: 'y', volume_level: 0.3 }]);
+  assert.deepEqual(scaleGroupVolume([{ entity: 'x', volume: 0 }, { entity: 'y', volume: 0 }], 0.3),
+    [{ entity: 'x', volume_level: 0.3 }, { entity: 'y', volume_level: 0.3 }]);
+});

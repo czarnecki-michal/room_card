@@ -6,6 +6,7 @@ import { moduleFor } from './modules/registry.js';
 import { placePopover } from './popover.js';
 import { miniPlayerRows } from './mini-player.js';
 import './modules/speaker.js';
+import { lightGlow, lightModule } from './modules/light.js';
 
 const HOLD_MS = 500;
 
@@ -29,6 +30,8 @@ const CARD_STYLE = `
   .badge:hover { transform:translate(-50%,-50%) scale(1.08); }
   .badge ha-icon { --mdc-icon-size:20px; pointer-events:none; }
   .badge.active { background: var(--primary-color, #4fa3ff); color:#fff; border-color: transparent; }
+  .badge.active.colored { background: var(--on-color); color:#1b2027; box-shadow: 0 0 14px var(--on-color), 0 2px 8px rgba(0,0,0,.45); }
+  .glow { transition: opacity .6s ease; pointer-events:none; mix-blend-mode: screen; }
   .badge.unavailable { opacity:.45; filter:grayscale(1); }
   .badge.pulse::after { content:''; position:absolute; inset:-1px; border-radius:50%;
                         border:2px solid var(--primary-color, #4fa3ff); animation: fp-pulse 1.8s ease-out infinite; }
@@ -165,7 +168,14 @@ class FloorplanCard extends HTMLElement {
 
   _render() {
     const stage = this.shadowRoot.querySelector('.stage');
-    stage.innerHTML = renderPlanSvg(this._plan);
+    const glows = this._config.entities
+      .filter((c) => moduleFor(c) === lightModule)
+      .map((c) => ({ id: c.entity, x: c.x, y: c.y }));
+    stage.innerHTML = renderPlanSvg(this._plan, { glows });
+    this._glows = [...stage.querySelectorAll('circle.glow')].map((circle) => {
+      const grad = stage.querySelector(circle.getAttribute('fill').replace(/^url\((.*)\)$/, '$1'));
+      return { circle, stops: grad ? [...grad.querySelectorAll('stop')] : [], entity: circle.dataset.entity };
+    });
     const vb = viewBox(this._plan);
     this._badges.clear();
     for (const conf of this._config.entities) {
@@ -218,9 +228,18 @@ class FloorplanCard extends HTMLElement {
     });
   }
 
+  _updateGlows() {
+    for (const g of this._glows || []) {
+      const glow = lightGlow(this._hass.states[g.entity]);
+      g.circle.setAttribute('opacity', String(glow.opacity));
+      g.stops.forEach((stop) => stop.setAttribute('stop-color', glow.color));
+    }
+  }
+
   _updateBadges() {
     if (!this._hass) return;
     this._updateMini();
+    this._updateGlows();
     for (const { btn, conf } of this._badges.values()) {
       const stateObj = this._hass.states[conf.entity];
       const b = moduleFor(conf).badge(stateObj, conf);
@@ -229,6 +248,9 @@ class FloorplanCard extends HTMLElement {
       btn.classList.toggle('active', !!b.active);
       btn.classList.toggle('pulse', !!b.pulse);
       btn.classList.toggle('unavailable', !!b.unavailable);
+      btn.classList.toggle('colored', !!(b.active && b.color));
+      if (b.color) btn.style.setProperty('--on-color', b.color);
+      else btn.style.removeProperty('--on-color');
       const name = conf.name || (stateObj && stateObj.attributes.friendly_name) || conf.entity;
       btn.title = stateObj ? `${name}: ${stateObj.state}` : `${conf.entity}: nie znaleziono`;
     }

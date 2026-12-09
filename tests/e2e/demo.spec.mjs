@@ -36,7 +36,7 @@ async function waitServer() {
 let failed = 0;
 async function check(name, fn) {
   try { await fn(); console.log(`ok - ${name}`); }
-  catch (e) { failed++; console.log(`not ok - ${name}\n  ${e.message.split('\n')[0]}`); }
+  catch (e) { failed++; console.log(`not ok - ${name}\n  ${process.env.DEBUG ? e.message : e.message.split('\n')[0]}`); }
 }
 
 try {
@@ -51,7 +51,15 @@ try {
   await card(page, 'svg.plan').waitFor({ timeout: 5000 }).catch(() => {});
 
   await check('plan has 8 rooms', async () => assert.equal(await card(page, 'path.room').count(), 8));
-  await check('5 badges', async () => assert.equal(await card(page, 'button.badge').count(), 5));
+  await check('6 badges', async () => assert.equal(await card(page, 'button.badge').count(), 6));
+  await check('lights glow on the plan in their color', async () => {
+    const op = await card(page, 'circle.glow[data-entity="light.salon"]').getAttribute('opacity');
+    assert.ok(Number(op) > 0.3, `opacity ${op}`);
+    const stop = await card(page, 'circle.glow[data-entity="light.sypialnia"]').evaluate((c) =>
+      c.ownerSVGElement.querySelector(c.getAttribute('fill').slice(4, -1) + ' stop').getAttribute('stop-color'));
+    assert.equal(stop, 'rgb(150,80,255)');
+    assert.ok(await card(page, 'button.badge[data-entity="light.sypialnia"]').evaluate((b) => b.classList.contains('colored')));
+  });
   await check('one pulsing badge', async () => assert.equal(await card(page, 'button.badge.pulse').count(), 1));
   await check('one unavailable badge', async () => assert.equal(await card(page, 'button.badge.unavailable').count(), 1));
   await check('mini player shows what plays and controls it', async () => {
@@ -163,22 +171,55 @@ try {
   });
   await check('join and unjoin another speaker', async () => {
     const box = popup(page, '.group input[data-entity="media_player.salon"]');
+    assert.equal(await popup(page, '.vol-host .volume').count(), 1);
+    assert.equal(await popup(page, '.member-vol').count(), 0);
     await box.check();
     let calls = await page.evaluate(() => window.__calls);
     assert.deepEqual(calls.at(-1), ['media_player', 'join', { group_members: ['media_player.salon'] }, { entity_id: 'media_player.satellite1' }]);
     assert.equal(await box.isChecked(), true);
+    assert.equal(await popup(page, '.group-vol').count(), 1);
+    assert.equal(await popup(page, '.member-vol').count(), 2);
+    await page.evaluate(async () => {
+      const h = window.fakeHass();
+      await h.callService('media_player', 'volume_set', { volume_level: 0.2 }, { entity_id: 'media_player.satellite1' });
+      await h.callService('media_player', 'volume_set', { volume_level: 0.6 }, { entity_id: 'media_player.salon' });
+    });
+    if (shots) await page.screenshot({ path: `${shots}/group-volume.png` });
+    await popup(page, '.group-vol').evaluate((el) => { el.value = '0.8'; el.dispatchEvent(new Event('change')); });
+    await page.waitForTimeout(50);
+    calls = (await page.evaluate(() => window.__calls)).filter((c) => c[1] === 'volume_set').slice(-2);
+    assert.deepEqual(calls.map((c) => [c[3].entity_id, c[2].volume_level]).sort(),
+      [['media_player.salon', 1], ['media_player.satellite1', 0.4]]);
+    await popup(page, '.member-vol[data-entity="media_player.salon"]').evaluate((el) => { el.value = '0.3'; el.dispatchEvent(new Event('change')); });
+    calls = await page.evaluate(() => window.__calls);
+    assert.deepEqual(calls.at(-1), ['media_player', 'volume_set', { volume_level: 0.3 }, { entity_id: 'media_player.salon' }]);
     await box.uncheck();
     calls = await page.evaluate(() => window.__calls);
     assert.deepEqual(calls.at(-1), ['media_player', 'unjoin', {}, { entity_id: 'media_player.salon' }]);
     assert.equal(await box.isChecked(), false);
     await page.keyboard.press('Escape');
   });
-  await check('light tap toggles', async () => {
+  await check('light popup: power, brightness, color, glow follows', async () => {
     const badge = card(page, 'button.badge[data-entity="light.salon"]');
-    const was = await badge.evaluate((b) => b.classList.contains('active'));
+    const glow = card(page, 'circle.glow[data-entity="light.salon"]');
     await badge.click();
-    await page.waitForTimeout(50);
-    assert.equal(await badge.evaluate((b) => b.classList.contains('active')), !was);
+    await popup(page, '.power').waitFor();
+    assert.equal(await popup(page, '.temp').count(), 1);
+    assert.equal(await popup(page, '.sw[data-rgb]').count() > 5, true);
+    await popup(page, '.power').click();
+    let calls = await page.evaluate(() => window.__calls);
+    assert.deepEqual(calls.at(-1).slice(0, 3), ['light', 'turn_off', { entity_id: 'light.salon' }]);
+    assert.equal(await badge.evaluate((b) => b.classList.contains('active')), false);
+    assert.equal(await glow.getAttribute('opacity'), '0');
+    await popup(page, '.bri').evaluate((el) => { el.value = '40'; el.dispatchEvent(new Event('change')); });
+    calls = await page.evaluate(() => window.__calls);
+    assert.deepEqual(calls.at(-1).slice(0, 3), ['light', 'turn_on', { entity_id: 'light.salon', brightness_pct: 40 }]);
+    await popup(page, '.sw[data-rgb="0,200,255"]').click();
+    calls = await page.evaluate(() => window.__calls);
+    assert.deepEqual(calls.at(-1)[2].rgb_color, [0, 200, 255]);
+    assert.equal(await badge.evaluate((b) => b.style.getPropertyValue('--on-color')), 'rgb(0,200,255)');
+    if (shots) await page.screenshot({ path: `${shots}/light-popup.png` });
+    await page.keyboard.press('Escape');
   });
   await check('debug click shows coordinates', async () => {
     await card(page, 'path.room').first().click({ force: true });

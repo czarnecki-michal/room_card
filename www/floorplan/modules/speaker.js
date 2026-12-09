@@ -55,6 +55,37 @@ export function groupCandidates(hass, selfId, entityConfs) {
     });
 }
 
+const round2 = (v) => Math.round(v * 100) / 100;
+
+// What the volume slider controls: the speaker alone, or its whole group.
+export function volumeTargets(hass, selfId, entityConfs = []) {
+  const nameOf = (id) => {
+    const conf = entityConfs.find((c) => c.entity === id);
+    const st = hass.states[id];
+    return (conf && conf.name) || (st && st.attributes.friendly_name) || id;
+  };
+  const volOf = (id) => {
+    const v = hass.states[id] && hass.states[id].attributes.volume_level;
+    return typeof v === 'number' ? v : 0;
+  };
+  const self = hass.states[selfId];
+  const ids = ((self && self.attributes.group_members) || []).filter((id) => hass.states[id]);
+  if (ids.length < 2) {
+    return { grouped: false, volume: volOf(selfId), members: [{ entity: selfId, name: nameOf(selfId), volume: volOf(selfId) }] };
+  }
+  const members = ids.map((id) => ({ entity: id, name: nameOf(id), volume: volOf(id) }));
+  return { grouped: true, volume: round2(members.reduce((s, m) => s + m.volume, 0) / members.length), members };
+}
+
+// New per-member volumes so the group average becomes `target`, keeping proportions.
+export function scaleGroupVolume(members, target) {
+  const avg = members.reduce((s, m) => s + m.volume, 0) / members.length;
+  return members.map((m) => ({
+    entity: m.entity,
+    volume_level: round2(avg <= 0.001 ? target : Math.min(1, Math.max(0, (m.volume * target) / avg))),
+  }));
+}
+
 // Other speakers on the card that are playing and not grouped with `selfId`.
 export function playbackConflicts(hass, selfId, entityConfs) {
   return groupCandidates(hass, selfId, entityConfs).filter((c) => c.playing && !c.joined);
@@ -95,7 +126,14 @@ const STYLE = `
   .controls { display:flex; align-items:center; gap:2px; margin-top:8px; }
   .controls button { background:none; border:0; color:inherit; cursor:pointer; padding:5px; border-radius:50%; display:flex; }
   .controls button:hover { background: rgba(255,255,255,.08); }
-  .controls input { flex:1; min-width:0; accent-color: var(--primary-color, #4fa3ff); }
+  .vol-host { margin-top:10px; }
+  .vol { display:flex; align-items:center; gap:8px; font-size:.82rem; }
+  .vol input { flex:1; min-width:0; accent-color: var(--primary-color, #4fa3ff); }
+  .vol .vl { width:118px; flex:none; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .vol .vl small { opacity:.6; }
+  .vol .pct { width:34px; text-align:right; opacity:.6; font-size:.75rem; }
+  .members { margin:4px 0 0 14px; padding-left:10px; border-left:2px solid rgba(255,255,255,.08); }
+  .vol.member { font-size:.78rem; opacity:.85; }
   h3 { margin: 14px 0 8px; font-size:.72rem; text-transform:uppercase; letter-spacing:.08em; opacity:.6; font-weight:500; }
   .grid { display:flex; gap:10px; overflow-x:auto; scroll-snap-type:x mandatory; padding-bottom:6px;
           scrollbar-width: thin; }
@@ -182,11 +220,10 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-speaker
             <div class="controls">
               <button class="playpause" title="Odtwórz / pauza"><ha-icon icon="mdi:play"></ha-icon></button>
               <button class="next" title="Następny"><ha-icon icon="mdi:skip-next"></ha-icon></button>
-              <ha-icon icon="mdi:volume-medium" style="opacity:.6"></ha-icon>
-              <input class="volume" type="range" min="0" max="1" step="0.01" aria-label="Głośność">
             </div>
           </div>
         </div>
+        <div class="vol-host"></div>
         <div class="alert-host"></div>
         <h3>Ostatnio odtwarzane playlisty</h3>
         <div class="list"></div>
@@ -201,13 +238,6 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-speaker
         else this._startPlayback(run, { resume: true });
       });
       $('.next').addEventListener('click', () => call('media_next_track'));
-      const vol = $('.volume');
-      vol.addEventListener('pointerdown', () => (this._dragging = true));
-      vol.addEventListener('change', () => {
-        this._dragging = false;
-        call('volume_set', { volume_level: Number(vol.value) });
-      });
-      vol.addEventListener('blur', () => (this._dragging = false));
       this._renderList();
     }
 
@@ -302,6 +332,51 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-speaker
       );
     }
 
+    _renderVolume() {
+      const host = this.shadowRoot.querySelector('.vol-host');
+      if (!host) return;
+      const t = volumeTargets(this._hass, this.conf.entity, this.speakers || []);
+      const key = JSON.stringify(t.members.map((m) => [m.entity, m.name]));
+      if (key !== this._volKey) {
+        this._volKey = key;
+        const slider = (cls, entity, label) =>
+          `<input class="${cls}" ${entity ? `data-entity="${escapeHtml(entity)}"` : ''} type="range" min="0" max="1" step="0.01" aria-label="${escapeHtml(label)}">`;
+        host.innerHTML = t.grouped
+          ? `<div class="vol main"><span class="vl">🔊 Grupa <small>(${t.members.length})</small></span>${slider('volume group-vol', null, 'Głośność grupy')}<span class="pct"></span></div>
+             <div class="members">${t.members
+               .map((m) => `<div class="vol member"><span class="vl">${escapeHtml(m.name)}</span>${slider('member-vol', m.entity, m.name)}<span class="pct"></span></div>`)
+               .join('')}</div>`
+          : `<div class="vol main"><span class="vl">🔉 Głośność</span>${slider('volume', null, 'Głośność')}<span class="pct"></span></div>`;
+        host.querySelectorAll('input[type=range]').forEach((input) => {
+          const pct = input.parentElement.querySelector('.pct');
+          input.addEventListener('pointerdown', () => (this._dragging = input));
+          input.addEventListener('input', () => (pct.textContent = `${Math.round(input.value * 100)}%`));
+          input.addEventListener('change', () => {
+            this._dragging = null;
+            const v = Number(input.value);
+            const now = volumeTargets(this._hass, this.conf.entity, this.speakers || []);
+            const targets = input.classList.contains('member-vol')
+              ? [{ entity: input.dataset.entity, volume_level: v }]
+              : now.grouped
+                ? scaleGroupVolume(now.members, v)
+                : [{ entity: this.conf.entity, volume_level: v }];
+            targets.forEach((x) =>
+              this._call('media_player', 'volume_set', { volume_level: x.volume_level }, { entity_id: x.entity }));
+          });
+        });
+      }
+      const set = (input, v) => {
+        if (this._dragging === input || this.shadowRoot.activeElement === input) return;
+        input.value = String(v);
+        input.parentElement.querySelector('.pct').textContent = `${Math.round(v * 100)}%`;
+      };
+      set(host.querySelector('.volume'), t.volume);
+      host.querySelectorAll('.member-vol').forEach((input) => {
+        const m = t.members.find((x) => x.entity === input.dataset.entity);
+        if (m) set(input, m.volume);
+      });
+    }
+
     _renderGroup() {
       const host = this.shadowRoot.querySelector('.group-host');
       if (!host) return;
@@ -343,8 +418,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-speaker
       art.style.backgroundImage = np.picture ? `url("${np.picture}")` : '';
       art.querySelector('ha-icon').style.display = np.picture ? 'none' : '';
       root.querySelector('.playpause ha-icon').setAttribute('icon', np.playing ? 'mdi:pause' : 'mdi:play');
-      const vol = root.querySelector('.volume');
-      if (!this._dragging && root.activeElement !== vol) vol.value = String(np.volume);
+      this._renderVolume();
       this._renderGroup();
       if (this._alert && this._alert.kind === 'stream_limit') this._renderAlert();
       if (this._starting && np.title !== this._starting.title) {

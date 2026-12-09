@@ -9,7 +9,7 @@ test('moduleFor resolves by type, then domain, then default', () => {
   registerModule('speaker', fakeSpeaker);
   assert.equal(moduleFor({ entity: 'media_player.x' }), fakeSpeaker);
   assert.equal(moduleFor({ entity: 'media_player.x', type: 'default' }), defaultModule);
-  assert.equal(moduleFor({ entity: 'light.x' }), defaultModule);
+  assert.equal(moduleFor({ entity: 'switch.x' }), defaultModule);
   assert.equal(moduleFor({ entity: 'light.x', type: 'nope' }), defaultModule);
 });
 

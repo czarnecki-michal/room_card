@@ -36,3 +36,19 @@ test('renderPlanSvg renders rooms, labels, escaping', () => {
   assert.match(svg, /class="window"/);
   assert.match(svg, /class="furniture"[^>]*rotate\(90 30 30\)/);
 });
+
+import { findRoom } from '../../www/floorplan/plan-render.js';
+
+test('findRoom point in polygon', () => {
+  assert.equal(findRoom(plan, 50, 25).id, 'room-1');
+  assert.equal(findRoom(plan, 500, 500), null);
+});
+
+test('renderPlanSvg with glows adds clipped gradient circle', () => {
+  const svg = renderPlanSvg(plan, { glows: [{ id: 'light.a', x: 50, y: 25 }] });
+  assert.match(svg, /<clipPath id="clip-room-1">/);
+  assert.match(svg, /<radialGradient id="glow-0"/);
+  assert.match(svg, /<circle class="glow" data-entity="light.a"[^>]*clip-path="url\(#clip-room-1\)"/);
+  const outside = renderPlanSvg(plan, { glows: [{ id: 'light.b', x: 900, y: 900 }] });
+  assert.doesNotMatch(outside, /clip-path="url/);
+});

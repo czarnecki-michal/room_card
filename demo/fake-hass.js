@@ -31,7 +31,11 @@ let states = {
     entity_id: 'media_player.satellite1', state: 'idle',
     attributes: { friendly_name: 'Satellite1', volume_level: 0.5, supported_features: 524288 | 4096, group_members: ['media_player.satellite1'] },
   },
-  'light.salon': { entity_id: 'light.salon', state: 'on', attributes: { friendly_name: 'Salon' } },
+  'light.salon': { entity_id: 'light.salon', state: 'on', attributes: { friendly_name: 'Salon',
+    supported_color_modes: ['color_temp', 'hs'], color_mode: 'color_temp', brightness: 200, color_temp_kelvin: 2900,
+    min_color_temp_kelvin: 2200, max_color_temp_kelvin: 6500 } },
+  'light.sypialnia': { entity_id: 'light.sypialnia', state: 'on', attributes: { friendly_name: 'Sypialnia',
+    supported_color_modes: ['hs'], color_mode: 'hs', brightness: 140, rgb_color: [150, 80, 255] } },
   'vacuum.robot': { entity_id: 'vacuum.robot', state: 'docked', attributes: { friendly_name: 'Robot' } },
 };
 
@@ -90,6 +94,13 @@ function makeHass() {
         next.state = 'playing';
       }
       if (service === 'media_stop') next.state = 'idle';
+      if (domain === 'light' && service === 'turn_off') next.state = 'off';
+      if (domain === 'light' && service === 'turn_on') {
+        next.state = 'on';
+        if (data.brightness_pct) next.attributes.brightness = Math.round((data.brightness_pct / 100) * 255);
+        if (data.rgb_color) Object.assign(next.attributes, { rgb_color: data.rgb_color, color_temp_kelvin: undefined });
+        if (data.color_temp_kelvin) Object.assign(next.attributes, { color_temp_kelvin: data.color_temp_kelvin, rgb_color: undefined });
+      }
       if (service === 'media_play_pause') next.state = s.state === 'playing' ? 'paused' : 'playing';
       if (service === 'volume_set') next.attributes.volume_level = data.volume_level;
       states = { ...states, [id]: next };

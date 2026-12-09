@@ -5,7 +5,7 @@
 import { defaultModule } from './default.js';
 
 const modules = new Map([['default', defaultModule]]);
-const DOMAIN_MODULES = { media_player: 'speaker' };
+const DOMAIN_MODULES = { media_player: 'speaker', light: 'light' };
 
 export function registerModule(name, mod) {
   modules.set(name, mod);

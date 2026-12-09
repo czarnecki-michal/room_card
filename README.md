@@ -19,8 +19,16 @@ otwierają popup z paskiem „teraz gra” i ostatnio odtwarzanymi playlistami.
 - **Mini player** pod planem pokazuje, co gra albo jest wstrzymane: okładkę,
   tytuł i głośniki (grupa w jednym wierszu). Ma przyciski play/pauza i
   następny utwór, a klik w wiersz otwiera popup głośnika.
-- Klik w światło, przełącznik, wiatrak, nawilżacz albo `input_boolean` włącza
-  lub wyłącza encję.
+- Klik w światło z regulacją jasności otwiera popup z włącznikiem, jasnością,
+  barwą bieli i kolorami (gotowe próbki i własny kolor). Popup pokazuje tylko
+  to, co dana lampa obsługuje. Włączone światło **rozświetla swój pokój na
+  planie** w swoim kolorze, z siłą zależną od jasności, a ikona przyjmuje jego
+  kolor.
+- Klik w zwykłe światło wł./wył., przełącznik, wiatrak, nawilżacz albo
+  `input_boolean` włącza lub wyłącza encję.
+- Głośność w popupie głośnika: pojedynczy głośnik ma jeden suwak. Głośnik w
+  grupie ma suwak **Grupa**, który zmienia wszystkie proporcjonalnie, oraz
+  osobny suwak dla każdego członka grupy.
 - Klik w pozostałe encje oraz przytrzymanie (0,5 s) dowolnej ikony otwiera
   standardowe okno „więcej informacji”.
 
