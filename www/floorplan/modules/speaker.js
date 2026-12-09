@@ -1,6 +1,6 @@
 // Speaker module: Music Assistant media_player with a "recently played playlists" popup.
 import { registerModule } from './registry.js';
-import { findMaEntryId, recentPlaylists, playPlaylist } from '../ma-api.js';
+import { findMaEntryId, recentPlaylists } from '../ma-api.js';
 import { escapeHtml } from '../plan-render.js';
 
 export function nowPlaying(stateObj) {
@@ -53,6 +53,11 @@ export function groupCandidates(hass, selfId, entityConfs) {
         canGroup: canSelf && (st.attributes.supported_features & GROUPING) !== 0,
       };
     });
+}
+
+// Other speakers on the card that are playing and not grouped with `selfId`.
+export function playbackConflicts(hass, selfId, entityConfs) {
+  return groupCandidates(hass, selfId, entityConfs).filter((c) => c.playing && !c.joined);
 }
 
 export const speakerModule = {
@@ -189,7 +194,12 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-speaker
       const $ = (s) => this.shadowRoot.querySelector(s);
       const call = (service, data = {}) =>
         this._call('media_player', service, { entity_id: this.conf.entity, ...data });
-      $('.playpause').addEventListener('click', () => call('media_play_pause'));
+      $('.playpause').addEventListener('click', () => {
+        const playing = nowPlaying(this._stateObj).playing;
+        const run = () => this._call('media_player', 'media_play_pause', { entity_id: this.conf.entity }, undefined, run);
+        if (playing) run();
+        else this._startPlayback(run, { resume: true });
+      });
       $('.next').addEventListener('click', () => call('media_next_track'));
       const vol = $('.volume');
       vol.addEventListener('pointerdown', () => (this._dragging = true));
@@ -202,16 +212,40 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-speaker
     }
 
     // Calls a service; failures become an inline alert instead of an unhandled rejection.
-    async _call(domain, service, data = {}, target) {
+    async _call(domain, service, data = {}, target, retry = null) {
       try {
-        await this._hass.callService(domain, service, data, target);
+        // 5th argument: notifyOnError=false — the popup shows its own message.
+        await this._hass.callService(domain, service, data, target, false);
         this._setAlert(null);
         return true;
       } catch (err) {
         console.warn(`floorplan-card: ${domain}.${service} failed`, err);
-        this._setAlert(friendlyError(err));
+        this._setAlert({ ...friendlyError(err), retry });
         return false;
       }
+    }
+
+    // Starts playback via `run` (an async fn returning true/false), asking first when
+    // another speaker on the card is already playing (Spotify allows one stream).
+    _startPlayback(run, { resume = false } = {}) {
+      const conflicts = playbackConflicts(this._hass, this.conf.entity, this.speakers || []);
+      if (!conflicts.length) return run();
+      const names = conflicts.map((c) => c.name).join(', ');
+      this._setAlert({
+        kind: 'conflict',
+        text: `${names} już gra. Spotify pozwala na 1 strumień naraz – co zrobić?`,
+        retry: run,
+        resume,
+      });
+      return Promise.resolve(false);
+    }
+
+    async _stopOthersAndRun(sources, run) {
+      for (const source of sources) {
+        const ok = await this._call('media_player', 'media_stop', {}, { entity_id: source });
+        if (!ok) return false;
+      }
+      return run();
     }
 
     _setAlert(alert) {
@@ -229,13 +263,17 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-speaker
         return;
       }
       const self = this.conf.entity;
-      const others = a.kind === 'stream_limit'
-        ? groupCandidates(this._hass, self, this.speakers || []).filter((c) => c.playing)
+      const others = a.kind === 'stream_limit' || a.kind === 'conflict'
+        ? groupCandidates(this._hass, self, this.speakers || []).filter((c) => c.playing && !c.joined)
         : [];
-      const actions = others
-        .map((o) => `<button class="primary" data-action="transfer" data-source="${escapeHtml(o.entity)}">Przenieś z: ${escapeHtml(o.name)}</button>
-          ${o.canGroup ? `<button data-action="join" data-source="${escapeHtml(o.entity)}">Graj razem z: ${escapeHtml(o.name)}</button>` : ''}`)
-        .join('');
+      const btn = (action, o, label, primary = false) =>
+        `<button class="${primary ? 'primary' : ''}" data-action="${action}" data-source="${escapeHtml(o ? o.entity : '')}">${escapeHtml(label)}</button>`;
+      const actions = [
+        ...others.map((o) => (a.retry ? btn('stop-play', o, `Zatrzymaj ${o.name} i graj tutaj`, true) : '')),
+        ...others.map((o) => (!a.retry || a.resume ? btn('transfer', o, `Przenieś z: ${o.name}`, !a.retry) : '')),
+        ...others.map((o) => (o.canGroup ? btn('join', o, `Graj razem z: ${o.name}`) : '')),
+        a.kind === 'conflict' ? btn('force', null, 'Graj mimo to') : '',
+      ].join('');
       const key = a.text + actions;
       if (key === this._alertKey) return;
       this._alertKey = key;
@@ -247,10 +285,18 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-speaker
       host.querySelectorAll('button[data-action]').forEach((b) =>
         b.addEventListener('click', () => {
           const source = b.dataset.source;
-          if (b.dataset.action === 'transfer') {
+          const action = b.dataset.action;
+          const retry = a.retry;
+          if (action === 'transfer') {
             this._call('music_assistant', 'transfer_queue', { source_player: source, auto_play: true }, { entity_id: self });
-          } else {
+          } else if (action === 'join') {
             this._call('media_player', 'join', { group_members: [self] }, { entity_id: source });
+          } else if (action === 'stop-play') {
+            this._setAlert(null);
+            this._stopOthersAndRun([source], retry);
+          } else if (action === 'force') {
+            this._setAlert(null);
+            retry();
           }
         }),
       );
@@ -332,14 +378,24 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-speaker
             host.querySelectorAll('.tile.starting').forEach((t) => t.classList.remove('starting'));
             tile.classList.add('starting');
             this._starting = { uri: item.uri, title: nowPlaying(this._stateObj).title };
-            playPlaylist(this._hass, this.conf.entity, item.uri).then(
-              () => this._setAlert(null),
-              (err) => {
+            const run = () =>
+              this._call(
+                'music_assistant', 'play_media',
+                { media_id: item.uri, media_type: 'playlist', enqueue: 'replace' },
+                { entity_id: this.conf.entity }, run,
+              ).then((ok) => {
+                if (!ok) {
+                  tile.classList.remove('starting');
+                  this._starting = null;
+                }
+                return ok;
+              });
+            this._startPlayback(run).then((started) => {
+              if (started === false && this._alert && this._alert.kind === 'conflict') {
                 tile.classList.remove('starting');
                 this._starting = null;
-                this._setAlert(friendlyError(err));
-              },
-            );
+              }
+            });
           }),
         );
       }

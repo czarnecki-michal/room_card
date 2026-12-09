@@ -89,6 +89,7 @@ function makeHass() {
         Object.assign(next.attributes, { media_title: `${p.name} – utwór 1`, media_artist: 'Music Assistant', entity_picture: p.image });
         next.state = 'playing';
       }
+      if (service === 'media_stop') next.state = 'idle';
       if (service === 'media_play_pause') next.state = s.state === 'playing' ? 'paused' : 'playing';
       if (service === 'volume_set') next.attributes.volume_level = data.volume_level;
       states = { ...states, [id]: next };

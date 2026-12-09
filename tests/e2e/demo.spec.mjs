@@ -106,17 +106,46 @@ try {
     await b.click();
     assert.equal(await page.locator('.fp-popup-host').count(), 0);
   });
-  await check('stream limit error shows friendly alert with transfer action', async () => {
+  await check('play on 2nd speaker while 1st plays asks first, transfer works', async () => {
     await card(page, 'button.badge[data-entity="media_player.satellite1"]').click();
+    await popup(page, '.tile').first().waitFor();
+    const before = (await page.evaluate(() => window.__calls)).length;
     await popup(page, '.playpause').click();
     await popup(page, '.alert').waitFor();
-    assert.match(await popup(page, '.alert').innerText(), /1 strumień/);
+    assert.match(await popup(page, '.alert').innerText(), /Salon.*już gra/s);
+    assert.equal((await page.evaluate(() => window.__calls)).length, before, 'nothing called before choosing');
     await popup(page, '.alert button[data-action="transfer"][data-source="media_player.salon"]').click();
     const calls = await page.evaluate(() => window.__calls);
     const t = calls.find((c) => c[1] === 'transfer_queue');
     assert.deepEqual(t, ['music_assistant', 'transfer_queue', { source_player: 'media_player.salon', auto_play: true }, { entity_id: 'media_player.satellite1' }]);
     assert.equal(await popup(page, '.alert').count(), 0);
     assert.equal(await card(page, 'button.badge.pulse').getAttribute('data-entity'), 'media_player.satellite1');
+  });
+  await check('playlist on other speaker: stop there and play here', async () => {
+    await page.keyboard.press('Escape');
+    await card(page, 'button.badge[data-entity="media_player.salon"]').click();
+    await popup(page, '.tile').first().waitFor();
+    await popup(page, '.tile').nth(2).click();
+    await popup(page, '.alert button[data-action="stop-play"][data-source="media_player.satellite1"]').click();
+    await page.waitForTimeout(100);
+    const calls = (await page.evaluate(() => window.__calls)).slice(-2);
+    assert.deepEqual(calls[0], ['media_player', 'media_stop', {}, { entity_id: 'media_player.satellite1' }]);
+    assert.equal(calls[1][1], 'play_media');
+    assert.equal(calls[1][2].media_id, 'library://playlist/3');
+    assert.equal(await card(page, 'button.badge.pulse').getAttribute('data-entity'), 'media_player.salon');
+    assert.equal(await popup(page, '.alert').count(), 0);
+  });
+  await check('force play hits stream limit, alert offers stop and retry', async () => {
+    await page.keyboard.press('Escape');
+    await card(page, 'button.badge[data-entity="media_player.satellite1"]').click();
+    await popup(page, '.tile').first().waitFor();
+    await popup(page, '.tile').nth(0).click();
+    await popup(page, '.alert button[data-action="force"]').click();
+    await popup(page, '.alert').filter({ hasText: '1 strumień' }).waitFor();
+    await popup(page, '.alert button[data-action="stop-play"][data-source="media_player.salon"]').click();
+    await page.waitForTimeout(100);
+    assert.equal(await card(page, 'button.badge.pulse').getAttribute('data-entity'), 'media_player.satellite1');
+    assert.equal(await popup(page, '.alert').count(), 0);
   });
   await check('join and unjoin another speaker', async () => {
     const box = popup(page, '.group input[data-entity="media_player.salon"]');

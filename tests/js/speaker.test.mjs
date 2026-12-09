@@ -61,3 +61,18 @@ test('groupCandidates lists other configured speakers with join state', () => {
     { entity: 'media_player.c', name: 'C', joined: false, playing: false, title: '', canGroup: false },
   ]);
 });
+
+import { playbackConflicts } from '../../www/floorplan/modules/speaker.js';
+
+test('playbackConflicts returns other playing, ungrouped speakers', () => {
+  const hass = {
+    states: {
+      'media_player.a': { state: 'idle', attributes: { group_members: ['media_player.a'] } },
+      'media_player.b': { state: 'playing', attributes: { friendly_name: 'B' } },
+      'media_player.c': { state: 'playing', attributes: { group_members: ['media_player.c', 'media_player.a'] } },
+      'media_player.d': { state: 'paused', attributes: {} },
+    },
+  };
+  const confs = ['a', 'b', 'c', 'd'].map((x) => ({ entity: `media_player.${x}` }));
+  assert.deepEqual(playbackConflicts(hass, 'media_player.a', confs).map((c) => c.entity), ['media_player.b']);
+});
