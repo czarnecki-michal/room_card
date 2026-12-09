@@ -341,12 +341,12 @@ function addEntity(config, entityId) {
 }
 function moveEntity(config, index, x, y) {
   const b = config.plan_data.bounds;
-  const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
+  const clamp2 = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
   const next = clone(config);
   next.entities[index] = {
     ...next.entities[index],
-    x: Math.round(clamp(x, b.minX, b.maxX)),
-    y: Math.round(clamp(y, b.minY, b.maxY))
+    x: Math.round(clamp2(x, b.minX, b.maxX)),
+    y: Math.round(clamp2(y, b.minY, b.maxY))
   };
   return next;
 }
@@ -644,6 +644,29 @@ var init_floorplan_card_editor = __esm({
 init_plan_render();
 init_registry();
 
+// www/floorplan/popover.js
+var clamp = (v, lo, hi) => Math.min(Math.max(v, lo), Math.max(lo, hi));
+function placePopover(a, size, vp, { margin = 8, gap = 12 } = {}) {
+  const cx = (a.left + a.right) / 2;
+  const cy = (a.top + a.bottom) / 2;
+  const { width: w, height: h } = size;
+  const horizontal = (top, side) => {
+    const left = clamp(cx - w / 2, margin, vp.width - w - margin);
+    return { left, top, side, arrow: clamp(cx - left, 16, w - 16) };
+  };
+  const vertical = (left, side) => {
+    const top = clamp(cy - h / 2, margin, vp.height - h - margin);
+    return { left, top, side, arrow: clamp(cy - top, 16, h - 16) };
+  };
+  const above = a.top - gap - h;
+  if (above >= margin) return horizontal(above, "top");
+  const below = a.bottom + gap;
+  if (below + h <= vp.height - margin) return horizontal(below, "bottom");
+  if (a.right + gap + w <= vp.width - margin) return vertical(a.right + gap, "right");
+  if (a.left - gap - w >= margin) return vertical(a.left - gap - w, "left");
+  return horizontal(clamp(below, margin, vp.height - h - margin), "bottom");
+}
+
 // www/floorplan/modules/speaker.js
 init_registry();
 
@@ -711,36 +734,36 @@ var speakerModule = {
     el.conf = ctx.conf;
     el.entryId = ctx.card.maEntryId || null;
     el.hass = ctx.hass;
-    ctx.card.openPopup(el);
-    el.load();
+    if (ctx.card.openPopup(el, ctx.anchor)) el.load();
   }
 };
 registerModule("speaker", speakerModule);
 var STYLE = `
   :host { display:block; color: var(--primary-text-color, #e6e9ee); font-family: var(--paper-font-body1_-_font-family, inherit); }
-  h2 { margin: 0 40px 14px 0; font-size: 1.15rem; font-weight: 500; }
-  .np { display:flex; gap:14px; align-items:center; padding:12px; border-radius:16px;
-        background: rgba(255,255,255,.05); }
-  .np .art { width:64px; height:64px; border-radius:12px; flex:none; background:#2b333e center/cover no-repeat;
+  h2 { margin: 0 36px 10px 0; font-size: 1rem; font-weight: 500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .np { display:flex; gap:12px; align-items:center; }
+  .np .art { width:52px; height:52px; border-radius:10px; flex:none; background:#2b333e center/cover no-repeat;
              display:flex; align-items:center; justify-content:center; color:#7d8794; }
   .np .meta { flex:1; min-width:0; }
-  .np .title { font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .np .artist { opacity:.65; font-size:.9rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .controls { display:flex; align-items:center; gap:6px; margin-top:6px; }
-  .controls button { background:none; border:0; color:inherit; cursor:pointer; padding:6px; border-radius:50%; display:flex; }
+  .np .title { font-weight:500; font-size:.95rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .np .artist { opacity:.65; font-size:.82rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .controls { display:flex; align-items:center; gap:2px; margin-top:8px; }
+  .controls button { background:none; border:0; color:inherit; cursor:pointer; padding:5px; border-radius:50%; display:flex; }
   .controls button:hover { background: rgba(255,255,255,.08); }
-  .controls input { flex:1; accent-color: var(--primary-color, #4fa3ff); }
-  h3 { margin: 18px 0 10px; font-size:.8rem; text-transform:uppercase; letter-spacing:.08em; opacity:.6; font-weight:500; }
-  .grid { display:grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap:12px; }
-  .tile { background:none; border:0; padding:0; color:inherit; cursor:pointer; text-align:left; font:inherit; }
-  .tile .cover { aspect-ratio:1; border-radius:12px; background:#2b333e center/cover no-repeat;
+  .controls input { flex:1; min-width:0; accent-color: var(--primary-color, #4fa3ff); }
+  h3 { margin: 14px 0 8px; font-size:.72rem; text-transform:uppercase; letter-spacing:.08em; opacity:.6; font-weight:500; }
+  .grid { display:flex; gap:10px; overflow-x:auto; scroll-snap-type:x mandatory; padding-bottom:6px;
+          scrollbar-width: thin; }
+  .tile { flex:none; width:84px; scroll-snap-align:start; background:none; border:0; padding:0; color:inherit;
+          cursor:pointer; text-align:left; font:inherit; }
+  .tile .cover { width:84px; height:84px; border-radius:10px; background:#2b333e center/cover no-repeat;
                  display:flex; align-items:center; justify-content:center; color:#7d8794;
                  transition: transform .15s ease, box-shadow .15s ease; }
-  .tile:hover .cover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(0,0,0,.35); }
+  .tile:hover .cover { transform: translateY(-2px); box-shadow: 0 6px 14px rgba(0,0,0,.35); }
   .tile.starting .cover { box-shadow: 0 0 0 3px var(--primary-color, #4fa3ff); }
-  .tile .name { margin-top:6px; font-size:.85rem; line-height:1.25; display:-webkit-box; -webkit-line-clamp:2;
+  .tile .name { margin-top:5px; font-size:.75rem; line-height:1.2; display:-webkit-box; -webkit-line-clamp:2;
                 -webkit-box-orient:vertical; overflow:hidden; }
-  .msg { opacity:.65; padding:16px 4px; }
+  .msg { opacity:.65; padding:10px 2px; font-size:.85rem; }
 `;
 if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-speaker-popup")) {
   class FloorplanSpeakerPopup extends HTMLElement {
@@ -892,21 +915,28 @@ var CARD_STYLE = `
            background:rgba(0,0,0,.7); color:#ffd166; pointer-events:none; }
 `;
 var POPUP_STYLE = `
-  .fp-overlay { position:fixed; inset:0; z-index:9999; display:flex; align-items:center; justify-content:center;
-                background:rgba(0,0,0,.55); backdrop-filter: blur(3px); animation: fp-fade .15s ease; }
-  .fp-dialog { position:relative; width:min(560px, calc(100vw - 32px)); max-height:85vh; overflow:auto;
-               box-sizing:border-box; padding:20px; border-radius:24px;
-               background: var(--card-background-color, #1f252d); box-shadow: 0 20px 60px rgba(0,0,0,.5);
-               animation: fp-rise .18s ease; }
-  .fp-close { position:absolute; top:12px; right:12px; width:36px; height:36px; border-radius:50%; border:0;
+  .fp-pop { position:fixed; z-index:9999; left:0; top:0; animation: fp-pop .14s ease-out; }
+  .fp-dialog { position:relative; box-sizing:border-box; width:min(340px, calc(100vw - 16px));
+               max-height:min(70vh, 480px); overflow:auto; padding:14px; border-radius:18px;
+               background: var(--card-background-color, #1f252d); border:1px solid rgba(255,255,255,.08);
+               box-shadow: 0 12px 40px rgba(0,0,0,.55); overscroll-behavior: contain; }
+  .fp-arrow { position:absolute; width:14px; height:14px; background: var(--card-background-color, #1f252d);
+              border:1px solid rgba(255,255,255,.08); transform: rotate(45deg); }
+  .fp-pop.top .fp-arrow { bottom:-7px; left: calc(var(--arrow) - 7px); border-top:0; border-left:0; }
+  .fp-pop.bottom .fp-arrow { top:-7px; left: calc(var(--arrow) - 7px); border-bottom:0; border-right:0; }
+  .fp-pop.right .fp-arrow { left:-7px; top: calc(var(--arrow) - 7px); border-top:0; border-right:0; }
+  .fp-pop.left .fp-arrow { right:-7px; top: calc(var(--arrow) - 7px); border-bottom:0; border-left:0; }
+  .fp-pop.top .fp-arrow, .fp-pop.bottom .fp-arrow, .fp-pop.left .fp-arrow, .fp-pop.right .fp-arrow { z-index:1; }
+  .fp-close { position:absolute; top:8px; right:8px; width:30px; height:30px; border-radius:50%; border:0; z-index:2;
               background:rgba(255,255,255,.06); color: var(--primary-text-color, #e6e9ee); cursor:pointer;
-              display:flex; align-items:center; justify-content:center; }
-  @media (max-width: 600px) {
-    .fp-overlay { align-items:stretch; }
-    .fp-dialog { width:100vw; max-height:none; height:100%; border-radius:0; }
-  }
-  @keyframes fp-fade { from { opacity:0; } }
-  @keyframes fp-rise { from { transform: translateY(12px); opacity:0; } }
+              display:flex; align-items:center; justify-content:center; --mdc-icon-size:18px; }
+  .fp-pop.sheet { left:0 !important; right:0; top:auto !important; bottom:0; animation: fp-sheet .2s ease-out; }
+  .fp-pop.sheet .fp-dialog { width:100vw; max-height:60vh; border-radius:20px 20px 0 0; padding:16px 16px 20px; }
+  .fp-pop.sheet .fp-arrow { display:none; }
+  .fp-pop.sheet .fp-dialog::before { content:''; display:block; width:40px; height:4px; border-radius:2px;
+              background:rgba(255,255,255,.2); margin:-6px auto 10px; }
+  @keyframes fp-pop { from { opacity:0; transform: scale(.96); } }
+  @keyframes fp-sheet { from { transform: translateY(100%); } }
 `;
 var FloorplanCard = class extends HTMLElement {
   constructor() {
@@ -1037,7 +1067,7 @@ var FloorplanCard = class extends HTMLElement {
       if (!this._hass) return;
       const stateObj = this._hass.states[conf.entity];
       if (!stateObj) return this.fireMoreInfo(conf.entity);
-      moduleFor(conf).tap({ hass: this._hass, conf, stateObj, card: this });
+      moduleFor(conf).tap({ hass: this._hass, conf, stateObj, card: this, anchor: btn });
     });
   }
   _bindDebug(stage) {
@@ -1060,31 +1090,68 @@ var FloorplanCard = class extends HTMLElement {
       new CustomEvent("hass-more-info", { bubbles: true, composed: true, detail: { entityId } })
     );
   }
-  openPopup(content) {
+  // Opens `content` in a small popover next to `anchor` (bottom sheet on narrow screens).
+  // Returns false when the popover for this anchor was already open (it is closed instead).
+  openPopup(content, anchor = null) {
+    if (this._popup && anchor && this._popup.anchor === anchor) {
+      this.closePopup();
+      return false;
+    }
     this.closePopup();
     const host = document.createElement("div");
     host.className = "fp-popup-host";
     const root = host.attachShadow({ mode: "open" });
     root.innerHTML = `<style>${POPUP_STYLE}</style>
-      <div class="fp-overlay"><div class="fp-dialog" role="dialog" aria-modal="true">
+      <div class="fp-pop" role="dialog"><div class="fp-arrow"></div><div class="fp-dialog">
         <button class="fp-close" aria-label="Zamknij"><ha-icon icon="mdi:close"></ha-icon></button>
       </div></div>`;
-    root.querySelector(".fp-dialog").appendChild(content);
-    root.querySelector(".fp-overlay").addEventListener("click", (e) => {
-      if (e.target.classList.contains("fp-overlay")) this.closePopup();
-    });
+    const pop = root.querySelector(".fp-pop");
+    const dialog = root.querySelector(".fp-dialog");
+    dialog.appendChild(content);
     root.querySelector(".fp-close").addEventListener("click", () => this.closePopup());
     const onKey = (e) => {
       if (e.key === "Escape") this.closePopup();
     };
+    const onDown = (e) => {
+      const path = e.composedPath();
+      if (path.includes(host) || anchor && path.includes(anchor)) return;
+      this.closePopup();
+    };
+    const place = () => {
+      const sheet = window.innerWidth < 600 || !anchor;
+      pop.classList.toggle("sheet", sheet);
+      if (sheet) return;
+      const p = placePopover(
+        anchor.getBoundingClientRect(),
+        { width: dialog.offsetWidth, height: dialog.offsetHeight },
+        { width: window.innerWidth, height: window.innerHeight }
+      );
+      pop.classList.remove("top", "bottom", "left", "right");
+      pop.classList.add(p.side);
+      pop.style.left = `${p.left}px`;
+      pop.style.top = `${p.top}px`;
+      pop.style.setProperty("--arrow", `${p.arrow}px`);
+    };
     document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onDown, true);
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(place) : null;
     document.body.appendChild(host);
-    this._popup = { host, content, onKey };
+    place();
+    if (ro) ro.observe(dialog);
+    this._popup = { host, content, anchor, onKey, onDown, place, ro };
+    return true;
   }
   closePopup() {
-    if (!this._popup) return;
-    document.removeEventListener("keydown", this._popup.onKey);
-    this._popup.host.remove();
+    const p = this._popup;
+    if (!p) return;
+    document.removeEventListener("keydown", p.onKey);
+    document.removeEventListener("pointerdown", p.onDown, true);
+    window.removeEventListener("resize", p.place);
+    window.removeEventListener("scroll", p.place, true);
+    if (p.ro) p.ro.disconnect();
+    p.host.remove();
     this._popup = null;
   }
   disconnectedCallback() {

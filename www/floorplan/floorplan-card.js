@@ -3,6 +3,7 @@
 // /local/floorplan/floorplan-card.js as a "JavaScript module" dashboard resource.
 import { renderPlanSvg, viewBox, toPercent, escapeHtml } from './plan-render.js';
 import { moduleFor } from './modules/registry.js';
+import { placePopover } from './popover.js';
 import './modules/speaker.js';
 
 const HOLD_MS = 500;
@@ -38,21 +39,28 @@ const CARD_STYLE = `
 `;
 
 const POPUP_STYLE = `
-  .fp-overlay { position:fixed; inset:0; z-index:9999; display:flex; align-items:center; justify-content:center;
-                background:rgba(0,0,0,.55); backdrop-filter: blur(3px); animation: fp-fade .15s ease; }
-  .fp-dialog { position:relative; width:min(560px, calc(100vw - 32px)); max-height:85vh; overflow:auto;
-               box-sizing:border-box; padding:20px; border-radius:24px;
-               background: var(--card-background-color, #1f252d); box-shadow: 0 20px 60px rgba(0,0,0,.5);
-               animation: fp-rise .18s ease; }
-  .fp-close { position:absolute; top:12px; right:12px; width:36px; height:36px; border-radius:50%; border:0;
+  .fp-pop { position:fixed; z-index:9999; left:0; top:0; animation: fp-pop .14s ease-out; }
+  .fp-dialog { position:relative; box-sizing:border-box; width:min(340px, calc(100vw - 16px));
+               max-height:min(70vh, 480px); overflow:auto; padding:14px; border-radius:18px;
+               background: var(--card-background-color, #1f252d); border:1px solid rgba(255,255,255,.08);
+               box-shadow: 0 12px 40px rgba(0,0,0,.55); overscroll-behavior: contain; }
+  .fp-arrow { position:absolute; width:14px; height:14px; background: var(--card-background-color, #1f252d);
+              border:1px solid rgba(255,255,255,.08); transform: rotate(45deg); }
+  .fp-pop.top .fp-arrow { bottom:-7px; left: calc(var(--arrow) - 7px); border-top:0; border-left:0; }
+  .fp-pop.bottom .fp-arrow { top:-7px; left: calc(var(--arrow) - 7px); border-bottom:0; border-right:0; }
+  .fp-pop.right .fp-arrow { left:-7px; top: calc(var(--arrow) - 7px); border-top:0; border-right:0; }
+  .fp-pop.left .fp-arrow { right:-7px; top: calc(var(--arrow) - 7px); border-bottom:0; border-left:0; }
+  .fp-pop.top .fp-arrow, .fp-pop.bottom .fp-arrow, .fp-pop.left .fp-arrow, .fp-pop.right .fp-arrow { z-index:1; }
+  .fp-close { position:absolute; top:8px; right:8px; width:30px; height:30px; border-radius:50%; border:0; z-index:2;
               background:rgba(255,255,255,.06); color: var(--primary-text-color, #e6e9ee); cursor:pointer;
-              display:flex; align-items:center; justify-content:center; }
-  @media (max-width: 600px) {
-    .fp-overlay { align-items:stretch; }
-    .fp-dialog { width:100vw; max-height:none; height:100%; border-radius:0; }
-  }
-  @keyframes fp-fade { from { opacity:0; } }
-  @keyframes fp-rise { from { transform: translateY(12px); opacity:0; } }
+              display:flex; align-items:center; justify-content:center; --mdc-icon-size:18px; }
+  .fp-pop.sheet { left:0 !important; right:0; top:auto !important; bottom:0; animation: fp-sheet .2s ease-out; }
+  .fp-pop.sheet .fp-dialog { width:100vw; max-height:60vh; border-radius:20px 20px 0 0; padding:16px 16px 20px; }
+  .fp-pop.sheet .fp-arrow { display:none; }
+  .fp-pop.sheet .fp-dialog::before { content:''; display:block; width:40px; height:4px; border-radius:2px;
+              background:rgba(255,255,255,.2); margin:-6px auto 10px; }
+  @keyframes fp-pop { from { opacity:0; transform: scale(.96); } }
+  @keyframes fp-sheet { from { transform: translateY(100%); } }
 `;
 
 class FloorplanCard extends HTMLElement {
@@ -194,7 +202,7 @@ class FloorplanCard extends HTMLElement {
       if (!this._hass) return;
       const stateObj = this._hass.states[conf.entity];
       if (!stateObj) return this.fireMoreInfo(conf.entity);
-      moduleFor(conf).tap({ hass: this._hass, conf, stateObj, card: this });
+      moduleFor(conf).tap({ hass: this._hass, conf, stateObj, card: this, anchor: btn });
     });
   }
 
@@ -220,32 +228,69 @@ class FloorplanCard extends HTMLElement {
     );
   }
 
-  openPopup(content) {
+  // Opens `content` in a small popover next to `anchor` (bottom sheet on narrow screens).
+  // Returns false when the popover for this anchor was already open (it is closed instead).
+  openPopup(content, anchor = null) {
+    if (this._popup && anchor && this._popup.anchor === anchor) {
+      this.closePopup();
+      return false;
+    }
     this.closePopup();
     const host = document.createElement('div');
     host.className = 'fp-popup-host';
     const root = host.attachShadow({ mode: 'open' });
     root.innerHTML = `<style>${POPUP_STYLE}</style>
-      <div class="fp-overlay"><div class="fp-dialog" role="dialog" aria-modal="true">
+      <div class="fp-pop" role="dialog"><div class="fp-arrow"></div><div class="fp-dialog">
         <button class="fp-close" aria-label="Zamknij"><ha-icon icon="mdi:close"></ha-icon></button>
       </div></div>`;
-    root.querySelector('.fp-dialog').appendChild(content);
-    root.querySelector('.fp-overlay').addEventListener('click', (e) => {
-      if (e.target.classList.contains('fp-overlay')) this.closePopup();
-    });
+    const pop = root.querySelector('.fp-pop');
+    const dialog = root.querySelector('.fp-dialog');
+    dialog.appendChild(content);
     root.querySelector('.fp-close').addEventListener('click', () => this.closePopup());
     const onKey = (e) => {
       if (e.key === 'Escape') this.closePopup();
     };
+    const onDown = (e) => {
+      const path = e.composedPath();
+      if (path.includes(host) || (anchor && path.includes(anchor))) return;
+      this.closePopup();
+    };
+    const place = () => {
+      const sheet = window.innerWidth < 600 || !anchor;
+      pop.classList.toggle('sheet', sheet);
+      if (sheet) return;
+      const p = placePopover(
+        anchor.getBoundingClientRect(),
+        { width: dialog.offsetWidth, height: dialog.offsetHeight },
+        { width: window.innerWidth, height: window.innerHeight },
+      );
+      pop.classList.remove('top', 'bottom', 'left', 'right');
+      pop.classList.add(p.side);
+      pop.style.left = `${p.left}px`;
+      pop.style.top = `${p.top}px`;
+      pop.style.setProperty('--arrow', `${p.arrow}px`);
+    };
     document.addEventListener('keydown', onKey);
+    document.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(place) : null;
     document.body.appendChild(host);
-    this._popup = { host, content, onKey };
+    place();
+    if (ro) ro.observe(dialog);
+    this._popup = { host, content, anchor, onKey, onDown, place, ro };
+    return true;
   }
 
   closePopup() {
-    if (!this._popup) return;
-    document.removeEventListener('keydown', this._popup.onKey);
-    this._popup.host.remove();
+    const p = this._popup;
+    if (!p) return;
+    document.removeEventListener('keydown', p.onKey);
+    document.removeEventListener('pointerdown', p.onDown, true);
+    window.removeEventListener('resize', p.place);
+    window.removeEventListener('scroll', p.place, true);
+    if (p.ro) p.ro.disconnect();
+    p.host.remove();
     this._popup = null;
   }
 

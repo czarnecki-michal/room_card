@@ -4,8 +4,9 @@ Interaktywny plan mieszkania generowany z modelu Sweet Home 3D. Encje są
 klikalnymi ikonami w miejscach, gdzie naprawdę stoją. Głośniki Music Assistant
 otwierają popup z paskiem „teraz gra” i ostatnio odtwarzanymi playlistami.
 
-- Klik w głośnik (`media_player`) otwiera popup z play/pauzą, następnym utworem,
-  głośnością i siatką ostatnio odtwarzanych playlist. Klik w playlistę włącza ją
+- Klik w głośnik (`media_player`) otwiera mały popup obok ikony (na telefonie
+  panel od dołu ekranu) z play/pauzą, następnym utworem,
+  głośnością i rzędem ostatnio odtwarzanych playlist. Klik w playlistę włącza ją
   na tym głośniku.
 - Klik w światło, przełącznik, wiatrak, nawilżacz albo `input_boolean` włącza
   lub wyłącza encję.

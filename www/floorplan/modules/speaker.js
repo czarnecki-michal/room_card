@@ -36,8 +36,7 @@ export const speakerModule = {
     el.conf = ctx.conf;
     el.entryId = ctx.card.maEntryId || null;
     el.hass = ctx.hass;
-    ctx.card.openPopup(el);
-    el.load();
+    if (ctx.card.openPopup(el, ctx.anchor)) el.load();
   },
 };
 
@@ -45,29 +44,30 @@ registerModule('speaker', speakerModule);
 
 const STYLE = `
   :host { display:block; color: var(--primary-text-color, #e6e9ee); font-family: var(--paper-font-body1_-_font-family, inherit); }
-  h2 { margin: 0 40px 14px 0; font-size: 1.15rem; font-weight: 500; }
-  .np { display:flex; gap:14px; align-items:center; padding:12px; border-radius:16px;
-        background: rgba(255,255,255,.05); }
-  .np .art { width:64px; height:64px; border-radius:12px; flex:none; background:#2b333e center/cover no-repeat;
+  h2 { margin: 0 36px 10px 0; font-size: 1rem; font-weight: 500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .np { display:flex; gap:12px; align-items:center; }
+  .np .art { width:52px; height:52px; border-radius:10px; flex:none; background:#2b333e center/cover no-repeat;
              display:flex; align-items:center; justify-content:center; color:#7d8794; }
   .np .meta { flex:1; min-width:0; }
-  .np .title { font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .np .artist { opacity:.65; font-size:.9rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .controls { display:flex; align-items:center; gap:6px; margin-top:6px; }
-  .controls button { background:none; border:0; color:inherit; cursor:pointer; padding:6px; border-radius:50%; display:flex; }
+  .np .title { font-weight:500; font-size:.95rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .np .artist { opacity:.65; font-size:.82rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .controls { display:flex; align-items:center; gap:2px; margin-top:8px; }
+  .controls button { background:none; border:0; color:inherit; cursor:pointer; padding:5px; border-radius:50%; display:flex; }
   .controls button:hover { background: rgba(255,255,255,.08); }
-  .controls input { flex:1; accent-color: var(--primary-color, #4fa3ff); }
-  h3 { margin: 18px 0 10px; font-size:.8rem; text-transform:uppercase; letter-spacing:.08em; opacity:.6; font-weight:500; }
-  .grid { display:grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap:12px; }
-  .tile { background:none; border:0; padding:0; color:inherit; cursor:pointer; text-align:left; font:inherit; }
-  .tile .cover { aspect-ratio:1; border-radius:12px; background:#2b333e center/cover no-repeat;
+  .controls input { flex:1; min-width:0; accent-color: var(--primary-color, #4fa3ff); }
+  h3 { margin: 14px 0 8px; font-size:.72rem; text-transform:uppercase; letter-spacing:.08em; opacity:.6; font-weight:500; }
+  .grid { display:flex; gap:10px; overflow-x:auto; scroll-snap-type:x mandatory; padding-bottom:6px;
+          scrollbar-width: thin; }
+  .tile { flex:none; width:84px; scroll-snap-align:start; background:none; border:0; padding:0; color:inherit;
+          cursor:pointer; text-align:left; font:inherit; }
+  .tile .cover { width:84px; height:84px; border-radius:10px; background:#2b333e center/cover no-repeat;
                  display:flex; align-items:center; justify-content:center; color:#7d8794;
                  transition: transform .15s ease, box-shadow .15s ease; }
-  .tile:hover .cover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(0,0,0,.35); }
+  .tile:hover .cover { transform: translateY(-2px); box-shadow: 0 6px 14px rgba(0,0,0,.35); }
   .tile.starting .cover { box-shadow: 0 0 0 3px var(--primary-color, #4fa3ff); }
-  .tile .name { margin-top:6px; font-size:.85rem; line-height:1.25; display:-webkit-box; -webkit-line-clamp:2;
+  .tile .name { margin-top:5px; font-size:.75rem; line-height:1.2; display:-webkit-box; -webkit-line-clamp:2;
                 -webkit-box-orient:vertical; overflow:hidden; }
-  .msg { opacity:.65; padding:16px 4px; }
+  .msg { opacity:.65; padding:10px 2px; font-size:.85rem; }
 `;
 
 if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-speaker-popup')) {

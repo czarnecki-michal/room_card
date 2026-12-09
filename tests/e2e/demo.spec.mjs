@@ -61,6 +61,17 @@ try {
     await popup(page, '.tile').first().waitFor({ timeout: 3000 });
     assert.equal(await popup(page, '.tile').count(), 6);
   });
+  await check('popover sits next to the clicked badge, no fullscreen overlay', async () => {
+    const badge = await card(page, 'button.badge[data-entity="media_player.salon"]').boundingBox();
+    const dlg = await popup(page, '.fp-dialog').boundingBox();
+    assert.ok(dlg.width <= 360, `width ${dlg.width}`);
+    const gapAbove = badge.y - (dlg.y + dlg.height);
+    const gapBelow = dlg.y - (badge.y + badge.height);
+    assert.ok((gapAbove >= 0 && gapAbove < 30) || (gapBelow >= 0 && gapBelow < 30), `gaps ${gapAbove} ${gapBelow}`);
+    const cx = badge.x + badge.width / 2;
+    assert.ok(cx >= dlg.x && cx <= dlg.x + dlg.width, 'badge horizontally within popover');
+    assert.equal(await popup(page, '.fp-overlay').count(), 0);
+  });
   await check('hass updates do not refetch playlists', async () => {
     const before = await page.evaluate(() => window.__wsCalls.filter((c) => c.service === 'get_library').length);
     await page.evaluate(() => window.__tick());
@@ -82,6 +93,19 @@ try {
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('.fp-popup-host').count(), 0);
   });
+  await check('click outside closes popover', async () => {
+    await card(page, 'button.badge[data-entity="media_player.salon"]').click();
+    await popup(page, '.tile').first().waitFor();
+    await page.mouse.click(1250, 880);
+    assert.equal(await page.locator('.fp-popup-host').count(), 0);
+  });
+  await check('clicking the same badge again closes popover', async () => {
+    const b = card(page, 'button.badge[data-entity="media_player.salon"]');
+    await b.click();
+    await popup(page, '.tile').first().waitFor();
+    await b.click();
+    assert.equal(await page.locator('.fp-popup-host').count(), 0);
+  });
   await check('light tap toggles', async () => {
     const badge = card(page, 'button.badge[data-entity="light.salon"]');
     const was = await badge.evaluate((b) => b.classList.contains('active'));
@@ -99,11 +123,13 @@ try {
   await mobile.goto(base);
   await card(mobile, 'svg.plan').waitFor({ timeout: 5000 }).catch(() => {});
   if (shots) await mobile.screenshot({ path: `${shots}/plan-mobile.png` });
-  await check('mobile popup is full screen', async () => {
+  await check('mobile popup is a bottom sheet', async () => {
     await card(mobile, 'button.badge[data-entity="media_player.satellite1"]').click();
     await popup(mobile, '.tile').first().waitFor({ timeout: 3000 });
     const box = await popup(mobile, '.fp-dialog').boundingBox();
     assert.ok(box.width >= 389, `width ${box.width}`);
+    assert.ok(box.y > 844 * 0.35, `top ${box.y}`);
+    assert.ok(Math.abs(box.y + box.height - 844) < 2, `bottom ${box.y + box.height}`);
   });
   if (shots) await mobile.screenshot({ path: `${shots}/popup-mobile.png` });
 
