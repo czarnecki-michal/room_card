@@ -185,28 +185,16 @@ try {
     await popup(page, 'details.spk summary').click();
     const box = popup(page, '.group input[type=checkbox][data-entity="media_player.salon"]');
     assert.equal(await popup(page, '.vol-host .volume').count(), 1);
-    assert.equal(await popup(page, '.member-vol').count(), 0);
     await box.check();
     let calls = await page.evaluate(() => window.__calls);
     assert.deepEqual(calls.at(-1), ['media_player', 'join', { group_members: ['media_player.salon'] }, { entity_id: 'media_player.satellite1' }]);
     assert.equal(await box.isChecked(), true);
-    assert.equal(await popup(page, '.group-vol').count(), 1);
-    assert.equal(await popup(page, '.member-vol').count(), 2);
     assert.match(await popup(page, '.head .state').innerText(), /grupa 2/);
-    await page.evaluate(async () => {
-      const h = window.fakeHass();
-      await h.callService('media_player', 'volume_set', { volume_level: 0.2 }, { entity_id: 'media_player.satellite1' });
-      await h.callService('media_player', 'volume_set', { volume_level: 0.6 }, { entity_id: 'media_player.salon' });
-    });
+    assert.equal(await popup(page, 'input[type=range]').count(), 1, 'only the clicked speaker has a volume slider');
     if (shots) await page.screenshot({ path: `${shots}/group-volume.png` });
-    await popup(page, '.group-vol').evaluate((el) => { el.value = '0.8'; el.dispatchEvent(new Event('change')); });
-    await page.waitForTimeout(50);
-    calls = (await page.evaluate(() => window.__calls)).filter((c) => c[1] === 'volume_set').slice(-2);
-    assert.deepEqual(calls.map((c) => [c[3].entity_id, c[2].volume_level]).sort(),
-      [['media_player.salon', 1], ['media_player.satellite1', 0.4]]);
-    await popup(page, '.member-vol[data-entity="media_player.salon"]').evaluate((el) => { el.value = '0.3'; el.dispatchEvent(new Event('change')); });
-    calls = await page.evaluate(() => window.__calls);
-    assert.deepEqual(calls.at(-1), ['media_player', 'volume_set', { volume_level: 0.3 }, { entity_id: 'media_player.salon' }]);
+    await popup(page, '.vol-host .volume').evaluate((el) => { el.value = '0.8'; el.dispatchEvent(new Event('change')); });
+    calls = (await page.evaluate(() => window.__calls)).filter((c) => c[1] === 'volume_set');
+    assert.deepEqual(calls.at(-1), ['media_player', 'volume_set', { volume_level: 0.8 }, { entity_id: 'media_player.satellite1' }]);
     await box.uncheck();
     calls = await page.evaluate(() => window.__calls);
     assert.deepEqual(calls.at(-1), ['media_player', 'unjoin', {}, { entity_id: 'media_player.salon' }]);

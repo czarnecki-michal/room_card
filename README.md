@@ -38,9 +38,8 @@ otwierają popup z paskiem „teraz gra” i ostatnio odtwarzanymi playlistami.
   `input_boolean` włącza lub wyłącza encję.
 - Popup głośnika: u góry nazwa, stan i przełącznik wł./wył. (jeśli odtwarzacz
   go obsługuje), pod spodem karta „teraz gra” z play/pauza i następnym, jeden
-  suwak głośności (w grupie zmienia wszystkie proporcjonalnie), playlisty i
-  zwijana sekcja **Graj też na** – tam dołączasz inne głośniki i ustawiasz
-  głośność każdego z nich osobno.
+  suwak głośności (zawsze tylko dla klikniętego głośnika, także w grupie),
+  playlisty i zwijana sekcja **Graj też na**, gdzie dołączasz inne głośniki.
 - Klik w pozostałe encje oraz przytrzymanie (0,5 s) dowolnej ikony otwiera
   standardowe okno „więcej informacji”.
 

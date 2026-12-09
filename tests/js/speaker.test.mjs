@@ -77,7 +77,7 @@ test('playbackConflicts returns other playing, ungrouped speakers', () => {
   assert.deepEqual(playbackConflicts(hass, 'media_player.a', confs).map((c) => c.entity), ['media_player.b']);
 });
 
-import { volumeTargets, scaleGroupVolume } from '../../www/floorplan/modules/speaker.js';
+import { volumeTargets } from '../../www/floorplan/modules/speaker.js';
 
 test('volumeTargets single vs group', () => {
   const hass = { states: {
@@ -95,10 +95,3 @@ test('volumeTargets single vs group', () => {
   assert.deepEqual(g.members.map((m) => m.name), ['Salon', 'B']);
 });
 
-test('scaleGroupVolume keeps proportions and clamps', () => {
-  const m = [{ entity: 'x', volume: 0.2 }, { entity: 'y', volume: 0.6 }];
-  assert.deepEqual(scaleGroupVolume(m, 0.8), [{ entity: 'x', volume_level: 0.4 }, { entity: 'y', volume_level: 1 }]);
-  assert.deepEqual(scaleGroupVolume(m, 0.2), [{ entity: 'x', volume_level: 0.1 }, { entity: 'y', volume_level: 0.3 }]);
-  assert.deepEqual(scaleGroupVolume([{ entity: 'x', volume: 0 }, { entity: 'y', volume: 0 }], 0.3),
-    [{ entity: 'x', volume_level: 0.3 }, { entity: 'y', volume_level: 0.3 }]);
-});

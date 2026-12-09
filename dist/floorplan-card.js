@@ -847,13 +847,6 @@ function volumeTargets(hass, selfId, entityConfs = []) {
   const members = ids.map((id) => ({ entity: id, name: nameOf(id), volume: volOf(id) }));
   return { grouped: true, volume: round2(members.reduce((s, m) => s + m.volume, 0) / members.length), members };
 }
-function scaleGroupVolume(members, target) {
-  const avg = members.reduce((s, m) => s + m.volume, 0) / members.length;
-  return members.map((m) => ({
-    entity: m.entity,
-    volume_level: round2(avg <= 1e-3 ? target : Math.min(1, Math.max(0, m.volume * target / avg)))
-  }));
-}
 function playbackConflicts(hass, selfId, entityConfs) {
   return groupCandidates(hass, selfId, entityConfs).filter((c) => c.playing && !c.joined);
 }
@@ -1093,23 +1086,19 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-speaker
       input.addEventListener("change", () => {
         this._dragging = null;
         const v = Number(input.value);
-        const now = volumeTargets(this._hass, this.conf.entity, this.speakers || []);
-        const targets = input.classList.contains("member-vol") ? [{ entity: input.dataset.entity, volume_level: v }] : now.grouped ? scaleGroupVolume(now.members, v) : [{ entity: this.conf.entity, volume_level: v }];
-        targets.forEach((x) => this._call("media_player", "volume_set", { volume_level: x.volume_level }, { entity_id: x.entity }));
+        this._call("media_player", "volume_set", { volume_level: v }, { entity_id: this.conf.entity });
       });
     }
-    // Main slider: this speaker alone, or the whole group (proportional) when grouped.
+    // One slider: always this speaker only, also when it plays in a group.
     _renderVolume() {
       const host = this.shadowRoot.querySelector(".vol-host");
       if (!host) return;
-      const t = volumeTargets(this._hass, this.conf.entity, this.speakers || []);
-      const key = t.grouped ? `g${t.members.length}` : "single";
-      if (key !== this._volKey) {
-        this._volKey = key;
+      const st = this._stateObj;
+      const volume = st && typeof st.attributes.volume_level === "number" ? st.attributes.volume_level : 0;
+      if (!this._volKey) {
+        this._volKey = "single";
         host.innerHTML = `<div class="vol"><ha-icon icon="mdi:volume-medium"></ha-icon>
-            ${t.grouped ? `<span class="vl">Grupa (${t.members.length})</span>` : ""}
-            <input class="volume ${t.grouped ? "group-vol" : ""}" type="range" min="0" max="1" step="0.01"
-              aria-label="${t.grouped ? "G\u0142o\u015Bno\u015B\u0107 grupy" : "G\u0142o\u015Bno\u015B\u0107"}"><span class="pct"></span></div>`;
+            <input class="volume" type="range" min="0" max="1" step="0.01" aria-label="G\u0142o\u015Bno\u015B\u0107"><span class="pct"></span></div>`;
         this._bindSlider(host.querySelector("input"));
       }
       const set = (input, v) => {
@@ -1117,13 +1106,9 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-speaker
         input.value = String(v);
         input.parentElement.querySelector(".pct").textContent = `${Math.round(v * 100)}%`;
       };
-      set(host.querySelector(".volume"), t.volume);
-      this.shadowRoot.querySelectorAll(".member-vol").forEach((input) => {
-        const m = t.members.find((x) => x.entity === input.dataset.entity);
-        if (m) set(input, m.volume);
-      });
+      set(host.querySelector(".volume"), volume);
     }
-    // Collapsible "Głośniki" section: who plays together, with each member's own volume.
+    // Collapsible "Graj też na" section: which other speakers play together with this one.
     _renderGroup() {
       const host = this.shadowRoot.querySelector(".group-host");
       if (!host) return;
@@ -1137,26 +1122,17 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-speaker
       if (key === this._groupKey) return;
       this._groupKey = key;
       const joined = list.filter((c) => c.joined);
-      const self = this._stateObj;
-      const selfName = this.conf.name || self && self.attributes.friendly_name || this.conf.entity;
-      const volRow = (entity, name) => `<div class="vol"><ha-icon icon="mdi:volume-medium"></ha-icon>
-          <input class="member-vol" data-entity="${escapeHtml(entity)}" type="range" min="0" max="1" step="0.01"
-            aria-label="G\u0142o\u015Bno\u015B\u0107: ${escapeHtml(name)}"><span class="pct"></span></div>`;
       const rows = [
-        joined.length ? `<div class="spk-row"><label><input type="checkbox" checked disabled>
-              <span class="who">${escapeHtml(selfName)}<span class="sub">ten g\u0142o\u015Bnik</span></span></label>
-              ${volRow(this.conf.entity, selfName)}</div>` : "",
         ...list.map((c) => `<div class="spk-row ${c.canGroup ? "" : "disabled"}" title="${c.canGroup ? "" : "Ten odtwarzacz nie obs\u0142uguje grupowania"}">
             <label><input type="checkbox" data-entity="${escapeHtml(c.entity)}" ${c.joined ? "checked" : ""} ${c.canGroup ? "" : "disabled"}>
             <span class="who">${escapeHtml(c.name)}<span class="sub">${c.joined ? "gra razem" : c.playing ? `gra: ${escapeHtml(c.title || "\u2026")}` : "nie gra"}</span></span></label>
-            ${c.joined ? volRow(c.entity, c.name) : ""}</div>`)
+          </div>`)
       ].join("");
       const open = this._groupOpen !== void 0 ? this._groupOpen : false;
       host.innerHTML = `<details class="spk" ${open ? "open" : ""}>
           <summary><span class="t">Graj te\u017C na</span><span class="n">${joined.length ? `razem: ${joined.length + 1}` : ""}</span></summary>
           <div class="group">${rows}</div></details>`;
       host.querySelector("details").addEventListener("toggle", (e) => this._groupOpen = e.target.open);
-      host.querySelectorAll(".member-vol").forEach((input) => this._bindSlider(input));
       host.querySelectorAll("input[type=checkbox][data-entity]").forEach(
         (box) => box.addEventListener("change", async () => {
           const other = box.dataset.entity;
