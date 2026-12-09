@@ -424,7 +424,11 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-card-ed
       this._error = '';
       this._render();
       try {
-        const plan = await sh3dToPlan(await file.arrayBuffer());
+        const status = this.shadowRoot.querySelector('.status');
+        const plan = await sh3dToPlan(await file.arrayBuffer(), {}, {
+          shapes: true,
+          onProgress: (i, n) => { if (status) status.textContent = `Kształty mebli z modeli 3D: ${i}/${n}…`; },
+        });
         this._status = '';
         this._fire(applyPlan(this._config, plan));
       } catch (err) {

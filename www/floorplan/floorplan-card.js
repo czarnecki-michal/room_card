@@ -136,10 +136,14 @@ const CARD_STYLE = `
   .stage.is3d svg.plan { background:transparent; overflow:visible; }
   .stage.is3d .walls3d { display:block; position:absolute; inset:0; transform-style:preserve-3d; pointer-events:none; }
   .face { position:absolute; transform-origin:0 0; }
-  .face.side { background:#aeb8c3; }
+  .face.side { --fc:#aeb8c3; background: var(--fc); }
   .face.top { background:#eef2f6; }
   .face.furn { background: var(--fc); }
-  .face.furn.top { filter: brightness(1.12); }
+  .face.furn.top { background: color-mix(in srgb, var(--fc), #fff 12%); }
+  /* Side shading from the camera angle, all in CSS (same formula as faceShade in plan3d.js):
+     no per-frame JS and no filter layers while orbiting. */
+  .css-shade .face.side { background: color-mix(in srgb, var(--fc),
+        #000 calc((0.45 - 0.4 * max(0, cos(var(--n, 0rad) + var(--rot, 0deg) + 135deg))) * 100%)); }
   .face.glass { background: rgba(127,178,229,.32); border-top:1px solid rgba(190,220,255,.5); }
   /* backdrop-filter would flatten the whole 3D scene in Chromium */
   .stage.is3d .badge { margin:-38px 0 0 -19px; transform-origin:50% 100%; backdrop-filter:none; -webkit-backdrop-filter:none;
@@ -284,7 +288,7 @@ class FloorplanCard extends HTMLElement {
     const glows = this._config.entities
       .filter((c) => typeof moduleFor(c).glow === 'function')
       .map((c) => ({ id: c.entity, x: c.x, y: c.y }));
-    stage.innerHTML = `<div class="scene">${renderPlanSvg(this._plan, { glows, furniture: this._config.furniture !== false })}<div class="walls3d"></div></div>`;
+    stage.innerHTML = `<div class="scene">${renderPlanSvg(this._furniturePlan(), { glows, furniture: this._config.furniture !== false })}<div class="walls3d"></div></div>`;
     const scene = stage.querySelector('.scene');
     this._glows = [...stage.querySelectorAll('circle.glow')].map((circle) => {
       const grad = stage.querySelector(circle.getAttribute('fill').replace(/^url\((.*)\)$/, '$1'));
@@ -515,7 +519,7 @@ class FloorplanCard extends HTMLElement {
     st.setProperty('--lab-lift', `${Math.round((this._plan.wallHeight || 250) * WALL_LEVELS[v.level] * k) + 3}px`);
     // Icons hover just above the cut walls and furniture (capped for high walls).
     st.setProperty('--lift', `${Math.round((Math.min(100, (this._plan.wallHeight || 250) * WALL_LEVELS[v.level]) + 8) * k)}px`);
-    for (const f of this._faces || []) f.el.style.filter = `brightness(${faceShade(f.normal, v.rot).toFixed(2)})`;
+    if (!this._cssShade) for (const f of this._faces || []) f.el.style.filter = `brightness(${faceShade(f.normal, v.rot).toFixed(2)})`;
     // Groups depend on what overlaps on screen: re-cluster once the camera stops.
     if (!this._rotTween && !stage.classList.contains('dragging')) this._layoutGroups();
   }
@@ -542,11 +546,23 @@ class FloorplanCard extends HTMLElement {
     }
     if (this._config.furniture !== false) {
       const cut = (this._plan.wallHeight || 250) * (WALL_LEVELS[level] || 1);
-      for (const b of furnitureBoxes(this._plan, cut)) this._boxFaces(b, px, faces, html);
+      for (const b of furnitureBoxes(this._furniturePlan(), cut)) this._boxFaces(b, px, faces, html);
     }
     host.innerHTML = html.join('');
     const els = host.querySelectorAll('.face.side');
     this._faces = faces.map((f, i) => ({ ...f, el: els[i] }));
+    for (const f of this._faces) f.el.style.setProperty('--n', `${f.normal.toFixed(3)}rad`);
+    if (this._cssShade === undefined) {
+      this._cssShade = typeof CSS !== 'undefined' && CSS.supports
+        && CSS.supports('width', 'calc(1px * cos(1rad + 1deg))')
+        && CSS.supports('color', 'color-mix(in srgb, red, #000 10%)');
+    }
+    host.classList.toggle('css-shade', this._cssShade);
+  }
+
+  // furniture: boxes ignores the model shapes (lighter 3D on slow phones).
+  _furniturePlan() {
+    return this._config.furniture === 'boxes' && this._plan.shapes ? { ...this._plan, shapes: undefined } : this._plan;
   }
 
   // A piece of furniture as a box: four sides (shaded like walls) and a lid.
@@ -556,6 +572,7 @@ class FloorplanCard extends HTMLElement {
     const sa = Math.sin(b.angle);
     const color = b.color || FURNITURE_COLORS[b.kind] || FURNITURE_COLORS.other;
     const h = b.z1 - b.z0;
+    if (b.rings) return this._prismFaces(b, px, faces, html, color);
     // Two "walls" through the centre: along the width (thick by depth) and along the depth (thick by width).
     const runs = [
       { angle: b.angle, len: b.w, thick: b.d, x: b.x - (ca * b.w) / 2, y: b.y - (sa * b.w) / 2 },
@@ -572,6 +589,40 @@ class FloorplanCard extends HTMLElement {
     const r = runs[0];
     const { left, top } = toPercent(vb, r.x, r.y);
     html.push(`<div class="face top furn" style="left:${left}%;top:${top}%;--fc:${color};width:${px(r.len)};height:${px(r.thick)};transform:rotateZ(${r.angle}rad) translateY(${px(-r.thick / 2)}) translateZ(${px(b.z1)})"></div>`);
+  }
+
+  // A slice of a piece shaped like its Sweet Home model: one side face per outline
+  // edge and a lid cut to the outline (clip-path on the piece's rectangle).
+  _prismFaces(b, px, faces, html, color) {
+    const vb = this._vb;
+    const ca = Math.cos(b.angle);
+    const sa = Math.sin(b.angle);
+    const h = b.z1 - b.z0;
+    const world = ([u, v]) => {
+      const lx = u * b.w;
+      const ly = v * b.d;
+      return [b.x + lx * ca - ly * sa, b.y + lx * sa + ly * ca];
+    };
+    for (const ring of b.rings) {
+      let area = 0;
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) area += ring[j][0] * ring[i][1] - ring[i][0] * ring[j][1];
+      const pts = ring.map(world);
+      for (let i = 0; i < pts.length; i++) {
+        const [x1, y1] = pts[i];
+        const [x2, y2] = pts[(i + 1) % pts.length];
+        const len = Math.hypot(x2 - x1, y2 - y1);
+        if (len < 0.5) continue;
+        const ang = Math.atan2(y2 - y1, x2 - x1);
+        faces.push({ normal: ang + (area > 0 ? -Math.PI / 2 : Math.PI / 2) });
+        const { left, top } = toPercent(vb, x1, y1);
+        html.push(`<div class="face side furn" style="left:${left}%;top:${top}%;--fc:${color};width:${px(len)};height:${px(h)};transform:rotateZ(${ang}rad) translateZ(${px(b.z0)}) rotateX(90deg)"></div>`);
+      }
+      // Lid: the piece's rectangle (from its back-left corner) clipped to the ring.
+      const [cx, cy] = world([-0.5, -0.5]);
+      const { left, top } = toPercent(vb, cx, cy);
+      const clip = ring.map(([u, v]) => `${((u + 0.5) * 100).toFixed(1)}% ${((v + 0.5) * 100).toFixed(1)}%`).join(',');
+      html.push(`<div class="face top furn" style="left:${left}%;top:${top}%;--fc:${color};width:${px(b.w)};height:${px(b.d)};clip-path:polygon(${clip});transform:rotateZ(${b.angle}rad) translateZ(${px(b.z1)})"></div>`);
+    }
   }
 
   _updateMini() {
@@ -802,18 +853,27 @@ class FloorplanCard extends HTMLElement {
       return;
     }
     if (this._raf) return;
-    const tick = () => {
+    // The spring runs in fixed 60 Hz steps, as many as the time since the last frame
+    // asks for: slow devices show fewer frames, not a slower animation.
+    let last = null;
+    const tick = (now) => {
+      const steps = last === null ? 1 : Math.max(1, Math.min(8, Math.round((now - last) / (1000 / 60))));
+      last = now;
       let moving = false;
-      for (const g of this._groups || []) {
-        for (const m of g.members) {
-          if (m.delay > 0) {
-            m.delay -= 1;
-            moving = true;
-            continue;
+      for (let k = 0; k < steps; k++) {
+        moving = false;
+        for (const g of this._groups || []) {
+          for (const m of g.members) {
+            if (m.delay > 0) {
+              m.delay -= 1;
+              moving = true;
+              continue;
+            }
+            // Soft, slightly underdamped: the drop lags, stretches the neck, then wobbles in place.
+            if (springStep(m.s, g.open ? m.ring : { x: 0, y: 0 }, 0.07, 0.84)) moving = true;
           }
-          // Soft, slightly underdamped: the drop lags, stretches the neck, then wobbles in place.
-          if (springStep(m.s, g.open ? m.ring : { x: 0, y: 0 }, 0.07, 0.84)) moving = true;
         }
+        if (!moving) break;
       }
       for (const g of this._groups || []) this._drawGroup(g, !moving);
       this._raf = moving ? requestAnimationFrame(tick) : null;

@@ -51,6 +51,11 @@ try {
   await card(page, 'svg.plan').waitFor({ timeout: 5000 }).catch(() => {});
 
   await check('plan has 8 rooms', async () => assert.equal(await card(page, 'path.room').count(), 8));
+  await check('furniture from Sweet Home: symbols and model outlines', async () => {
+    assert.ok(await card(page, 'svg .furn').count() > 30);
+    assert.ok(await card(page, 'svg .furn.k-chair path.f-base').count() >= 3, 'chairs drawn from their models');
+    assert.ok(await card(page, 'svg .furn.k-bed rect.f-line').count() >= 1, 'bed keeps its pillows');
+  });
   await check('room names stay inside their rooms', async () => {
     const bad = await page.evaluate(() => {
       const root = document.querySelector('floorplan-card').shadowRoot;
@@ -424,6 +429,9 @@ try {
     assert.ok(await stage.evaluate((x) => x.classList.contains('is3d')));
     assert.ok(await card(page, '.walls3d .face.side').count() > 20);
     assert.ok(await card(page, '.walls3d .face.glass').count() > 0, 'windows have glass');
+    // Furniture: boxes and model-shaped slabs (lids cut to the outline).
+    assert.ok(await card(page, '.walls3d .face.furn').count() > 100);
+    assert.ok(await card(page, '.walls3d .face.furn.top[style*="clip-path"]').count() > 5, 'shaped lids');
     assert.ok(await card(page, '.v-level[data-level="medium"]').evaluate((b) => b.classList.contains('on')), 'medium by default');
     const maxH = () => card(page, '.walls3d .face.side').evaluateAll((els) => Math.max(...els.map((e) => parseFloat(e.style.height))));
     const medium = await maxH();

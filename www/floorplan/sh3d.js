@@ -1,4 +1,6 @@
-// In-browser Sweet Home 3D (.sh3d) reader. Output matches tools/sh3d_to_plan.py.
+// In-browser Sweet Home 3D (.sh3d) reader. Output matches tools/sh3d_to_plan.py
+// (furniture model shapes are extra: only the browser computes them).
+import { parseModel, modelShape } from './model-outline.js';
 
 const NOT_SH3D = 'To nie jest plik Sweet Home 3D (brak Home.xml)';
 
@@ -183,7 +185,59 @@ export function extractPlan(xml, names = {}) {
   return { version: 1, unit: 'cm', wallHeight, bounds, rooms, walls, openings, furniture };
 }
 
-export async function sh3dToPlan(buffer, names = {}) {
+// Sweet Home model references of the furniture, in the order extractPlan lists the pieces.
+export function furnitureModels(xml) {
+  const out = [];
+  for (const m of xml.matchAll(/<(pieceOfFurniture|light)\b([^>]*?)\/?>/g)) {
+    const a = attrs(m[2]);
+    if (a.visible === 'false') continue;
+    out.push({
+      model: a.model || null,
+      rotation: a.modelRotation ? a.modelRotation.trim().split(/\s+/).map(Number) : null,
+      mirrored: a.modelMirrored === 'true',
+    });
+  }
+  return out;
+}
+
+// Adds plan.shapes (top view and height bands of each furniture model, see
+// model-outline.js) and piece.shape keys. Pieces whose model is a plain box get none.
+export async function addFurnitureShapes(plan, xml, buffer, { onProgress } = {}) {
+  const refs = furnitureModels(xml);
+  const cache = new Map();
+  const shapes = {};
+  for (let i = 0; i < plan.furniture.length; i++) {
+    const f = plan.furniture[i];
+    const ref = refs[i];
+    if (onProgress) onProgress(i + 1, plan.furniture.length);
+    if (!ref || !ref.model || !(f.width > 0 && f.depth > 0)) continue;
+    const key = `${ref.model}|${ref.rotation || ''}|${ref.mirrored}|${(f.width / f.depth).toFixed(2)}`;
+    if (!cache.has(key)) {
+      let shape = null;
+      try {
+        const bytes = await readZipEntry(buffer, ref.model);
+        if (bytes) {
+          shape = modelShape(parseModel(new TextDecoder().decode(bytes)), {
+            rotation: ref.rotation, mirrored: ref.mirrored, aspect: f.width / f.depth,
+          });
+        }
+      } catch (err) {
+        shape = null; // unreadable model: the piece stays a box
+      }
+      const id = shape ? `s${Object.keys(shapes).length + 1}` : null;
+      if (id) shapes[id] = shape;
+      cache.set(key, id);
+    }
+    const id = cache.get(key);
+    if (id) f.shape = id;
+    // Let the page breathe between heavy models.
+    await new Promise((r) => setTimeout(r, 0));
+  }
+  if (Object.keys(shapes).length) plan.shapes = shapes;
+  return plan;
+}
+
+export async function sh3dToPlan(buffer, names = {}, { shapes = false, onProgress } = {}) {
   let data = null;
   try {
     data = await readZipEntry(buffer, 'Home.xml');
@@ -191,5 +245,8 @@ export async function sh3dToPlan(buffer, names = {}) {
     throw new Error(`${NOT_SH3D}: ${err.message}`);
   }
   if (!data) throw new Error(NOT_SH3D);
-  return extractPlan(new TextDecoder().decode(data), names);
+  const xml = new TextDecoder().decode(data);
+  const plan = extractPlan(xml, names);
+  if (shapes) await addFurnitureShapes(plan, xml, buffer, { onProgress });
+  return plan;
 }

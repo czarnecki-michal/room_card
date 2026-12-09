@@ -116,6 +116,16 @@ function symbol(kind, w, d) {
   }
 }
 
+// Kinds whose drawn symbol says more than the model's silhouette.
+const SYMBOL_KINDS = new Set(['bed', 'bath', 'hob', 'sink', 'lamp', 'curtain', 'radiator', 'rug']);
+
+function shapeOf(plan, f) {
+  return (f.shape && plan.shapes && plan.shapes[f.shape]) || null;
+}
+
+const ringsPath = (rings, w, d) => rings
+  .map((r) => `M${r.map(([u, v]) => `${n(u * w)} ${n(v * d)}`).join(' L')}Z`).join(' ');
+
 export function furnitureSvg(plan) {
   return (plan.furniture || [])
     .filter((f) => f.width > 0 && f.depth > 0 && !isTiny(f))
@@ -124,13 +134,20 @@ export function furnitureSvg(plan) {
       const deg = n(((f.angle || 0) * 180) / Math.PI);
       // Hanging things (wall cabinets, pendant lamps) are drawn dashed.
       const high = (f.elevation || 0) >= 140 ? ' high' : '';
-      return `<g class="furn k-${kind}${high}" transform="translate(${n(f.x)} ${n(f.y)})${deg ? ` rotate(${deg})` : ''}">${symbol(kind, f.width, f.depth)}</g>`;
+      const shape = shapeOf(plan, f);
+      // The model's own silhouette (from Sweet Home) when it is more than a rectangle.
+      const body = shape && Array.isArray(shape.top) && shape.top.length && !SYMBOL_KINDS.has(kind)
+        ? `<path class="f-base" fill-rule="evenodd" d="${ringsPath(shape.top, f.width, f.depth)}"/>`
+        : symbol(kind, f.width, f.depth);
+      return `<g class="furn k-${kind}${high}" transform="translate(${n(f.x)} ${n(f.y)})${deg ? ` rotate(${deg})` : ''}">${body}</g>`;
     })
     .join('');
 }
 
-// Boxes for the 3D view, cut at the walls' height so low walls show the rooms.
-// Returns [{ x, y, angle, w, d, z0, z1, kind, color }] (cm).
+// Solids for the 3D view, cut at the walls' height so low walls show the rooms.
+// A piece with a model shape becomes up to three slabs (bottom / middle / top third
+// of its height), each a prism of that slice's outline; others are one box.
+// Returns [{ x, y, angle, w, d, z0, z1, kind, color, rings }] (cm); rings null = box.
 export function furnitureBoxes(plan, cut) {
   const out = [];
   for (const f of plan.furniture || []) {
@@ -138,9 +155,25 @@ export function furnitureBoxes(plan, cut) {
     if (!(f.width > 0 && f.depth > 0) || isTiny(f)) continue;
     if (kind === 'curtain' || (kind === 'lamp' && (f.elevation || 0) > 60)) continue; // hanging, would only clutter
     const z0 = f.elevation || 0;
-    const z1 = Math.min(z0 + (f.height || DEFAULT_HEIGHT[kind] || 70), cut);
-    if (z1 - z0 < 0.5) continue;
-    out.push({ x: f.x, y: f.y, angle: f.angle || 0, w: f.width, d: f.depth, z0, z1, kind, color: f.color || null });
+    const h = f.height || DEFAULT_HEIGHT[kind] || 70;
+    const base = { x: f.x, y: f.y, angle: f.angle || 0, w: f.width, d: f.depth, kind, color: f.color || null };
+    const shape = shapeOf(plan, f);
+    const bands = shape && Array.isArray(shape.bands) && shape.bands.length === 3 ? shape.bands : ['box', 'box', 'box'];
+    // Neighbouring box slabs merge into one.
+    const slabs = [];
+    bands.forEach((b, i) => {
+      if (Array.isArray(b) && !b.length) return;
+      const lo = z0 + (h * i) / 3;
+      const hi = z0 + (h * (i + 1)) / 3;
+      const last = slabs[slabs.length - 1];
+      if (b === 'box' && last && last.rings === null && Math.abs(last.z1 - lo) < 1e-6) last.z1 = hi;
+      else slabs.push({ z0: lo, z1: hi, rings: b === 'box' ? null : b });
+    });
+    for (const s of slabs) {
+      const z1 = Math.min(s.z1, cut);
+      if (z1 - s.z0 < 0.5) continue;
+      out.push({ ...base, z0: s.z0, z1, rings: s.rings });
+    }
   }
   // Lower pieces first: things standing on a counter are drawn after it.
   return out.sort((a, b) => a.z0 - b.z0);

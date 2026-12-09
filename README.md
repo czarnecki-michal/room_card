@@ -51,9 +51,17 @@ otwierają popup z paskiem „teraz gra” i ostatnio odtwarzanymi playlistami.
   proste symbole widziane z góry: łóżko z poduszkami, kanapa z oparciem,
   wanna, WC, umywalka, płyta grzewcza, krzesła, szafy. Szafki wiszące i lampy
   pod sufitem są przerywane. W 3D meble są bryłami w swoich kolorach z modelu,
-  przyciętymi do wybranej wysokości ścian. Jeśli plan był wczytany wcześniejszą
-  wersją karty, wczytaj plik `.sh3d` ponownie w edytorze, żeby karta znała
-  wysokości mebli i lampy. `furniture: false` ukrywa meble.
+  przyciętymi do wybranej wysokości ścian.
+- **Kształty mebli z modeli 3D:** przy wczytywaniu `.sh3d` edytor czyta też
+  modele mebli (OBJ i Collada z pliku) i wylicza ich obrys z góry oraz w trzech
+  warstwach wysokości. W 2D krzesła, fotele, stoły czy telewizory mają swój
+  prawdziwy kształt. W 3D kanapa ma niskie siedzisko i wyższe oparcie, krzesło
+  siedzisko i oparcie, stół blat. Meble, które z góry są zwykłym prostokątem,
+  zostają prostymi bryłami. Wczytanie dużego modelu trwa kilka sekund (postęp
+  widać w edytorze). Plan wczytany starszą wersją karty: wczytaj plik `.sh3d`
+  ponownie, żeby dostać wysokości, lampy i kształty. `furniture: boxes` używa
+  samych prostych brył (lżejsze 3D), `furniture: false` ukrywa meble.
+  Skrypt `tools/sh3d_to_plan.py` kształtów nie liczy, robi to tylko edytor.
 - **Grupowanie ikon (`group: true`, albo „Opcje” w edytorze):** ikony leżące
   blisko siebie zlewają się w jedną kroplę z licznikiem i ikoną włączonego
   urządzenia. Klik „rozlewa” ją: ikony wypływają jak gęsty płyn, rozciągają
@@ -198,7 +206,7 @@ entities:
 | `view` | domyślny widok: `2d` (domyślnie) albo `3d` |
 | `walls` | domyślna wysokość ścian w 3D: `high`, `medium` (domyślnie) albo `low` |
 | `group` | `true` łączy ikony leżące blisko siebie w jedną „kroplę” z licznikiem; klik rozlewa ją na pojedyncze ikony (tylko widok 2D) |
-| `furniture` | `false` ukrywa meble z modelu (domyślnie pokazane) |
+| `furniture` | `false` ukrywa meble z modelu, `boxes` rysuje je jako proste bryły bez kształtów z modeli 3D (domyślnie pokazane z kształtami) |
 | `group_distance` | odległość w pikselach ekranu, poniżej której ikony się łączą (domyślnie `44`) |
 | `entities[].related` | oczyszczacz/nawilżacz: dodatkowe encje do pokazania w popupie |
 | `ma_config_entry_id` | id wpisu Music Assistant (domyślnie wykrywany automatycznie) |

@@ -207,12 +207,17 @@ function symbol(kind, w, d) {
       return box();
   }
 }
+function shapeOf(plan, f) {
+  return f.shape && plan.shapes && plan.shapes[f.shape] || null;
+}
 function furnitureSvg(plan) {
   return (plan.furniture || []).filter((f) => f.width > 0 && f.depth > 0 && !isTiny(f)).map((f) => {
     const kind = furnitureKind(f);
     const deg = n((f.angle || 0) * 180 / Math.PI);
     const high = (f.elevation || 0) >= 140 ? " high" : "";
-    return `<g class="furn k-${kind}${high}" transform="translate(${n(f.x)} ${n(f.y)})${deg ? ` rotate(${deg})` : ""}">${symbol(kind, f.width, f.depth)}</g>`;
+    const shape = shapeOf(plan, f);
+    const body = shape && Array.isArray(shape.top) && shape.top.length && !SYMBOL_KINDS.has(kind) ? `<path class="f-base" fill-rule="evenodd" d="${ringsPath(shape.top, f.width, f.depth)}"/>` : symbol(kind, f.width, f.depth);
+    return `<g class="furn k-${kind}${high}" transform="translate(${n(f.x)} ${n(f.y)})${deg ? ` rotate(${deg})` : ""}">${body}</g>`;
   }).join("");
 }
 function furnitureBoxes(plan, cut) {
@@ -222,13 +227,28 @@ function furnitureBoxes(plan, cut) {
     if (!(f.width > 0 && f.depth > 0) || isTiny(f)) continue;
     if (kind === "curtain" || kind === "lamp" && (f.elevation || 0) > 60) continue;
     const z0 = f.elevation || 0;
-    const z1 = Math.min(z0 + (f.height || DEFAULT_HEIGHT[kind] || 70), cut);
-    if (z1 - z0 < 0.5) continue;
-    out.push({ x: f.x, y: f.y, angle: f.angle || 0, w: f.width, d: f.depth, z0, z1, kind, color: f.color || null });
+    const h = f.height || DEFAULT_HEIGHT[kind] || 70;
+    const base = { x: f.x, y: f.y, angle: f.angle || 0, w: f.width, d: f.depth, kind, color: f.color || null };
+    const shape = shapeOf(plan, f);
+    const bands = shape && Array.isArray(shape.bands) && shape.bands.length === 3 ? shape.bands : ["box", "box", "box"];
+    const slabs = [];
+    bands.forEach((b, i) => {
+      if (Array.isArray(b) && !b.length) return;
+      const lo = z0 + h * i / 3;
+      const hi = z0 + h * (i + 1) / 3;
+      const last = slabs[slabs.length - 1];
+      if (b === "box" && last && last.rings === null && Math.abs(last.z1 - lo) < 1e-6) last.z1 = hi;
+      else slabs.push({ z0: lo, z1: hi, rings: b === "box" ? null : b });
+    });
+    for (const s of slabs) {
+      const z1 = Math.min(s.z1, cut);
+      if (z1 - s.z0 < 0.5) continue;
+      out.push({ ...base, z0: s.z0, z1, rings: s.rings });
+    }
   }
   return out.sort((a, b) => a.z0 - b.z0);
 }
-var KINDS, DEFAULT_HEIGHT, n;
+var KINDS, DEFAULT_HEIGHT, n, SYMBOL_KINDS, ringsPath;
 var init_furniture = __esm({
   "www/floorplan/furniture.js"() {
     KINDS = [
@@ -275,6 +295,8 @@ var init_furniture = __esm({
       other: 70
     };
     n = (v) => Math.round(v * 10) / 10;
+    SYMBOL_KINDS = /* @__PURE__ */ new Set(["bed", "bath", "hob", "sink", "lamp", "curtain", "radiator", "rug"]);
+    ringsPath = (rings, w, d) => rings.map((r) => `M${r.map(([u, v]) => `${n(u * w)} ${n(v * d)}`).join(" L")}Z`).join(" ");
   }
 });
 
@@ -708,6 +730,398 @@ var init_vacuum = __esm({
   }
 });
 
+// www/floorplan/model-outline.js
+function parseObj(text) {
+  const pos = [];
+  const tris = [];
+  for (const line of text.split("\n")) {
+    if (line.startsWith("v ")) {
+      const p = line.trim().split(/\s+/);
+      pos.push(Number(p[1]), Number(p[2]), Number(p[3]));
+    } else if (line.startsWith("f ")) {
+      const n3 = pos.length / 3;
+      const idx = line.trim().split(/\s+/).slice(1).map((t) => {
+        const i = parseInt(t, 10);
+        return i < 0 ? n3 + i : i - 1;
+      });
+      for (let k = 1; k + 1 < idx.length; k++) tris.push(idx[0], idx[k], idx[k + 1]);
+    }
+  }
+  return { pos, tris };
+}
+function parseXml(text) {
+  const root = { tag: "#root", attrs: {}, children: [], text: "" };
+  const stack = [root];
+  const re = /<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<!\[CDATA\[[\s\S]*?\]\]>|<!DOCTYPE[^>]*>|<(\/?)([\w:.-]+)((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>|([^<]+)/g;
+  for (const m of text.matchAll(re)) {
+    const top = stack[stack.length - 1];
+    if (m[5] !== void 0) {
+      top.text += m[5];
+      continue;
+    }
+    if (m[2] === void 0) continue;
+    if (m[1]) {
+      if (stack.length > 1) stack.pop();
+      continue;
+    }
+    const attrs2 = {};
+    for (const a of m[3].matchAll(/([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) attrs2[a[1]] = a[2] ?? a[3];
+    const node = { tag: m[2].replace(/^.*:/, ""), attrs: attrs2, children: [], text: "" };
+    top.children.push(node);
+    if (!m[4]) stack.push(node);
+  }
+  return root;
+}
+function* walk(n3) {
+  yield n3;
+  for (const c of n3.children) yield* walk(c);
+}
+function mul(a, b) {
+  const o = new Array(16).fill(0);
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) for (let k = 0; k < 4; k++) o[r * 4 + c] += a[r * 4 + k] * b[k * 4 + c];
+  return o;
+}
+function nodeMatrix(node) {
+  let m = IDENTITY;
+  for (const c of node.children) {
+    const v = nums(c.text || "");
+    if (c.tag === "matrix" && v.length === 16) m = mul(m, v);
+    else if (c.tag === "translate" && v.length === 3) m = mul(m, [1, 0, 0, v[0], 0, 1, 0, v[1], 0, 0, 1, v[2], 0, 0, 0, 1]);
+    else if (c.tag === "scale" && v.length === 3) m = mul(m, [v[0], 0, 0, 0, 0, v[1], 0, 0, 0, 0, v[2], 0, 0, 0, 0, 1]);
+    else if (c.tag === "rotate" && v.length === 4) {
+      const [x, y, z] = v;
+      const len = Math.hypot(x, y, z) || 1;
+      const [ux, uy, uz] = [x / len, y / len, z / len];
+      const a = v[3] * Math.PI / 180;
+      const cs = Math.cos(a);
+      const sn = Math.sin(a);
+      const t = 1 - cs;
+      m = mul(m, [
+        t * ux * ux + cs,
+        t * ux * uy - sn * uz,
+        t * ux * uz + sn * uy,
+        0,
+        t * ux * uy + sn * uz,
+        t * uy * uy + cs,
+        t * uy * uz - sn * ux,
+        0,
+        t * ux * uz - sn * uy,
+        t * uy * uz + sn * ux,
+        t * uz * uz + cs,
+        0,
+        0,
+        0,
+        0,
+        1
+      ]);
+    }
+  }
+  return m;
+}
+function meshTriangles(mesh) {
+  const sources = /* @__PURE__ */ new Map();
+  for (const s of kids(mesh, "source")) {
+    const fa = kid(s, "float_array");
+    const acc = kid(kid(s, "technique_common") || { children: [] }, "accessor");
+    if (fa) sources.set(s.attrs.id, { data: nums(fa.text), stride: Number(acc && acc.attrs.stride || 3) });
+  }
+  const vertices = /* @__PURE__ */ new Map();
+  for (const v of kids(mesh, "vertices")) {
+    const inp = kids(v, "input").find((i) => i.attrs.semantic === "POSITION");
+    if (inp) vertices.set(v.attrs.id, inp.attrs.source.slice(1));
+  }
+  const pos = [];
+  const tris = [];
+  for (const prim of mesh.children) {
+    if (!["triangles", "polylist", "polygons", "trifans", "tristrips"].includes(prim.tag)) continue;
+    const inputs = kids(prim, "input");
+    const stride = Math.max(...inputs.map((i) => Number(i.attrs.offset || 0))) + 1;
+    const vin = inputs.find((i) => i.attrs.semantic === "VERTEX");
+    if (!vin) continue;
+    const src = sources.get(vertices.get(vin.attrs.source.slice(1)) || vin.attrs.source.slice(1));
+    if (!src) continue;
+    const off = Number(vin.attrs.offset || 0);
+    const base = pos.length / 3;
+    for (let i = 0; i + 2 < src.data.length; i += src.stride) pos.push(src.data[i], src.data[i + 1], src.data[i + 2]);
+    const polys = [];
+    const ps = kids(prim, "p").map((p) => nums(p.text));
+    if (prim.tag === "triangles") {
+      const p = ps[0] || [];
+      for (let i = 0; i + stride * 3 <= p.length; i += stride * 3) polys.push([p[i + off], p[i + stride + off], p[i + 2 * stride + off]]);
+    } else if (prim.tag === "polylist") {
+      const vc = nums((kid(prim, "vcount") || { text: "" }).text);
+      const p = ps[0] || [];
+      let at = 0;
+      for (const n3 of vc) {
+        polys.push(Array.from({ length: n3 }, (_, k) => p[at + k * stride + off]));
+        at += n3 * stride;
+      }
+    } else {
+      for (const p of ps) polys.push(Array.from({ length: Math.floor(p.length / stride) }, (_, k) => p[k * stride + off]));
+    }
+    for (const poly of polys) {
+      if (prim.tag === "tristrips") {
+        for (let k = 0; k + 2 < poly.length; k++) tris.push(base + poly[k], base + poly[k + 1], base + poly[k + 2]);
+      } else {
+        for (let k = 1; k + 1 < poly.length; k++) tris.push(base + poly[0], base + poly[k], base + poly[k + 1]);
+      }
+    }
+  }
+  return { pos, tris };
+}
+function parseCollada(text) {
+  const doc = parseXml(text);
+  const all = [...walk(doc)];
+  const byId = new Map(all.filter((n3) => n3.attrs.id).map((n3) => [n3.attrs.id, n3]));
+  const upNode = all.find((n3) => n3.tag === "up_axis");
+  const up = upNode ? upNode.text.trim() : "Y_UP";
+  const meshes = /* @__PURE__ */ new Map();
+  const meshOf = (id) => {
+    if (!meshes.has(id)) {
+      const g = byId.get(id);
+      const mesh = g && kid(g, "mesh");
+      meshes.set(id, mesh ? meshTriangles(mesh) : null);
+    }
+    return meshes.get(id);
+  };
+  const pos = [];
+  const tris = [];
+  const addMesh = (m, mat) => {
+    const base = pos.length / 3;
+    for (let i = 0; i < m.pos.length; i += 3) {
+      const [x, y, z] = [m.pos[i], m.pos[i + 1], m.pos[i + 2]];
+      pos.push(mat[0] * x + mat[1] * y + mat[2] * z + mat[3], mat[4] * x + mat[5] * y + mat[6] * z + mat[7], mat[8] * x + mat[9] * y + mat[10] * z + mat[11]);
+    }
+    for (const t of m.tris) tris.push(base + t);
+  };
+  const visit = (node, parent, depth) => {
+    if (depth > 32) return;
+    const mat = mul(parent, nodeMatrix(node));
+    for (const c of node.children) {
+      if (c.tag === "instance_geometry") {
+        const m = meshOf((c.attrs.url || "").slice(1));
+        if (m) addMesh(m, mat);
+      } else if (c.tag === "instance_node") {
+        const n3 = byId.get((c.attrs.url || "").slice(1));
+        if (n3) visit(n3, mat, depth + 1);
+      } else if (c.tag === "node") visit(c, mat, depth + 1);
+    }
+  };
+  const sceneRef = all.find((n3) => n3.tag === "instance_visual_scene");
+  const scene = sceneRef && byId.get((sceneRef.attrs.url || "").slice(1)) || all.find((n3) => n3.tag === "visual_scene");
+  if (scene) for (const n3 of kids(scene, "node")) visit(n3, IDENTITY, 0);
+  if (!tris.length) {
+    for (const g of all.filter((n3) => n3.tag === "geometry")) {
+      const m = meshOf(g.attrs.id);
+      if (m) addMesh(m, IDENTITY);
+    }
+  }
+  if (up === "Z_UP") {
+    for (let i = 0; i < pos.length; i += 3) {
+      const y = pos[i + 1];
+      pos[i + 1] = pos[i + 2];
+      pos[i + 2] = -y;
+    }
+  } else if (up === "X_UP") {
+    for (let i = 0; i < pos.length; i += 3) {
+      const x = pos[i];
+      pos[i] = -pos[i + 1];
+      pos[i + 1] = x;
+    }
+  }
+  return { pos, tris };
+}
+function parseModel(text) {
+  return /<COLLADA[\s>]/.test(text.slice(0, 4e3)) ? parseCollada(text) : parseObj(text);
+}
+function simplify(ring, tol) {
+  if (ring.length < 4) return ring;
+  const rdp = (pts) => {
+    if (pts.length < 3) return pts;
+    const [a2, b2] = [pts[0], pts[pts.length - 1]];
+    const len = Math.hypot(b2[0] - a2[0], b2[1] - a2[1]) || 1;
+    let best = -1;
+    let idx = 0;
+    for (let i = 1; i < pts.length - 1; i++) {
+      const d = Math.abs((b2[0] - a2[0]) * (a2[1] - pts[i][1]) - (a2[0] - pts[i][0]) * (b2[1] - a2[1])) / len;
+      if (d > best) {
+        best = d;
+        idx = i;
+      }
+    }
+    if (best <= tol) return [a2, b2];
+    return [...rdp(pts.slice(0, idx + 1)).slice(0, -1), ...rdp(pts.slice(idx))];
+  };
+  let far = 0;
+  let fd = -1;
+  ring.forEach((p, i) => {
+    const d = Math.hypot(p[0] - ring[0][0], p[1] - ring[0][1]);
+    if (d > fd) {
+      fd = d;
+      far = i;
+    }
+  });
+  const a = rdp(ring.slice(0, far + 1));
+  const b = rdp([...ring.slice(far), ring[0]]);
+  return [...a.slice(0, -1), ...b.slice(0, -1)];
+}
+function ringArea(r) {
+  let s = 0;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) s += r[j][0] * r[i][1] - r[i][0] * r[j][1];
+  return s / 2;
+}
+function modelShape(model, opts = {}) {
+  const top = outline(model, { ...opts, maxPoints: 40 });
+  if (top === null) return null;
+  const bands = [[0, 1 / 3], [1 / 3, 2 / 3], [2 / 3, 1]].map((band) => outline(model, { ...opts, band, tol: 1.6, maxPoints: 12 }) ?? []);
+  if (top === "box" && bands.every((b) => b === "box")) return null;
+  return { top, bands };
+}
+function outline(model, { rotation = null, mirrored = false, aspect = 1, grid = 56, maxFill = 0.95, band = null, tol = 0.7, maxPoints = 40 } = {}) {
+  const { pos, tris } = model;
+  if (!tris.length) return null;
+  const R = rotation && rotation.length === 9 ? rotation : null;
+  const n3 = pos.length / 3;
+  const xs = new Float64Array(n3);
+  const ys = new Float64Array(n3);
+  const zs = new Float64Array(n3);
+  for (let i = 0; i < n3; i++) {
+    let x = pos[i * 3];
+    let y = pos[i * 3 + 1];
+    let z = pos[i * 3 + 2];
+    if (R) [x, y, z] = [R[0] * x + R[1] * y + R[2] * z, R[3] * x + R[4] * y + R[5] * z, R[6] * x + R[7] * y + R[8] * z];
+    xs[i] = mirrored ? -x : x;
+    ys[i] = y;
+    zs[i] = z;
+  }
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const t of tris) {
+    if (ys[t] < y0) y0 = ys[t];
+    if (ys[t] > y1) y1 = ys[t];
+    if (xs[t] < x0) x0 = xs[t];
+    if (xs[t] > x1) x1 = xs[t];
+    if (zs[t] < z0) z0 = zs[t];
+    if (zs[t] > z1) z1 = zs[t];
+  }
+  if (!(x1 > x0) || !(z1 > z0)) return null;
+  const W = aspect >= 1 ? grid : Math.max(10, Math.round(grid * aspect));
+  const H = aspect >= 1 ? Math.max(10, Math.round(grid / aspect)) : grid;
+  const gx = (x) => (x - x0) / (x1 - x0) * W;
+  const gy = (z) => (z - z0) / (z1 - z0) * H;
+  const cells = new Uint8Array(W * H);
+  const mark = (cx, cy) => {
+    const i = Math.min(W - 1, Math.max(0, Math.floor(cx)));
+    const j = Math.min(H - 1, Math.max(0, Math.floor(cy)));
+    cells[j * W + i] = 1;
+  };
+  const lo = band ? y0 + (y1 - y0) * band[0] + 1e-9 * (y1 - y0) : -Infinity;
+  const hi = band ? y0 + (y1 - y0) * band[1] - 1e-9 * (y1 - y0) : Infinity;
+  let used = 0;
+  for (let t = 0; t + 2 < tris.length; t += 3) {
+    if (band) {
+      const ta = ys[tris[t]], tb = ys[tris[t + 1]], tc = ys[tris[t + 2]];
+      if (Math.max(ta, tb, tc) < lo || Math.min(ta, tb, tc) > hi) continue;
+    }
+    used++;
+    const ax = gx(xs[tris[t]]), ay = gy(zs[tris[t]]);
+    const bx = gx(xs[tris[t + 1]]), by = gy(zs[tris[t + 1]]);
+    const cx = gx(xs[tris[t + 2]]), cy = gy(zs[tris[t + 2]]);
+    for (const [px, py, qx, qy] of [[ax, ay, bx, by], [bx, by, cx, cy], [cx, cy, ax, ay]]) {
+      const steps = Math.ceil(Math.max(Math.abs(qx - px), Math.abs(qy - py)) * 2) + 1;
+      for (let s = 0; s <= steps; s++) mark(px + (qx - px) * s / steps, py + (qy - py) * s / steps);
+    }
+    const area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
+    if (Math.abs(area) < 1e-9) continue;
+    const i0 = Math.max(0, Math.floor(Math.min(ax, bx, cx)));
+    const i1 = Math.min(W - 1, Math.ceil(Math.max(ax, bx, cx)));
+    const j0 = Math.max(0, Math.floor(Math.min(ay, by, cy)));
+    const j1 = Math.min(H - 1, Math.ceil(Math.max(ay, by, cy)));
+    for (let j = j0; j <= j1; j++) {
+      for (let i = i0; i <= i1; i++) {
+        const px = i + 0.5, py = j + 0.5;
+        const w0 = (bx - ax) * (py - ay) - (px - ax) * (by - ay);
+        const w1 = (cx - bx) * (py - by) - (px - bx) * (cy - by);
+        const w2 = (ax - cx) * (py - cy) - (px - cx) * (ay - cy);
+        if (w0 >= 0 && w1 >= 0 && w2 >= 0 || w0 <= 0 && w1 <= 0 && w2 <= 0) cells[j * W + i] = 1;
+      }
+    }
+  }
+  const at = (g, i, j) => i < 0 || j < 0 || i >= W || j >= H ? 0 : g[j * W + i];
+  const dil = new Uint8Array(W * H);
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    dil[j * W + i] = at(cells, i, j) || at(cells, i - 1, j) || at(cells, i + 1, j) || at(cells, i, j - 1) || at(cells, i, j + 1) ? 1 : 0;
+  }
+  const inDil = (i, j) => i < 0 || j < 0 || i >= W || j >= H ? 1 : dil[j * W + i];
+  const solid = new Uint8Array(W * H);
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    solid[j * W + i] = dil[j * W + i] && inDil(i - 1, j) && inDil(i + 1, j) && inDil(i, j - 1) && inDil(i, j + 1) ? 1 : 0;
+  }
+  const outside = new Uint8Array(W * H);
+  const queue = [];
+  for (let i = 0; i < W; i++) queue.push([i, 0], [i, H - 1]);
+  for (let j = 0; j < H; j++) queue.push([0, j], [W - 1, j]);
+  while (queue.length) {
+    const [i, j] = queue.pop();
+    if (i < 0 || j < 0 || i >= W || j >= H) continue;
+    const k = j * W + i;
+    if (outside[k] || solid[k]) continue;
+    outside[k] = 1;
+    queue.push([i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]);
+  }
+  let filled = 0;
+  for (let k = 0; k < W * H; k++) {
+    solid[k] = outside[k] ? 0 : 1;
+    filled += solid[k];
+  }
+  if (!used) return [];
+  if (filled > maxFill * W * H) return "box";
+  const next = /* @__PURE__ */ new Map();
+  const key = (x, y) => y * (W + 1) + x;
+  const add = (ax, ay, bx, by) => {
+    const k = key(ax, ay);
+    if (!next.has(k)) next.set(k, []);
+    next.get(k).push([bx, by]);
+  };
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    if (!solid[j * W + i]) continue;
+    if (!at(solid, i, j - 1)) add(i, j, i + 1, j);
+    if (!at(solid, i + 1, j)) add(i + 1, j, i + 1, j + 1);
+    if (!at(solid, i, j + 1)) add(i + 1, j + 1, i, j + 1);
+    if (!at(solid, i - 1, j)) add(i, j + 1, i, j);
+  }
+  const rings = [];
+  for (const [k0, list] of next) {
+    while (list.length) {
+      const ring = [[k0 % (W + 1), Math.floor(k0 / (W + 1))]];
+      let [x, y] = list.pop();
+      let guard = 0;
+      while (key(x, y) !== k0 && guard++ < 2e4) {
+        ring.push([x, y]);
+        const out = next.get(key(x, y));
+        if (!out || !out.length) break;
+        [x, y] = out.pop();
+      }
+      if (ring.length >= 4 && Math.abs(ringArea(ring)) >= 0.015 * W * H) rings.push(ring);
+    }
+  }
+  if (!rings.length) return [];
+  const r3 = (v) => Math.round(v * 1e3) / 1e3;
+  return rings.sort((a, b) => Math.abs(ringArea(b)) - Math.abs(ringArea(a))).slice(0, 6).map((ring) => {
+    let s = simplify(ring, tol);
+    for (let t = tol * 1.5; s.length > maxPoints; t *= 1.5) s = simplify(ring, t);
+    return s.map(([x, y]) => [r3(x / W - 0.5), r3(y / H - 0.5)]);
+  });
+}
+var kids, kid, nums, IDENTITY;
+var init_model_outline = __esm({
+  "www/floorplan/model-outline.js"() {
+    kids = (n3, tag) => n3.children.filter((c) => c.tag === tag);
+    kid = (n3, tag) => n3.children.find((c) => c.tag === tag);
+    nums = (s) => s.trim().split(/\s+/).filter(Boolean).map(Number);
+    IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+  }
+});
+
 // www/floorplan/sh3d.js
 async function inflateRaw(bytes) {
   const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
@@ -877,7 +1291,55 @@ function extractPlan(xml, names = {}) {
   const bounds = xs.length ? { minX: r12(Math.min(...xs)), minY: r12(Math.min(...ys)), maxX: r12(Math.max(...xs)), maxY: r12(Math.max(...ys)) } : { minX: 0, minY: 0, maxX: 0, maxY: 0 };
   return { version: 1, unit: "cm", wallHeight, bounds, rooms, walls, openings, furniture };
 }
-async function sh3dToPlan(buffer, names = {}) {
+function furnitureModels(xml) {
+  const out = [];
+  for (const m of xml.matchAll(/<(pieceOfFurniture|light)\b([^>]*?)\/?>/g)) {
+    const a = attrs(m[2]);
+    if (a.visible === "false") continue;
+    out.push({
+      model: a.model || null,
+      rotation: a.modelRotation ? a.modelRotation.trim().split(/\s+/).map(Number) : null,
+      mirrored: a.modelMirrored === "true"
+    });
+  }
+  return out;
+}
+async function addFurnitureShapes(plan, xml, buffer, { onProgress } = {}) {
+  const refs = furnitureModels(xml);
+  const cache = /* @__PURE__ */ new Map();
+  const shapes = {};
+  for (let i = 0; i < plan.furniture.length; i++) {
+    const f = plan.furniture[i];
+    const ref = refs[i];
+    if (onProgress) onProgress(i + 1, plan.furniture.length);
+    if (!ref || !ref.model || !(f.width > 0 && f.depth > 0)) continue;
+    const key = `${ref.model}|${ref.rotation || ""}|${ref.mirrored}|${(f.width / f.depth).toFixed(2)}`;
+    if (!cache.has(key)) {
+      let shape = null;
+      try {
+        const bytes = await readZipEntry(buffer, ref.model);
+        if (bytes) {
+          shape = modelShape(parseModel(new TextDecoder().decode(bytes)), {
+            rotation: ref.rotation,
+            mirrored: ref.mirrored,
+            aspect: f.width / f.depth
+          });
+        }
+      } catch (err) {
+        shape = null;
+      }
+      const id2 = shape ? `s${Object.keys(shapes).length + 1}` : null;
+      if (id2) shapes[id2] = shape;
+      cache.set(key, id2);
+    }
+    const id = cache.get(key);
+    if (id) f.shape = id;
+    await new Promise((r) => setTimeout(r, 0));
+  }
+  if (Object.keys(shapes).length) plan.shapes = shapes;
+  return plan;
+}
+async function sh3dToPlan(buffer, names = {}, { shapes = false, onProgress } = {}) {
   let data = null;
   try {
     data = await readZipEntry(buffer, "Home.xml");
@@ -885,11 +1347,15 @@ async function sh3dToPlan(buffer, names = {}) {
     throw new Error(`${NOT_SH3D}: ${err.message}`);
   }
   if (!data) throw new Error(NOT_SH3D);
-  return extractPlan(new TextDecoder().decode(data), names);
+  const xml = new TextDecoder().decode(data);
+  const plan = extractPlan(xml, names);
+  if (shapes) await addFurnitureShapes(plan, xml, buffer, { onProgress });
+  return plan;
 }
 var NOT_SH3D, ENTITIES, num, r12, WINDOW_RE;
 var init_sh3d = __esm({
   "www/floorplan/sh3d.js"() {
+    init_model_outline();
     NOT_SH3D = "To nie jest plik Sweet Home 3D (brak Home.xml)";
     ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
     num = (a, key, def = 0) => a[key] === void 0 ? def : Number(a[key]);
@@ -1295,7 +1761,13 @@ var init_floorplan_card_editor = __esm({
           this._error = "";
           this._render();
           try {
-            const plan = await sh3dToPlan(await file.arrayBuffer());
+            const status = this.shadowRoot.querySelector(".status");
+            const plan = await sh3dToPlan(await file.arrayBuffer(), {}, {
+              shapes: true,
+              onProgress: (i, n3) => {
+                if (status) status.textContent = `Kszta\u0142ty mebli z modeli 3D: ${i}/${n3}\u2026`;
+              }
+            });
             this._status = "";
             this._fire(applyPlan(this._config, plan));
           } catch (err) {
@@ -2830,10 +3302,14 @@ var CARD_STYLE = `
   .stage.is3d svg.plan { background:transparent; overflow:visible; }
   .stage.is3d .walls3d { display:block; position:absolute; inset:0; transform-style:preserve-3d; pointer-events:none; }
   .face { position:absolute; transform-origin:0 0; }
-  .face.side { background:#aeb8c3; }
+  .face.side { --fc:#aeb8c3; background: var(--fc); }
   .face.top { background:#eef2f6; }
   .face.furn { background: var(--fc); }
-  .face.furn.top { filter: brightness(1.12); }
+  .face.furn.top { background: color-mix(in srgb, var(--fc), #fff 12%); }
+  /* Side shading from the camera angle, all in CSS (same formula as faceShade in plan3d.js):
+     no per-frame JS and no filter layers while orbiting. */
+  .css-shade .face.side { background: color-mix(in srgb, var(--fc),
+        #000 calc((0.45 - 0.4 * max(0, cos(var(--n, 0rad) + var(--rot, 0deg) + 135deg))) * 100%)); }
   .face.glass { background: rgba(127,178,229,.32); border-top:1px solid rgba(190,220,255,.5); }
   /* backdrop-filter would flatten the whole 3D scene in Chromium */
   .stage.is3d .badge { margin:-38px 0 0 -19px; transform-origin:50% 100%; backdrop-filter:none; -webkit-backdrop-filter:none;
@@ -2966,7 +3442,7 @@ var FloorplanCard = class extends HTMLElement {
     this._vb = null;
     this._groupKey = null;
     const glows = this._config.entities.filter((c) => typeof moduleFor(c).glow === "function").map((c) => ({ id: c.entity, x: c.x, y: c.y }));
-    stage.innerHTML = `<div class="scene">${renderPlanSvg(this._plan, { glows, furniture: this._config.furniture !== false })}<div class="walls3d"></div></div>`;
+    stage.innerHTML = `<div class="scene">${renderPlanSvg(this._furniturePlan(), { glows, furniture: this._config.furniture !== false })}<div class="walls3d"></div></div>`;
     const scene = stage.querySelector(".scene");
     this._glows = [...stage.querySelectorAll("circle.glow")].map((circle) => {
       const grad = stage.querySelector(circle.getAttribute("fill").replace(/^url\((.*)\)$/, "$1"));
@@ -3186,7 +3662,7 @@ var FloorplanCard = class extends HTMLElement {
     st.setProperty("--ty", `${fit.ty}px`);
     st.setProperty("--lab-lift", `${Math.round((this._plan.wallHeight || 250) * WALL_LEVELS[v.level] * k) + 3}px`);
     st.setProperty("--lift", `${Math.round((Math.min(100, (this._plan.wallHeight || 250) * WALL_LEVELS[v.level]) + 8) * k)}px`);
-    for (const f of this._faces || []) f.el.style.filter = `brightness(${faceShade(f.normal, v.rot).toFixed(2)})`;
+    if (!this._cssShade) for (const f of this._faces || []) f.el.style.filter = `brightness(${faceShade(f.normal, v.rot).toFixed(2)})`;
     if (!this._rotTween && !stage.classList.contains("dragging")) this._layoutGroups();
   }
   _buildWalls(host, k, level) {
@@ -3211,11 +3687,20 @@ var FloorplanCard = class extends HTMLElement {
     }
     if (this._config.furniture !== false) {
       const cut = (this._plan.wallHeight || 250) * (WALL_LEVELS[level] || 1);
-      for (const b of furnitureBoxes(this._plan, cut)) this._boxFaces(b, px, faces, html);
+      for (const b of furnitureBoxes(this._furniturePlan(), cut)) this._boxFaces(b, px, faces, html);
     }
     host.innerHTML = html.join("");
     const els = host.querySelectorAll(".face.side");
     this._faces = faces.map((f, i) => ({ ...f, el: els[i] }));
+    for (const f of this._faces) f.el.style.setProperty("--n", `${f.normal.toFixed(3)}rad`);
+    if (this._cssShade === void 0) {
+      this._cssShade = typeof CSS !== "undefined" && CSS.supports && CSS.supports("width", "calc(1px * cos(1rad + 1deg))") && CSS.supports("color", "color-mix(in srgb, red, #000 10%)");
+    }
+    host.classList.toggle("css-shade", this._cssShade);
+  }
+  // furniture: boxes ignores the model shapes (lighter 3D on slow phones).
+  _furniturePlan() {
+    return this._config.furniture === "boxes" && this._plan.shapes ? { ...this._plan, shapes: void 0 } : this._plan;
   }
   // A piece of furniture as a box: four sides (shaded like walls) and a lid.
   _boxFaces(b, px, faces, html) {
@@ -3224,6 +3709,7 @@ var FloorplanCard = class extends HTMLElement {
     const sa = Math.sin(b.angle);
     const color = b.color || FURNITURE_COLORS[b.kind] || FURNITURE_COLORS.other;
     const h = b.z1 - b.z0;
+    if (b.rings) return this._prismFaces(b, px, faces, html, color);
     const runs = [
       { angle: b.angle, len: b.w, thick: b.d, x: b.x - ca * b.w / 2, y: b.y - sa * b.w / 2 },
       { angle: b.angle + Math.PI / 2, len: b.d, thick: b.w, x: b.x + sa * b.d / 2, y: b.y - ca * b.d / 2 }
@@ -3239,6 +3725,38 @@ var FloorplanCard = class extends HTMLElement {
     const r = runs[0];
     const { left, top } = toPercent(vb, r.x, r.y);
     html.push(`<div class="face top furn" style="left:${left}%;top:${top}%;--fc:${color};width:${px(r.len)};height:${px(r.thick)};transform:rotateZ(${r.angle}rad) translateY(${px(-r.thick / 2)}) translateZ(${px(b.z1)})"></div>`);
+  }
+  // A slice of a piece shaped like its Sweet Home model: one side face per outline
+  // edge and a lid cut to the outline (clip-path on the piece's rectangle).
+  _prismFaces(b, px, faces, html, color) {
+    const vb = this._vb;
+    const ca = Math.cos(b.angle);
+    const sa = Math.sin(b.angle);
+    const h = b.z1 - b.z0;
+    const world = ([u, v]) => {
+      const lx = u * b.w;
+      const ly = v * b.d;
+      return [b.x + lx * ca - ly * sa, b.y + lx * sa + ly * ca];
+    };
+    for (const ring of b.rings) {
+      let area = 0;
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) area += ring[j][0] * ring[i][1] - ring[i][0] * ring[j][1];
+      const pts = ring.map(world);
+      for (let i = 0; i < pts.length; i++) {
+        const [x1, y1] = pts[i];
+        const [x2, y2] = pts[(i + 1) % pts.length];
+        const len = Math.hypot(x2 - x1, y2 - y1);
+        if (len < 0.5) continue;
+        const ang = Math.atan2(y2 - y1, x2 - x1);
+        faces.push({ normal: ang + (area > 0 ? -Math.PI / 2 : Math.PI / 2) });
+        const { left: left2, top: top2 } = toPercent(vb, x1, y1);
+        html.push(`<div class="face side furn" style="left:${left2}%;top:${top2}%;--fc:${color};width:${px(len)};height:${px(h)};transform:rotateZ(${ang}rad) translateZ(${px(b.z0)}) rotateX(90deg)"></div>`);
+      }
+      const [cx, cy] = world([-0.5, -0.5]);
+      const { left, top } = toPercent(vb, cx, cy);
+      const clip = ring.map(([u, v]) => `${((u + 0.5) * 100).toFixed(1)}% ${((v + 0.5) * 100).toFixed(1)}%`).join(",");
+      html.push(`<div class="face top furn" style="left:${left}%;top:${top}%;--fc:${color};width:${px(b.w)};height:${px(b.d)};clip-path:polygon(${clip});transform:rotateZ(${b.angle}rad) translateZ(${px(b.z1)})"></div>`);
+    }
   }
   _updateMini() {
     const host = this.shadowRoot.querySelector(".mini");
@@ -3469,17 +3987,24 @@ var FloorplanCard = class extends HTMLElement {
       return;
     }
     if (this._raf) return;
-    const tick = () => {
+    let last = null;
+    const tick = (now) => {
+      const steps = last === null ? 1 : Math.max(1, Math.min(8, Math.round((now - last) / (1e3 / 60))));
+      last = now;
       let moving = false;
-      for (const g of this._groups || []) {
-        for (const m of g.members) {
-          if (m.delay > 0) {
-            m.delay -= 1;
-            moving = true;
-            continue;
+      for (let k = 0; k < steps; k++) {
+        moving = false;
+        for (const g of this._groups || []) {
+          for (const m of g.members) {
+            if (m.delay > 0) {
+              m.delay -= 1;
+              moving = true;
+              continue;
+            }
+            if (springStep(m.s, g.open ? m.ring : { x: 0, y: 0 }, 0.07, 0.84)) moving = true;
           }
-          if (springStep(m.s, g.open ? m.ring : { x: 0, y: 0 }, 0.07, 0.84)) moving = true;
         }
+        if (!moving) break;
       }
       for (const g of this._groups || []) this._drawGroup(g, !moving);
       this._raf = moving ? requestAnimationFrame(tick) : null;
