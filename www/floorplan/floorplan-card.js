@@ -4,6 +4,7 @@
 import { renderPlanSvg, viewBox, toPercent, escapeHtml } from './plan-render.js';
 import { moduleFor } from './modules/registry.js';
 import { placePopover } from './popover.js';
+import { miniPlayerRows } from './mini-player.js';
 import './modules/speaker.js';
 
 const HOLD_MS = 500;
@@ -33,6 +34,22 @@ const CARD_STYLE = `
                         border:2px solid var(--primary-color, #4fa3ff); animation: fp-pulse 1.8s ease-out infinite; }
   @keyframes fp-pulse { from { transform:scale(1); opacity:.9; } to { transform:scale(1.9); opacity:0; } }
   .empty { padding:24px 16px; text-align:center; color: var(--secondary-text-color, #9aa4b1); }
+  .mini { display:flex; flex-direction:column; gap:6px; padding:8px; }
+  .mini:empty { display:none; }
+  .mini .row { display:flex; align-items:center; gap:10px; padding:6px 8px 6px 6px; border-radius:14px;
+               background: rgba(255,255,255,.05); }
+  .mini .info { flex:1; min-width:0; display:flex; align-items:center; gap:10px; background:none; border:0;
+                color: var(--primary-text-color, #e6e9ee); font:inherit; text-align:left; cursor:pointer; padding:0; }
+  .mini .art { width:40px; height:40px; border-radius:8px; flex:none; background:#2b333e center/cover no-repeat;
+               display:flex; align-items:center; justify-content:center; color:#7d8794; --mdc-icon-size:20px; }
+  .mini .row.playing .art { box-shadow: 0 0 0 2px var(--primary-color, #4fa3ff); }
+  .mini .txt { min-width:0; }
+  .mini .t { font-size:.9rem; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .mini .s { font-size:.75rem; opacity:.65; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .mini button.pp, .mini button.nx { width:36px; height:36px; border-radius:50%; border:0; cursor:pointer; flex:none;
+               display:flex; align-items:center; justify-content:center; color: var(--primary-text-color, #e6e9ee);
+               background: rgba(255,255,255,.08); }
+  .mini button.pp { background: var(--primary-color, #4fa3ff); color:#fff; }
   .error { padding:16px; color: var(--error-color, #ff6b6b); }
   .debug { position:absolute; left:8px; bottom:8px; padding:4px 10px; border-radius:8px; font:12px monospace;
            background:rgba(0,0,0,.7); color:#ffd166; pointer-events:none; }
@@ -118,7 +135,8 @@ class FloorplanCard extends HTMLElement {
 
   async _load() {
     const config = this._config;
-    this.shadowRoot.innerHTML = `<style>${CARD_STYLE}</style><ha-card><div class="stage"></div></ha-card>`;
+    this.shadowRoot.innerHTML = `<style>${CARD_STYLE}</style><ha-card><div class="stage"></div><div class="mini"></div></ha-card>`;
+    this._miniKey = null;
     const card = this.shadowRoot.querySelector('ha-card');
     if (config.plan_data) {
       this._plan = config.plan_data;
@@ -166,8 +184,43 @@ class FloorplanCard extends HTMLElement {
     this._updateBadges();
   }
 
+  _updateMini() {
+    const host = this.shadowRoot.querySelector('.mini');
+    if (!host || !this._hass) return;
+    if (this._config.mini_player === false) {
+      host.innerHTML = '';
+      return;
+    }
+    const rows = miniPlayerRows(this._hass, this._config.entities);
+    const key = JSON.stringify(rows);
+    if (key === this._miniKey) return;
+    this._miniKey = key;
+    host.innerHTML = rows
+      .map((r) => `<div class="row ${r.playing ? 'playing' : ''}" data-entity="${escapeHtml(r.entity)}">
+          <button class="info" title="Otwórz">
+            <span class="art" ${r.picture ? `style="background-image:url(&quot;${escapeHtml(r.picture)}&quot;)"` : ''}>${r.picture ? '' : '<ha-icon icon="mdi:music"></ha-icon>'}</span>
+            <span class="txt"><div class="t">${escapeHtml(r.title)}${r.artist ? ` – ${escapeHtml(r.artist)}` : ''}</div>
+              <div class="s">🔊 ${escapeHtml(r.speakers.join(', '))}</div></span>
+          </button>
+          <button class="pp" title="${r.playing ? 'Pauza' : 'Odtwórz'}"><ha-icon icon="${r.playing ? 'mdi:pause' : 'mdi:play'}"></ha-icon></button>
+          <button class="nx" title="Następny"><ha-icon icon="mdi:skip-next"></ha-icon></button>
+        </div>`)
+      .join('');
+    host.querySelectorAll('.row').forEach((row) => {
+      const id = row.dataset.entity;
+      const call = (service) => this._hass.callService('media_player', service, { entity_id: id });
+      row.querySelector('.pp').addEventListener('click', () => call('media_play_pause'));
+      row.querySelector('.nx').addEventListener('click', () => call('media_next_track'));
+      row.querySelector('.info').addEventListener('click', () => {
+        const badge = this._badges.get(id);
+        if (badge) badge.btn.click();
+      });
+    });
+  }
+
   _updateBadges() {
     if (!this._hass) return;
+    this._updateMini();
     for (const { btn, conf } of this._badges.values()) {
       const stateObj = this._hass.states[conf.entity];
       const b = moduleFor(conf).badge(stateObj, conf);

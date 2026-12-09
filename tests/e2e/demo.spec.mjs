@@ -54,6 +54,20 @@ try {
   await check('5 badges', async () => assert.equal(await card(page, 'button.badge').count(), 5));
   await check('one pulsing badge', async () => assert.equal(await card(page, 'button.badge.pulse').count(), 1));
   await check('one unavailable badge', async () => assert.equal(await card(page, 'button.badge.unavailable').count(), 1));
+  await check('mini player shows what plays and controls it', async () => {
+    assert.equal(await card(page, '.mini .row').count(), 1);
+    assert.match(await card(page, '.mini .row').innerText(), /Strawberry Swing/);
+    assert.match(await card(page, '.mini .row').innerText(), /Salon/);
+    await card(page, '.mini .row button.pp').click();
+    const calls = await page.evaluate(() => window.__calls);
+    assert.deepEqual(calls.at(-1).slice(0, 2), ['media_player', 'media_play_pause']);
+    assert.equal(calls.at(-1)[2].entity_id, 'media_player.salon');
+    assert.equal(await card(page, '.mini .row').count(), 1, 'paused still listed');
+    await card(page, '.mini .row button.pp').click(); // resume again
+    await card(page, '.mini .row .info').click();
+    await popup(page, '.tile').first().waitFor();
+    await page.keyboard.press('Escape');
+  });
   if (shots) await page.screenshot({ path: `${shots}/plan-desktop.png` });
 
   await check('speaker opens popup with 6 tiles', async () => {

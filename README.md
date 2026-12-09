@@ -10,9 +10,15 @@ otwierają popup z paskiem „teraz gra” i ostatnio odtwarzanymi playlistami.
   na tym głośniku.
 - Sekcja **„Graj też na”** w popupie łączy inne głośniki z karty w grupę
   (`media_player.join` / `unjoin`), żeby grały to samo.
-- Błędy odtwarzania pokazują się w popupie. Gdy Spotify zgłosi limit jednego
-  strumienia, popup proponuje **przeniesienie** muzyki z głośnika, który gra
-  (`music_assistant.transfer_queue`), albo **dołączenie** do niego w grupie.
+- Gdy włączasz muzykę na głośniku, a inny głośnik z karty już gra, popup
+  najpierw pyta, co zrobić. Spotify pozwala na jeden strumień naraz. Możesz
+  **zatrzymać tamten głośnik i grać tutaj**, **przenieść** muzykę
+  (`music_assistant.transfer_queue`), **dołączyć** do grupy albo **grać mimo to**
+  (np. radio spoza Spotify). Błędy pokazują się w popupie, a nie jako ogólne
+  powiadomienie HA.
+- **Mini player** pod planem pokazuje, co gra albo jest wstrzymane: okładkę,
+  tytuł i głośniki (grupa w jednym wierszu). Ma przyciski play/pauza i
+  następny utwór, a klik w wiersz otwiera popup głośnika.
 - Klik w światło, przełącznik, wiatrak, nawilżacz albo `input_boolean` włącza
   lub wyłącza encję.
 - Klik w pozostałe encje oraz przytrzymanie (0,5 s) dowolnej ikony otwiera
@@ -91,6 +97,7 @@ entities:
 | `entities[].icon` | własna ikona, np. `mdi:speaker-wireless` |
 | `entities[].type` | wymuszenie modułu: `speaker` albo `default` |
 | `ma_config_entry_id` | id wpisu Music Assistant (domyślnie wykrywany automatycznie) |
+| `mini_player` | `false` ukrywa mini player pod planem (domyślnie włączony) |
 | `debug` | pokazuje współrzędne kliknięcia, przydatne do ustawiania ikon |
 
 Popup głośnika używa usług `music_assistant.get_library` (playlisty posortowane
