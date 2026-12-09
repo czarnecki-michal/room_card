@@ -3,6 +3,7 @@ import { renderPlanSvg, viewBox, toPercent, escapeHtml } from './plan-render.js'
 import { sh3dToPlan } from './sh3d.js';
 import { moduleFor } from './modules/registry.js';
 import { fetchSegments, vacuumRooms } from './modules/vacuum.js';
+import { CARD_VERSION } from './version.js';
 
 // ---- pure config helpers (never mutate their input) ----
 
@@ -93,6 +94,8 @@ const STYLE = `
             background: var(--primary-color, #4fa3ff); color:#fff; font-weight:500; font-size:.9rem; }
   .upload input { display:none; }
   .status { opacity:.7; font-size:.9rem; }
+  .ver { margin-left:auto; opacity:.45; font-size:.75rem; }
+  .opt { display:flex; align-items:center; gap:8px; font-size:.9rem; cursor:pointer; }
   .error { color: var(--error-color, #ff6b6b); font-size:.9rem; }
   .preview { position:relative; border-radius:12px; overflow:hidden; background:#1b2027; touch-action:none; }
   .preview svg { display:block; width:100%; height:auto; }
@@ -180,6 +183,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-card-ed
         <div class="bar">
           <label class="upload"><input type="file" accept=".sh3d,application/zip">📁 ${plan ? 'Wczytaj nowy plik .sh3d' : 'Wczytaj plik .sh3d'}</label>
           <span class="status">${escapeHtml(this._status || summary)}</span>
+          <span class="ver">v${CARD_VERSION}</span>
           ${this._error ? `<span class="error">${escapeHtml(this._error)}</span>` : ''}
         </div>
         ${plan ? `<div class="preview">${renderPlanSvg(plan)}</div>
@@ -188,6 +192,9 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-card-ed
           .map((r) => `<label><span>${r.index}</span><input type="text" class="room-name" data-room-id="${escapeHtml(r.id)}"
               value="${escapeHtml(r.name || '')}" placeholder="Pokój ${r.index}"></label>`)
           .join('')}</div>` : ''}
+        <h4>Opcje</h4>
+        <label class="opt"><input type="checkbox" class="opt-group" ${cfg.group ? 'checked' : ''}>
+          Grupuj ikony leżące blisko siebie (kliknięcie rozwija grupę)</label>
         <h4>Encje</h4>
         <div class="ents">${cfg.entities
           .map((e, i) => `<div class="ent" data-i="${i}">
@@ -242,6 +249,12 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-card-ed
     _bind() {
       const root = this.shadowRoot;
       root.querySelector('input[type=file]').addEventListener('change', (e) => this._onFile(e.target.files[0]));
+      root.querySelector('.opt-group').addEventListener('change', (e) => {
+        const next = { ...this._config };
+        if (e.target.checked) next.group = true;
+        else delete next.group;
+        this._fire(next, false);
+      });
       root.querySelectorAll('.room-name').forEach((input) => {
         input.addEventListener('change', () => {
           this._fire(renameRoom(this._config, input.dataset.roomId, input.value), false);

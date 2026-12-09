@@ -4,6 +4,8 @@
 import { renderPlanSvg, viewBox, toPercent, escapeHtml } from './plan-render.js';
 import { moduleFor } from './modules/registry.js';
 import { wallPieces, faceShade, fitView, WALL_LEVELS, LEVEL_NAMES } from './plan3d.js';
+import { CARD_VERSION } from './version.js';
+import { clusterPoints, ringPositions, ringRadius, springStep } from './cluster.js';
 import { placePopover } from './popover.js';
 import { miniPlayerRows } from './mini-player.js';
 import './modules/speaker.js';
@@ -53,6 +55,19 @@ const CARD_STYLE = `
   @keyframes fp-spin { to { transform: rotate(360deg); } }
   @keyframes fp-wiggle { 0%,100% { transform: rotate(-10deg); } 50% { transform: rotate(10deg); } }
   .badge.selected { outline:3px solid #ffd166; outline-offset:2px; }
+  svg.goo { position:absolute; left:0; top:0; pointer-events:none; overflow:visible; }
+  svg.goo g { fill: #3a4657; transition: fill .3s ease; }
+  svg.goo g.active { fill: var(--primary-color, #4fa3ff); }
+  .badge.in-group { transition: background .2s ease, color .2s ease; }
+  .badge.in-group.hidden { pointer-events:none; }
+  .badge.cluster { width:42px; height:42px; z-index:1; transition: background .2s ease, color .2s ease; }
+  .badge.cluster ha-icon { transition: transform .3s ease; }
+  .badge.cluster .cnt { position:absolute; top:-5px; right:-5px; min-width:18px; height:18px; padding:0 4px; box-sizing:border-box;
+                border-radius:9px; background:#e6e9ee; color:#1b2027; font:700 11px/18px system-ui, sans-serif; text-align:center;
+                transition: transform .25s ease, opacity .25s ease; }
+  .badge.cluster.open { background:rgba(32,39,48,.95); color:#e6e9ee; }
+  .badge.cluster.open .cnt { transform:scale(0); opacity:0; }
+  .badge.cluster.open ha-icon { transform: rotate(90deg); }
   .sel-toggle { position:absolute; top:8px; right:8px; width:36px; height:36px; border-radius:10px; cursor:pointer;
                 border:1px solid rgba(255,255,255,.14); background:rgba(32,39,48,.88); color:#aab4c0;
                 display:flex; align-items:center; justify-content:center; --mdc-icon-size:20px; }
@@ -230,6 +245,9 @@ class FloorplanCard extends HTMLElement {
 
   _render() {
     const stage = this.shadowRoot.querySelector('.stage');
+    this._clearGroups();
+    this._vb = null;
+    this._groupKey = null;
     const glows = this._config.entities
       .filter((c) => typeof moduleFor(c).glow === 'function')
       .map((c) => ({ id: c.entity, x: c.x, y: c.y }));
@@ -318,7 +336,7 @@ class FloorplanCard extends HTMLElement {
     this._bindOrbit(stage);
     if (this._ro) this._ro.disconnect();
     if (typeof ResizeObserver !== 'undefined') {
-      this._ro = new ResizeObserver(() => this._viewState().mode === '3d' && this._applyView());
+      this._ro = new ResizeObserver(() => (this._viewState().mode === '3d' ? this._applyView() : this._layoutGroups()));
       this._ro.observe(stage);
     }
     this._wallsKey = null;
@@ -370,6 +388,7 @@ class FloorplanCard extends HTMLElement {
     const ctl = stage.querySelector('.view-ctl');
     ctl.querySelector('.v-mode').textContent = is3d ? '2D' : '3D';
     ctl.querySelectorAll('.v-level').forEach((b) => b.classList.toggle('on', b.dataset.level === v.level));
+    this._layoutGroups();
     if (!is3d) return;
     const W = stage.clientWidth;
     const H = stage.clientHeight;
@@ -502,6 +521,205 @@ class FloorplanCard extends HTMLElement {
       const name = conf.name || (stateObj && stateObj.attributes.friendly_name) || conf.entity;
       btn.title = stateObj ? `${name}: ${stateObj.state}` : `${conf.entity}: nie znaleziono`;
     }
+    this._updateGroupBadges();
+  }
+
+  // ---- grouping of nearby badges (2D): a liquid blob that splits into the members ----
+
+  _layoutGroups(force = false) {
+    const stage = this.shadowRoot.querySelector('.stage');
+    const scene = stage && stage.querySelector('.scene');
+    if (!scene || !this._vb) return;
+    const c = this._config;
+    const on = !!c.group && this._viewState().mode !== '3d' && !this._selecting;
+    const W = scene.clientWidth;
+    const H = scene.clientHeight;
+    const key = on && W ? `${W}x${H}` : 'off';
+    if (!force && key === this._groupKey) return;
+    this._groupKey = key;
+    this._clearGroups();
+    if (key === 'off') return;
+    const items = [...this._badges.values()];
+    const pts = items.map(({ conf }) => {
+      const p = toPercent(this._vb, conf.x, conf.y);
+      return { id: conf.entity, x: (p.left / 100) * W, y: (p.top / 100) * H };
+    });
+    const byId = new Map(pts.map((p) => [p.id, p]));
+    const groups = clusterPoints(pts, Number(c.group_distance) || 44).filter((g) => g.ids.length > 1);
+    if (!groups.length) return;
+    const NS = 'http://www.w3.org/2000/svg';
+    const fid = `fp-goo-${Math.random().toString(36).slice(2, 8)}`;
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('class', 'goo');
+    svg.setAttribute('width', W);
+    svg.setAttribute('height', H);
+    svg.innerHTML = `<defs><filter id="${fid}" filterUnits="userSpaceOnUse" x="-50" y="-50" width="${W + 100}" height="${H + 100}"
+        color-interpolation-filters="sRGB">
+        <feGaussianBlur in="SourceGraphic" stdDeviation="7"/>
+        <feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9"/>
+        <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#000" flood-opacity=".45"/>
+      </filter></defs>`;
+    scene.insertBefore(svg, scene.querySelector('.badge'));
+    this._groups = groups.map((g, gi) => {
+      const blobs = svg.appendChild(document.createElementNS(NS, 'g'));
+      blobs.setAttribute('filter', `url(#${fid})`);
+      const circle = () => blobs.appendChild(document.createElementNS(NS, 'circle'));
+      const homes = g.ids.map((id) => byId.get(id));
+      const r = ringRadius(g.ids.length);
+      const ring = ringPositions(homes, g.x, g.y, r, { w: W, h: H, pad: 24 });
+      const btn = document.createElement('button');
+      btn.className = 'badge cluster';
+      btn.dataset.group = String(gi);
+      btn.innerHTML = '<ha-icon></ha-icon><span class="cnt"></span>';
+      btn.querySelector('.cnt').textContent = String(g.ids.length);
+      btn.style.left = `${(g.x / W) * 100}%`;
+      btn.style.top = `${(g.y / H) * 100}%`;
+      scene.appendChild(btn);
+      const group = {
+        ids: g.ids, cx: g.x, cy: g.y, W, H, btn, blobs, open: false, core: circle(),
+        members: g.ids.map((id, i) => ({
+          btn: this._badges.get(id).btn, ring: ring[i], delay: 0,
+          s: { x: g.x, y: g.y, vx: 0, vy: 0 }, dot: circle(), necks: [circle(), circle(), circle()],
+        })),
+      };
+      for (const m of group.members) m.btn.classList.add('in-group');
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this._toggleGroup(group, !group.open);
+      });
+      this._drawGroup(group);
+      return group;
+    });
+    this._gooSvg = svg;
+    if (!this._groupOutside) {
+      // A tap anywhere else on the plan closes open groups (popups live outside the stage).
+      this._groupOutside = (e) => {
+        if (!this._groups) return;
+        const path = e.composedPath();
+        for (const g of this._groups) {
+          if (g.open && !path.includes(g.btn) && !g.members.some((m) => path.includes(m.btn))) this._toggleGroup(g, false);
+        }
+      };
+    }
+    stage.addEventListener('pointerdown', this._groupOutside);
+    this._updateGroupBadges();
+  }
+
+  _toggleGroup(group, open) {
+    if (group.open === open) return;
+    group.open = open;
+    group.btn.classList.toggle('open', open);
+    group.btn.setAttribute('aria-expanded', String(open));
+    // Members leave one after another, like drops pulled out of the blob.
+    group.members.forEach((m, i) => { m.delay = open ? i * 5 : (group.members.length - 1 - i) * 4; });
+    if (!open && this._popup && group.members.some((m) => m.btn === this._popup.anchor)) this.closePopup();
+    this._animateGroups();
+  }
+
+  _animateGroups() {
+    const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduce || typeof requestAnimationFrame !== 'function') {
+      for (const g of this._groups || []) {
+        for (const m of g.members) Object.assign(m.s, g.open ? m.ring : { x: g.cx, y: g.cy }, { vx: 0, vy: 0 });
+        this._drawGroup(g, true);
+      }
+      return;
+    }
+    if (this._raf) return;
+    const tick = () => {
+      let moving = false;
+      for (const g of this._groups || []) {
+        for (const m of g.members) {
+          if (m.delay > 0) {
+            m.delay -= 1;
+            moving = true;
+            continue;
+          }
+          // Soft, slightly underdamped: the drop lags, stretches the neck, then wobbles in place.
+          if (springStep(m.s, g.open ? m.ring : { x: g.cx, y: g.cy }, 0.07, 0.84)) moving = true;
+        }
+      }
+      for (const g of this._groups || []) this._drawGroup(g, !moving);
+      this._raf = moving ? requestAnimationFrame(tick) : null;
+    };
+    this._raf = requestAnimationFrame(tick);
+  }
+
+  // Positions the members, the cluster button and the blob circles for the current spring state.
+  _drawGroup(g, settled = false) {
+    const set = (el, x, y, r) => {
+      el.setAttribute('cx', x.toFixed(1));
+      el.setAttribute('cy', y.toFixed(1));
+      el.setAttribute('r', Math.max(0, r).toFixed(1));
+    };
+    let spread = 0;
+    for (const m of g.members) {
+      const full = Math.hypot(m.ring.x - g.cx, m.ring.y - g.cy) || 1;
+      const f = Math.hypot(m.s.x - g.cx, m.s.y - g.cy) / full; // 0 = inside the blob, 1 = on the ring
+      const fc = Math.min(f, 1);
+      spread += fc;
+      const st = m.btn.style;
+      st.left = `${(m.s.x / g.W) * 100}%`;
+      st.top = `${(m.s.y / g.H) * 100}%`;
+      const shown = g.open && f > 0.6;
+      m.btn.classList.toggle('hidden', !shown);
+      if (settled && g.open) {
+        st.removeProperty('opacity');
+        st.removeProperty('transform');
+      } else {
+        st.opacity = String(Math.max(0, Math.min(1, (f - 0.2) * 1.6)));
+        st.transform = `translate(-50%,-50%) scale(${(0.35 + 0.65 * fc).toFixed(3)})`;
+      }
+      // The drop swells in flight and hides under its badge once it has landed.
+      set(m.dot, m.s.x, m.s.y, 11 + 7 * fc + 6 * Math.sin(Math.PI * fc));
+      // Two drops on the line to the centre stretch into a neck and snap as the member flies off.
+      const neck = 17 * Math.max(0, 1 - f * 0.95);
+      m.necks.forEach((n, i) => {
+        const t = (i + 1) / (m.necks.length + 1);
+        set(n, g.cx + (m.s.x - g.cx) * t, g.cy + (m.s.y - g.cy) * t, neck * (1 - 0.12 * Math.abs(i - 1)));
+      });
+    }
+    spread /= g.members.length;
+    set(g.core, g.cx, g.cy, 24 - 8 * spread);
+    g.btn.style.transform = `translate(-50%,-50%) scale(${(1 - 0.22 * spread).toFixed(3)})`;
+  }
+
+  _updateGroupBadges() {
+    for (const g of this._groups || []) {
+      const active = g.members.filter((m) => m.btn.classList.contains('active'));
+      g.btn.classList.toggle('active', active.length > 0);
+      g.blobs.classList.toggle('active', active.length > 0);
+      const lead = (active[0] || g.members[0]).btn.querySelector('ha-icon');
+      const icon = g.open ? 'mdi:close' : (lead && lead.getAttribute('icon')) || 'mdi:dots-horizontal';
+      const el = g.btn.querySelector('ha-icon');
+      if (el.getAttribute('icon') !== icon) el.setAttribute('icon', icon);
+      g.btn.title = g.open ? 'Zwiń grupę'
+        : `${g.members.length} urządzenia: ${g.members.map((m) => (m.btn.title || '').split(':')[0]).join(', ')}`;
+    }
+  }
+
+  _clearGroups() {
+    if (this._raf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(this._raf);
+    this._raf = null;
+    const stage = this.shadowRoot && this.shadowRoot.querySelector('.stage');
+    if (stage && this._groupOutside) stage.removeEventListener('pointerdown', this._groupOutside);
+    for (const g of this._groups || []) {
+      g.btn.remove();
+      for (const m of g.members) {
+        m.btn.classList.remove('in-group', 'hidden');
+        for (const p of ['opacity', 'transform']) m.btn.style.removeProperty(p);
+      }
+    }
+    if (this._gooSvg) this._gooSvg.remove();
+    this._gooSvg = null;
+    this._groups = null;
+    if (this._vb) {
+      for (const { btn, conf } of this._badges.values()) {
+        const { left, top } = toPercent(this._vb, conf.x, conf.y);
+        btn.style.left = `${left}%`;
+        btn.style.top = `${top}%`;
+      }
+    }
   }
 
   _bindTap(btn, conf) {
@@ -592,6 +810,7 @@ class FloorplanCard extends HTMLElement {
     const stage = this.shadowRoot.querySelector('.stage');
     if (!stage) return;
     stage.classList.toggle('selecting', !!this._selecting);
+    this._layoutGroups();
     const cnt = stage.querySelector('.selbar .cnt');
     if (cnt) cnt.textContent = `Zaznaczono: ${this._selected ? this._selected.size : 0}`;
     for (const { btn, conf } of this._badges.values()) {
@@ -714,6 +933,7 @@ class FloorplanCard extends HTMLElement {
 }
 
 if (!customElements.get('floorplan-card')) {
+  console.info(`%c FLOORPLAN-CARD %c ${CARD_VERSION} `, 'background:#4fa3ff;color:#fff;font-weight:600', 'background:#232a33;color:#fff');
   customElements.define('floorplan-card', FloorplanCard);
   window.customCards = window.customCards || [];
   window.customCards.push({

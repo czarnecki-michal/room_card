@@ -77,11 +77,20 @@ export function segmentCleanCall(entity, segments, repeat = 1) {
   return ['vacuum', 'send_command', { entity_id: entity, command: 'app_segment_clean', params: [params] }];
 }
 
-export async function fetchSegments(hass, entity) {
-  const res = await hass.callWS({
-    type: 'call_service', domain: 'roborock', service: 'get_maps',
-    target: { entity_id: entity }, return_response: true,
+export async function fetchSegments(hass, entity, timeoutMs = 10000) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`brak odpowiedzi po ${Math.round(timeoutMs / 1000)} s`)), timeoutMs);
   });
+  let res;
+  try {
+    res = await Promise.race([hass.callWS({
+      type: 'call_service', domain: 'roborock', service: 'get_maps',
+      target: { entity_id: entity }, return_response: true,
+    }), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
   return parseMaps(res && res.response, entity);
 }
 

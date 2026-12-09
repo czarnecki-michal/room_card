@@ -482,6 +482,76 @@ try {
     assert.equal(await popup(brokenMa, '.playpause').count(), 1);
   });
 
+  const grp = await browser.newPage({ viewport: { width: 760, height: 900 } });
+  const grpErrors = [];
+  grp.on('pageerror', (e) => grpErrors.push(e.message));
+  await grp.goto(base);
+  await card(grp, 'svg.plan').waitFor({ timeout: 5000 });
+  await grp.evaluate(() => {
+    const el = document.querySelector('floorplan-card');
+    el.setConfig({ ...el._config, group: true, group_distance: 60 });
+  });
+  const visible = (sel) => card(grp, sel).evaluate((el) => Number(getComputedStyle(el).opacity) > 0.9 && getComputedStyle(el).pointerEvents !== 'none');
+  await check('nearby badges collapse into a blob group', async () => {
+    await card(grp, 'button.badge.cluster').first().waitFor();
+    assert.ok(await card(grp, 'svg.goo circle').count() > 0);
+    const cnt = await card(grp, 'button.badge.cluster .cnt').first().innerText();
+    assert.ok(Number(cnt) >= 2, cnt);
+    assert.ok(await card(grp, 'button.badge.in-group').count() >= 2);
+    assert.equal(await visible('button.badge.in-group >> nth=0'), false);
+  });
+  await check('tapping the group spreads members out, tap outside merges them', async () => {
+    const cl = card(grp, 'button.badge.cluster').first();
+    await cl.click();
+    assert.equal(await cl.getAttribute('aria-expanded'), 'true');
+    await grp.waitForFunction(() => {
+      const root = document.querySelector('floorplan-card').shadowRoot;
+      return [...root.querySelectorAll('.badge.in-group')].every((b) => !b.classList.contains('hidden') && !b.style.transform);
+    }, null, { timeout: 4000 }).catch(() => {});
+    const members = card(grp, 'button.badge.in-group');
+    const n = await members.count();
+    const boxes = [];
+    for (let i = 0; i < n; i++) {
+      if (!(await members.nth(i).evaluate((el) => !el.classList.contains('hidden')))) continue;
+      boxes.push(await members.nth(i).boundingBox());
+    }
+    assert.ok(boxes.length >= 2, 'members visible');
+    for (let i = 0; i < boxes.length; i++) {
+      for (let j = i + 1; j < boxes.length; j++) {
+        const d = Math.hypot(boxes[i].x - boxes[j].x, boxes[i].y - boxes[j].y);
+        assert.ok(d > 30, `members overlap (${d.toFixed(0)}px)`);
+      }
+    }
+    if (shots) await grp.screenshot({ path: path.join(shots, 'group-open.png') });
+    await card(grp, 'path.room').first().click({ position: { x: 5, y: 5 }, force: true }).catch(() => {});
+    await card(grp, 'svg.plan').click({ position: { x: 4, y: 4 } });
+    assert.equal(await cl.getAttribute('aria-expanded'), 'false');
+    await grp.waitForFunction(() => {
+      const root = document.querySelector('floorplan-card').shadowRoot;
+      return [...root.querySelectorAll('.badge.in-group')].every((b) => b.classList.contains('hidden'));
+    }, null, { timeout: 4000 });
+  });
+  await check('a member of an open group opens its popup', async () => {
+    const cl = card(grp, 'button.badge.cluster').first();
+    await cl.click();
+    await grp.waitForTimeout(900);
+    const ids = await card(grp, 'button.badge.in-group:not(.hidden)').evaluateAll((els) => els.map((e) => e.dataset.entity));
+    assert.ok(ids.length >= 2);
+    await card(grp, `button.badge[data-entity="${ids[0]}"]`).click();
+    await popup(grp, '.fp-pop').waitFor();
+    assert.equal(await cl.getAttribute('aria-expanded'), 'true');
+  });
+  await check('grouping is off in 3D', async () => {
+    await grp.keyboard.press('Escape');
+    await card(grp, '.v-mode').click();
+    assert.equal(await card(grp, 'button.badge.cluster').count(), 0);
+    assert.equal(await card(grp, 'svg.goo').count(), 0);
+    await card(grp, '.v-mode').click();
+    assert.ok(await card(grp, 'button.badge.cluster').count() > 0);
+    if (shots) await grp.screenshot({ path: path.join(shots, 'group-closed.png') });
+    assert.deepEqual(grpErrors, []);
+  });
+
   const inline = await browser.newPage();
   await inline.goto(`${base}?inline=1`);
   await check('inline plan_data renders 8 rooms', async () => {

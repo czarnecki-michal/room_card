@@ -159,6 +159,14 @@ var init_registry = __esm({
   }
 });
 
+// www/floorplan/version.js
+var CARD_VERSION;
+var init_version = __esm({
+  "www/floorplan/version.js"() {
+    CARD_VERSION = "0.3.0";
+  }
+});
+
 // www/floorplan/modules/popup-style.js
 var BASE_STYLE;
 var init_popup_style = __esm({
@@ -246,14 +254,23 @@ function segmentCleanCall(entity, segments, repeat = 1) {
   if (repeat > 1) params.repeat = repeat;
   return ["vacuum", "send_command", { entity_id: entity, command: "app_segment_clean", params: [params] }];
 }
-async function fetchSegments(hass, entity) {
-  const res = await hass.callWS({
-    type: "call_service",
-    domain: "roborock",
-    service: "get_maps",
-    target: { entity_id: entity },
-    return_response: true
+async function fetchSegments(hass, entity, timeoutMs = 1e4) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`brak odpowiedzi po ${Math.round(timeoutMs / 1e3)} s`)), timeoutMs);
   });
+  let res;
+  try {
+    res = await Promise.race([hass.callWS({
+      type: "call_service",
+      domain: "roborock",
+      service: "get_maps",
+      target: { entity_id: entity },
+      return_response: true
+    }), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
   return parseMaps(res && res.response, entity);
 }
 var STATUS, normName, vacuumModule, STYLE3;
@@ -685,6 +702,7 @@ var init_floorplan_card_editor = __esm({
     init_sh3d();
     init_registry();
     init_vacuum();
+    init_version();
     clone = (config) => ({ ...config, entities: [...config.entities || []] });
     STYLE6 = `
   :host { display:block; color: var(--primary-text-color, #e6e9ee); }
@@ -693,6 +711,8 @@ var init_floorplan_card_editor = __esm({
             background: var(--primary-color, #4fa3ff); color:#fff; font-weight:500; font-size:.9rem; }
   .upload input { display:none; }
   .status { opacity:.7; font-size:.9rem; }
+  .ver { margin-left:auto; opacity:.45; font-size:.75rem; }
+  .opt { display:flex; align-items:center; gap:8px; font-size:.9rem; cursor:pointer; }
   .error { color: var(--error-color, #ff6b6b); font-size:.9rem; }
   .preview { position:relative; border-radius:12px; overflow:hidden; background:#1b2027; touch-action:none; }
   .preview svg { display:block; width:100%; height:auto; }
@@ -771,12 +791,16 @@ var init_floorplan_card_editor = __esm({
         <div class="bar">
           <label class="upload"><input type="file" accept=".sh3d,application/zip">\u{1F4C1} ${plan ? "Wczytaj nowy plik .sh3d" : "Wczytaj plik .sh3d"}</label>
           <span class="status">${escapeHtml(this._status || summary)}</span>
+          <span class="ver">v${CARD_VERSION}</span>
           ${this._error ? `<span class="error">${escapeHtml(this._error)}</span>` : ""}
         </div>
         ${plan ? `<div class="preview">${renderPlanSvg(plan)}</div>
           <p class="hint">Przeci\u0105gnij ikony w miejsca, gdzie stoj\u0105 urz\u0105dzenia. Kliknij pok\xF3j, aby zmieni\u0107 jego nazw\u0119.</p>` : ""}
         ${plan ? `<h4>Pokoje</h4><div class="rooms">${rooms.map((r) => `<label><span>${r.index}</span><input type="text" class="room-name" data-room-id="${escapeHtml(r.id)}"
               value="${escapeHtml(r.name || "")}" placeholder="Pok\xF3j ${r.index}"></label>`).join("")}</div>` : ""}
+        <h4>Opcje</h4>
+        <label class="opt"><input type="checkbox" class="opt-group" ${cfg.group ? "checked" : ""}>
+          Grupuj ikony le\u017C\u0105ce blisko siebie (klikni\u0119cie rozwija grup\u0119)</label>
         <h4>Encje</h4>
         <div class="ents">${cfg.entities.map((e, i) => `<div class="ent" data-i="${i}">
               <ha-icon icon="${escapeHtml(this._iconFor(e))}"></ha-icon>
@@ -822,6 +846,12 @@ var init_floorplan_card_editor = __esm({
         _bind() {
           const root = this.shadowRoot;
           root.querySelector("input[type=file]").addEventListener("change", (e) => this._onFile(e.target.files[0]));
+          root.querySelector(".opt-group").addEventListener("change", (e) => {
+            const next = { ...this._config };
+            if (e.target.checked) next.group = true;
+            else delete next.group;
+            this._fire(next, false);
+          });
           root.querySelectorAll(".room-name").forEach((input) => {
             input.addEventListener("change", () => {
               this._fire(renameRoom(this._config, input.dataset.roomId, input.value), false);
@@ -1099,6 +1129,62 @@ function fitView({ W, H, points, rot = 0, tilt = 50, persp = 1800, margin = 0.9 
     ty = (ty - (minY + maxY) / 2) * f;
   }
   return { s: Math.round(s * 1e3) / 1e3, tx: Math.round(tx), ty: Math.round(ty) };
+}
+
+// www/floorplan/floorplan-card.js
+init_version();
+
+// www/floorplan/cluster.js
+function clusterPoints(points, dist) {
+  const parent = points.map((_, i) => i);
+  const find = (i) => parent[i] === i ? i : parent[i] = find(parent[i]);
+  for (let i = 0; i < points.length; i++) {
+    for (let j = i + 1; j < points.length; j++) {
+      if (Math.hypot(points[i].x - points[j].x, points[i].y - points[j].y) < dist) {
+        parent[find(j)] = find(i);
+      }
+    }
+  }
+  const groups = /* @__PURE__ */ new Map();
+  points.forEach((p, i) => {
+    const root = find(i);
+    if (!groups.has(root)) groups.set(root, []);
+    groups.get(root).push(p);
+  });
+  return [...groups.values()].map((members) => ({
+    ids: members.map((p) => p.id),
+    x: members.reduce((s, p) => s + p.x, 0) / members.length,
+    y: members.reduce((s, p) => s + p.y, 0) / members.length
+  }));
+}
+function ringRadius(n2, gap = 46, min = 52) {
+  return Math.max(min, n2 * gap / (2 * Math.PI));
+}
+function ringPositions(members, cx, cy, r, bounds) {
+  let ox = cx;
+  let oy = cy;
+  if (bounds) {
+    const pad = bounds.pad || 0;
+    ox = Math.min(Math.max(cx, r + pad), Math.max(r + pad, bounds.w - r - pad));
+    oy = Math.min(Math.max(cy, r + pad), Math.max(r + pad, bounds.h - r - pad));
+  }
+  const angleOf = (m) => m.x === cx && m.y === cy ? -Math.PI / 2 : Math.atan2(m.y - cy, m.x - cx);
+  const order = members.map((m, i) => ({ i, a: angleOf(m) })).sort((p, q) => p.a - q.a);
+  const step = 2 * Math.PI / members.length;
+  const start = members.length === 2 ? order[0].a : -Math.PI / 2;
+  const out = new Array(members.length);
+  order.forEach(({ i }, k) => {
+    const a = start + k * step;
+    out[i] = { x: ox + r * Math.cos(a), y: oy + r * Math.sin(a) };
+  });
+  return out;
+}
+function springStep(s, target, k = 0.14, damping = 0.76) {
+  s.vx = (s.vx + (target.x - s.x) * k) * damping;
+  s.vy = (s.vy + (target.y - s.y) * k) * damping;
+  s.x += s.vx;
+  s.y += s.vy;
+  return Math.abs(s.vx) + Math.abs(s.vy) > 0.05 || Math.hypot(target.x - s.x, target.y - s.y) > 0.3;
 }
 
 // www/floorplan/popover.js
@@ -2365,6 +2451,19 @@ var CARD_STYLE = `
   @keyframes fp-spin { to { transform: rotate(360deg); } }
   @keyframes fp-wiggle { 0%,100% { transform: rotate(-10deg); } 50% { transform: rotate(10deg); } }
   .badge.selected { outline:3px solid #ffd166; outline-offset:2px; }
+  svg.goo { position:absolute; left:0; top:0; pointer-events:none; overflow:visible; }
+  svg.goo g { fill: #3a4657; transition: fill .3s ease; }
+  svg.goo g.active { fill: var(--primary-color, #4fa3ff); }
+  .badge.in-group { transition: background .2s ease, color .2s ease; }
+  .badge.in-group.hidden { pointer-events:none; }
+  .badge.cluster { width:42px; height:42px; z-index:1; transition: background .2s ease, color .2s ease; }
+  .badge.cluster ha-icon { transition: transform .3s ease; }
+  .badge.cluster .cnt { position:absolute; top:-5px; right:-5px; min-width:18px; height:18px; padding:0 4px; box-sizing:border-box;
+                border-radius:9px; background:#e6e9ee; color:#1b2027; font:700 11px/18px system-ui, sans-serif; text-align:center;
+                transition: transform .25s ease, opacity .25s ease; }
+  .badge.cluster.open { background:rgba(32,39,48,.95); color:#e6e9ee; }
+  .badge.cluster.open .cnt { transform:scale(0); opacity:0; }
+  .badge.cluster.open ha-icon { transform: rotate(90deg); }
   .sel-toggle { position:absolute; top:8px; right:8px; width:36px; height:36px; border-radius:10px; cursor:pointer;
                 border:1px solid rgba(255,255,255,.14); background:rgba(32,39,48,.88); color:#aab4c0;
                 display:flex; align-items:center; justify-content:center; --mdc-icon-size:20px; }
@@ -2532,6 +2631,9 @@ var FloorplanCard = class extends HTMLElement {
   }
   _render() {
     const stage = this.shadowRoot.querySelector(".stage");
+    this._clearGroups();
+    this._vb = null;
+    this._groupKey = null;
     const glows = this._config.entities.filter((c) => typeof moduleFor(c).glow === "function").map((c) => ({ id: c.entity, x: c.x, y: c.y }));
     stage.innerHTML = `<div class="scene">${renderPlanSvg(this._plan, { glows })}<div class="walls3d"></div></div>`;
     const scene = stage.querySelector(".scene");
@@ -2618,7 +2720,7 @@ var FloorplanCard = class extends HTMLElement {
     this._bindOrbit(stage);
     if (this._ro) this._ro.disconnect();
     if (typeof ResizeObserver !== "undefined") {
-      this._ro = new ResizeObserver(() => this._viewState().mode === "3d" && this._applyView());
+      this._ro = new ResizeObserver(() => this._viewState().mode === "3d" ? this._applyView() : this._layoutGroups());
       this._ro.observe(stage);
     }
     this._wallsKey = null;
@@ -2667,6 +2769,7 @@ var FloorplanCard = class extends HTMLElement {
     const ctl = stage.querySelector(".view-ctl");
     ctl.querySelector(".v-mode").textContent = is3d ? "2D" : "3D";
     ctl.querySelectorAll(".v-level").forEach((b) => b.classList.toggle("on", b.dataset.level === v.level));
+    this._layoutGroups();
     if (!is3d) return;
     const W = stage.clientWidth;
     const H = stage.clientHeight;
@@ -2793,6 +2896,206 @@ var FloorplanCard = class extends HTMLElement {
       const name = conf.name || stateObj && stateObj.attributes.friendly_name || conf.entity;
       btn.title = stateObj ? `${name}: ${stateObj.state}` : `${conf.entity}: nie znaleziono`;
     }
+    this._updateGroupBadges();
+  }
+  // ---- grouping of nearby badges (2D): a liquid blob that splits into the members ----
+  _layoutGroups(force = false) {
+    const stage = this.shadowRoot.querySelector(".stage");
+    const scene = stage && stage.querySelector(".scene");
+    if (!scene || !this._vb) return;
+    const c = this._config;
+    const on = !!c.group && this._viewState().mode !== "3d" && !this._selecting;
+    const W = scene.clientWidth;
+    const H = scene.clientHeight;
+    const key = on && W ? `${W}x${H}` : "off";
+    if (!force && key === this._groupKey) return;
+    this._groupKey = key;
+    this._clearGroups();
+    if (key === "off") return;
+    const items = [...this._badges.values()];
+    const pts = items.map(({ conf }) => {
+      const p = toPercent(this._vb, conf.x, conf.y);
+      return { id: conf.entity, x: p.left / 100 * W, y: p.top / 100 * H };
+    });
+    const byId = new Map(pts.map((p) => [p.id, p]));
+    const groups = clusterPoints(pts, Number(c.group_distance) || 44).filter((g) => g.ids.length > 1);
+    if (!groups.length) return;
+    const NS = "http://www.w3.org/2000/svg";
+    const fid = `fp-goo-${Math.random().toString(36).slice(2, 8)}`;
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("class", "goo");
+    svg.setAttribute("width", W);
+    svg.setAttribute("height", H);
+    svg.innerHTML = `<defs><filter id="${fid}" filterUnits="userSpaceOnUse" x="-50" y="-50" width="${W + 100}" height="${H + 100}"
+        color-interpolation-filters="sRGB">
+        <feGaussianBlur in="SourceGraphic" stdDeviation="7"/>
+        <feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9"/>
+        <feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#000" flood-opacity=".45"/>
+      </filter></defs>`;
+    scene.insertBefore(svg, scene.querySelector(".badge"));
+    this._groups = groups.map((g, gi) => {
+      const blobs = svg.appendChild(document.createElementNS(NS, "g"));
+      blobs.setAttribute("filter", `url(#${fid})`);
+      const circle = () => blobs.appendChild(document.createElementNS(NS, "circle"));
+      const homes = g.ids.map((id) => byId.get(id));
+      const r = ringRadius(g.ids.length);
+      const ring = ringPositions(homes, g.x, g.y, r, { w: W, h: H, pad: 24 });
+      const btn = document.createElement("button");
+      btn.className = "badge cluster";
+      btn.dataset.group = String(gi);
+      btn.innerHTML = '<ha-icon></ha-icon><span class="cnt"></span>';
+      btn.querySelector(".cnt").textContent = String(g.ids.length);
+      btn.style.left = `${g.x / W * 100}%`;
+      btn.style.top = `${g.y / H * 100}%`;
+      scene.appendChild(btn);
+      const group = {
+        ids: g.ids,
+        cx: g.x,
+        cy: g.y,
+        W,
+        H,
+        btn,
+        blobs,
+        open: false,
+        core: circle(),
+        members: g.ids.map((id, i) => ({
+          btn: this._badges.get(id).btn,
+          ring: ring[i],
+          delay: 0,
+          s: { x: g.x, y: g.y, vx: 0, vy: 0 },
+          dot: circle(),
+          necks: [circle(), circle(), circle()]
+        }))
+      };
+      for (const m of group.members) m.btn.classList.add("in-group");
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        this._toggleGroup(group, !group.open);
+      });
+      this._drawGroup(group);
+      return group;
+    });
+    this._gooSvg = svg;
+    if (!this._groupOutside) {
+      this._groupOutside = (e) => {
+        if (!this._groups) return;
+        const path = e.composedPath();
+        for (const g of this._groups) {
+          if (g.open && !path.includes(g.btn) && !g.members.some((m) => path.includes(m.btn))) this._toggleGroup(g, false);
+        }
+      };
+    }
+    stage.addEventListener("pointerdown", this._groupOutside);
+    this._updateGroupBadges();
+  }
+  _toggleGroup(group, open) {
+    if (group.open === open) return;
+    group.open = open;
+    group.btn.classList.toggle("open", open);
+    group.btn.setAttribute("aria-expanded", String(open));
+    group.members.forEach((m, i) => {
+      m.delay = open ? i * 5 : (group.members.length - 1 - i) * 4;
+    });
+    if (!open && this._popup && group.members.some((m) => m.btn === this._popup.anchor)) this.closePopup();
+    this._animateGroups();
+  }
+  _animateGroups() {
+    const reduce = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduce || typeof requestAnimationFrame !== "function") {
+      for (const g of this._groups || []) {
+        for (const m of g.members) Object.assign(m.s, g.open ? m.ring : { x: g.cx, y: g.cy }, { vx: 0, vy: 0 });
+        this._drawGroup(g, true);
+      }
+      return;
+    }
+    if (this._raf) return;
+    const tick = () => {
+      let moving = false;
+      for (const g of this._groups || []) {
+        for (const m of g.members) {
+          if (m.delay > 0) {
+            m.delay -= 1;
+            moving = true;
+            continue;
+          }
+          if (springStep(m.s, g.open ? m.ring : { x: g.cx, y: g.cy }, 0.07, 0.84)) moving = true;
+        }
+      }
+      for (const g of this._groups || []) this._drawGroup(g, !moving);
+      this._raf = moving ? requestAnimationFrame(tick) : null;
+    };
+    this._raf = requestAnimationFrame(tick);
+  }
+  // Positions the members, the cluster button and the blob circles for the current spring state.
+  _drawGroup(g, settled = false) {
+    const set = (el, x, y, r) => {
+      el.setAttribute("cx", x.toFixed(1));
+      el.setAttribute("cy", y.toFixed(1));
+      el.setAttribute("r", Math.max(0, r).toFixed(1));
+    };
+    let spread = 0;
+    for (const m of g.members) {
+      const full = Math.hypot(m.ring.x - g.cx, m.ring.y - g.cy) || 1;
+      const f = Math.hypot(m.s.x - g.cx, m.s.y - g.cy) / full;
+      const fc = Math.min(f, 1);
+      spread += fc;
+      const st = m.btn.style;
+      st.left = `${m.s.x / g.W * 100}%`;
+      st.top = `${m.s.y / g.H * 100}%`;
+      const shown = g.open && f > 0.6;
+      m.btn.classList.toggle("hidden", !shown);
+      if (settled && g.open) {
+        st.removeProperty("opacity");
+        st.removeProperty("transform");
+      } else {
+        st.opacity = String(Math.max(0, Math.min(1, (f - 0.2) * 1.6)));
+        st.transform = `translate(-50%,-50%) scale(${(0.35 + 0.65 * fc).toFixed(3)})`;
+      }
+      set(m.dot, m.s.x, m.s.y, 11 + 7 * fc + 6 * Math.sin(Math.PI * fc));
+      const neck = 17 * Math.max(0, 1 - f * 0.95);
+      m.necks.forEach((n2, i) => {
+        const t = (i + 1) / (m.necks.length + 1);
+        set(n2, g.cx + (m.s.x - g.cx) * t, g.cy + (m.s.y - g.cy) * t, neck * (1 - 0.12 * Math.abs(i - 1)));
+      });
+    }
+    spread /= g.members.length;
+    set(g.core, g.cx, g.cy, 24 - 8 * spread);
+    g.btn.style.transform = `translate(-50%,-50%) scale(${(1 - 0.22 * spread).toFixed(3)})`;
+  }
+  _updateGroupBadges() {
+    for (const g of this._groups || []) {
+      const active = g.members.filter((m) => m.btn.classList.contains("active"));
+      g.btn.classList.toggle("active", active.length > 0);
+      g.blobs.classList.toggle("active", active.length > 0);
+      const lead = (active[0] || g.members[0]).btn.querySelector("ha-icon");
+      const icon = g.open ? "mdi:close" : lead && lead.getAttribute("icon") || "mdi:dots-horizontal";
+      const el = g.btn.querySelector("ha-icon");
+      if (el.getAttribute("icon") !== icon) el.setAttribute("icon", icon);
+      g.btn.title = g.open ? "Zwi\u0144 grup\u0119" : `${g.members.length} urz\u0105dzenia: ${g.members.map((m) => (m.btn.title || "").split(":")[0]).join(", ")}`;
+    }
+  }
+  _clearGroups() {
+    if (this._raf && typeof cancelAnimationFrame === "function") cancelAnimationFrame(this._raf);
+    this._raf = null;
+    const stage = this.shadowRoot && this.shadowRoot.querySelector(".stage");
+    if (stage && this._groupOutside) stage.removeEventListener("pointerdown", this._groupOutside);
+    for (const g of this._groups || []) {
+      g.btn.remove();
+      for (const m of g.members) {
+        m.btn.classList.remove("in-group", "hidden");
+        for (const p of ["opacity", "transform"]) m.btn.style.removeProperty(p);
+      }
+    }
+    if (this._gooSvg) this._gooSvg.remove();
+    this._gooSvg = null;
+    this._groups = null;
+    if (this._vb) {
+      for (const { btn, conf } of this._badges.values()) {
+        const { left, top } = toPercent(this._vb, conf.x, conf.y);
+        btn.style.left = `${left}%`;
+        btn.style.top = `${top}%`;
+      }
+    }
   }
   _bindTap(btn, conf) {
     let timer = null;
@@ -2876,6 +3179,7 @@ var FloorplanCard = class extends HTMLElement {
     const stage = this.shadowRoot.querySelector(".stage");
     if (!stage) return;
     stage.classList.toggle("selecting", !!this._selecting);
+    this._layoutGroups();
     const cnt = stage.querySelector(".selbar .cnt");
     if (cnt) cnt.textContent = `Zaznaczono: ${this._selected ? this._selected.size : 0}`;
     for (const { btn, conf } of this._badges.values()) {
@@ -2988,6 +3292,7 @@ var FloorplanCard = class extends HTMLElement {
   }
 };
 if (!customElements.get("floorplan-card")) {
+  console.info(`%c FLOORPLAN-CARD %c ${CARD_VERSION} `, "background:#4fa3ff;color:#fff;font-weight:600", "background:#232a33;color:#fff");
   customElements.define("floorplan-card", FloorplanCard);
   window.customCards = window.customCards || [];
   window.customCards.push({

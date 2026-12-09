@@ -47,6 +47,12 @@ otwierają popup z paskiem „teraz gra” i ostatnio odtwarzanymi playlistami.
   **Niskie** (~30 cm). Obracasz przyciskami ⟲ ⟳ albo przeciągając po planie
   (w poziomie obrót, w pionie pochylenie). Ikony zawsze patrzą w stronę
   kamery i działają tak samo jak w 2D. Wybór widoku zapamiętuje przeglądarka.
+- **Grupowanie ikon (`group: true`, albo „Opcje” w edytorze):** ikony leżące
+  blisko siebie zlewają się w jedną kroplę z licznikiem i ikoną włączonego
+  urządzenia. Klik „rozlewa” ją: ikony wypływają jak gęsty płyn, rozciągają
+  szyjki i odrywają się na okręgu wokół kropli. Klik obok (albo ✕ w środku)
+  wciąga je z powrotem. Grupowanie działa w 2D i liczy się na nowo po zmianie
+  szerokości karty, więc na telefonie łączy więcej ikon niż na monitorze.
 - **Oczyszczacz powietrza / wiatrak (`fan.*`, np. Klarta przez Tuya):** ikona
   pokazuje PM2.5, gdy urządzenie ma taki czujnik (zwykły wiatrak się kręci).
   Popup: wł./wył., tryby (Auto, Sen, Ręczny…), prędkość, oscylacja.
@@ -105,6 +111,14 @@ karty SD) – dla RPi używaj przełącznika pomocnika i blueprintu.
 2. Znajdź **Floorplan Card** w HACS i kliknij **Download**. HACS sam doda zasób
    `/hacsfiles/room_card/floorplan-card.js`.
 3. Odśwież przeglądarkę.
+
+**Nie widzisz nowych funkcji po aktualizacji?** Przeglądarka i aplikacja HA
+mocno trzymają stary plik karty w pamięci podręcznej. Sprawdź wersję: w
+edytorze karty, w prawym górnym rogu (np. `v0.3.0`), albo w konsoli
+przeglądarki (napis `FLOORPLAN-CARD 0.3.0`). Jeśli jest starsza:
+HACS → Floorplan Card → ⋮ → **Redownload**. Potem zrób twarde odświeżenie
+(Ctrl+Shift+R). W aplikacji mobilnej: Ustawienia → Companion app →
+Debugowanie → **Wyczyść pamięć podręczną ramek**.
 
 ## Najprościej: edytor wizualny
 
@@ -175,6 +189,8 @@ entities:
 | `entities[].rooms` | odkurzacz: `{ id_pokoju_planu: id_segmentu }`, nadpisuje łączenie po nazwie |
 | `view` | domyślny widok: `2d` (domyślnie) albo `3d` |
 | `walls` | domyślna wysokość ścian w 3D: `high`, `medium` (domyślnie) albo `low` |
+| `group` | `true` łączy ikony leżące blisko siebie w jedną „kroplę” z licznikiem; klik rozlewa ją na pojedyncze ikony (tylko widok 2D) |
+| `group_distance` | odległość w pikselach ekranu, poniżej której ikony się łączą (domyślnie `44`) |
 | `entities[].related` | oczyszczacz/nawilżacz: dodatkowe encje do pokazania w popupie |
 | `ma_config_entry_id` | id wpisu Music Assistant (domyślnie wykrywany automatycznie) |
 | `mini_player` | `false` ukrywa mini player pod planem (domyślnie włączony) |
