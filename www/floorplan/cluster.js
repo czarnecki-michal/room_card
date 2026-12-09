@@ -25,8 +25,9 @@ export function clusterPoints(points, dist) {
   }));
 }
 
-// Radius of the ring an opened group spreads its members on: badges `gap` px apart, at least `min`.
-export function ringRadius(n, gap = 46, min = 52) {
+// Radius of the ring an opened group spreads its members on: badges `gap` px apart,
+// at least `min` (just clear of the blob in the middle, so they stay close to it).
+export function ringRadius(n, gap = 44, min = 40) {
   return Math.max(min, (n * gap) / (2 * Math.PI));
 }
 

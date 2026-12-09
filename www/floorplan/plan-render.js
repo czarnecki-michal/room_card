@@ -1,5 +1,6 @@
 // Pure functions turning plan.json (cm, Sweet Home 3D coordinates) into SVG.
 import { roomLabelLayout } from './labels.js';
+import { furnitureSvg } from './furniture.js';
 
 export function viewBox(plan, padding = 30) {
   const b = plan.bounds;
@@ -36,13 +37,6 @@ export function escapeHtml(text) {
 }
 
 const deg = (rad) => n((rad * 180) / Math.PI);
-
-function rotatedRect(item, cls) {
-  const x = n(item.x - item.width / 2);
-  const y = n(item.y - item.depth / 2);
-  const rot = item.angle ? ` transform="rotate(${deg(item.angle)} ${n(item.x)} ${n(item.y)})"` : '';
-  return `<rect class="${cls}" x="${x}" y="${y}" width="${n(item.width)}" height="${n(item.depth)}"${rot}/>`;
-}
 
 function openingLine(o) {
   const dx = (Math.cos(o.angle || 0) * o.width) / 2;
@@ -95,13 +89,13 @@ function renderGlows(plan, glows) {
   return { defs: defs.join(''), circles: circles.join('') };
 }
 
-export function renderPlanSvg(plan, { padding = 30, glows = [] } = {}) {
+export function renderPlanSvg(plan, { padding = 30, glows = [], furniture: showFurniture = true } = {}) {
   const vb = viewBox(plan, padding);
   const rooms = plan.rooms
     .map((r) => `<path class="room" data-room-id="${escapeHtml(r.id)}" d="${roomPath(r)}"/>`)
     .join('');
   const glow = renderGlows(plan, glows);
-  const furniture = (plan.furniture || []).map((f) => rotatedRect(f, 'furniture')).join('');
+  const furniture = showFurniture ? furnitureSvg(plan) : '';
   const walls = (plan.walls || [])
     .map((w) => `<path class="wall" d="${wallPath(w)}" stroke-width="${n(w.thickness)}"/>`)
     .join('');

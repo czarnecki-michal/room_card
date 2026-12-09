@@ -103,6 +103,10 @@ const STYLE = `
   .room:hover { fill:#28313b; }
   .room.selected { fill:#2e3b4c; stroke: var(--primary-color, #4fa3ff); stroke-width:4; }
   .furniture { fill:none; stroke:rgba(255,255,255,.1); stroke-width:1.5; pointer-events:none; }
+  .furn .f-base { fill:rgba(255,255,255,.04); stroke:rgba(255,255,255,.16); stroke-width:1.5; }
+  .furn .f-line { fill:none; stroke:rgba(255,255,255,.14); stroke-width:1.5; }
+  .furn .f-solid { fill:rgba(255,255,255,.25); stroke:none; }
+  .furn.high .f-base, .furn.high .f-line { fill:none; stroke-dasharray:5 4; opacity:.7; }
   .wall { fill:none; stroke:#c9d1d9; pointer-events:none; }
   .window { stroke:#7fb2e5; stroke-width:6; }
   .door { stroke:#1b2027; stroke-width:9; }

@@ -568,14 +568,30 @@ try {
     await popup(grp, '.fp-pop').waitFor();
     assert.equal(await cl.getAttribute('aria-expanded'), 'true');
   });
-  await check('grouping is off in 3D', async () => {
+  await check('grouping works in 3D too, members stay close to the blob', async () => {
     await grp.keyboard.press('Escape');
     await card(grp, '.v-mode').click();
-    assert.equal(await card(grp, 'button.badge.cluster').count(), 0);
-    assert.equal(await card(grp, 'svg.goo').count(), 0);
+    const cl = card(grp, 'button.badge.cluster').first();
+    await cl.waitFor();
+    assert.ok(await card(grp, '.gplate svg.goo circle').count() > 0);
+    await cl.click();
+    await grp.waitForFunction(() => !document.querySelector('floorplan-card')._raf, null, { timeout: 4000 });
+    const c = await cl.boundingBox();
+    const ids = await card(grp, '.gplate button.badge.in-group:not(.hidden)').evaluateAll((els) => els.map((e) => e.dataset.entity));
+    assert.ok(ids.length >= 2, `${ids}`);
+    for (const id of ids) {
+      const b = await card(grp, `button.badge[data-entity="${id}"]`).boundingBox();
+      const d = Math.hypot(b.x + b.width / 2 - (c.x + c.width / 2), b.y + b.height / 2 - (c.y + c.height / 2));
+      // Measured in badge sizes: the 3D view scales everything.
+      const rel = d / b.width;
+      assert.ok(rel > 0.8 && rel < 2.2, `${id} is ${rel.toFixed(2)} badges from the centre`);
+    }
+    await card(grp, `button.badge[data-entity="${ids[0]}"]`).click();
+    await popup(grp, '.fp-pop').waitFor();
+    await grp.keyboard.press('Escape');
+    if (shots) await grp.screenshot({ path: path.join(shots, 'group-3d.png') });
     await card(grp, '.v-mode').click();
     assert.ok(await card(grp, 'button.badge.cluster').count() > 0);
-    if (shots) await grp.screenshot({ path: path.join(shots, 'group-closed.png') });
     assert.deepEqual(grpErrors, []);
   });
 

@@ -47,12 +47,20 @@ otwierają popup z paskiem „teraz gra” i ostatnio odtwarzanymi playlistami.
   **Niskie** (~30 cm). Obracasz przyciskami ⟲ ⟳ albo przeciągając po planie
   (w poziomie obrót, w pionie pochylenie). Ikony zawsze patrzą w stronę
   kamery i działają tak samo jak w 2D. Wybór widoku zapamiętuje przeglądarka.
+- **Meble z Sweet Home 3D:** plan pokazuje meble i lampy z modelu jako
+  proste symbole widziane z góry: łóżko z poduszkami, kanapa z oparciem,
+  wanna, WC, umywalka, płyta grzewcza, krzesła, szafy. Szafki wiszące i lampy
+  pod sufitem są przerywane. W 3D meble są bryłami w swoich kolorach z modelu,
+  przyciętymi do wybranej wysokości ścian. Jeśli plan był wczytany wcześniejszą
+  wersją karty, wczytaj plik `.sh3d` ponownie w edytorze, żeby karta znała
+  wysokości mebli i lampy. `furniture: false` ukrywa meble.
 - **Grupowanie ikon (`group: true`, albo „Opcje” w edytorze):** ikony leżące
   blisko siebie zlewają się w jedną kroplę z licznikiem i ikoną włączonego
   urządzenia. Klik „rozlewa” ją: ikony wypływają jak gęsty płyn, rozciągają
   szyjki i odrywają się na okręgu wokół kropli. Klik obok (albo ✕ w środku)
-  wciąga je z powrotem. Grupowanie działa w 2D i liczy się na nowo po zmianie
-  szerokości karty, więc na telefonie łączy więcej ikon niż na monitorze.
+  wciąga je z powrotem. Grupowanie działa w 2D i 3D (w 3D liczy się na nowo po
+  obróceniu widoku) oraz po zmianie szerokości karty, więc na telefonie łączy
+  więcej ikon niż na monitorze.
 - **Oczyszczacz powietrza / wiatrak (`fan.*`, np. Klarta przez Tuya):** ikona
   pokazuje PM2.5, gdy urządzenie ma taki czujnik (zwykły wiatrak się kręci).
   Popup: wł./wył., tryby (Auto, Sen, Ręczny…), prędkość, oscylacja.
@@ -190,6 +198,7 @@ entities:
 | `view` | domyślny widok: `2d` (domyślnie) albo `3d` |
 | `walls` | domyślna wysokość ścian w 3D: `high`, `medium` (domyślnie) albo `low` |
 | `group` | `true` łączy ikony leżące blisko siebie w jedną „kroplę” z licznikiem; klik rozlewa ją na pojedyncze ikony (tylko widok 2D) |
+| `furniture` | `false` ukrywa meble z modelu (domyślnie pokazane) |
 | `group_distance` | odległość w pikselach ekranu, poniżej której ikony się łączą (domyślnie `44`) |
 | `entities[].related` | oczyszczacz/nawilżacz: dodatkowe encje do pokazania w popupie |
 | `ma_config_entry_id` | id wpisu Music Assistant (domyślnie wykrywany automatycznie) |

@@ -104,15 +104,25 @@ def extract_plan(root: ET.Element, names: dict) -> dict:
         })
 
     furniture = []
-    for item in root.iter("pieceOfFurniture"):
-        if item.get("visible") == "false":
+    for item in root.iter():
+        if item.tag not in ("pieceOfFurniture", "light") or item.get("visible") == "false":
             continue
-        furniture.append({
+        piece = {
             "name": item.get("name"),
             "x": _r(_f(item, "x")), "y": _r(_f(item, "y")),
             "width": _r(_f(item, "width")), "depth": _r(_f(item, "depth")),
+            "height": _r(_f(item, "height")),
+            "elevation": _r(_f(item, "elevation")),
             "angle": _f(item, "angle"),
-        })
+        }
+        if item.get("catalogId"):
+            piece["catalog"] = item.get("catalogId")
+        color = item.get("color") or ""
+        if re.fullmatch(r"[0-9a-fA-F]{8}", color):
+            piece["color"] = "#" + color[2:].lower()
+        if item.tag == "light":
+            piece["light"] = True
+        furniture.append(piece)
 
     bounds = (
         {"minX": _r(min(xs)), "minY": _r(min(ys)), "maxX": _r(max(xs)), "maxY": _r(max(ys))}

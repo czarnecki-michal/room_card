@@ -20,8 +20,8 @@ test('clusterPoints with a tiny distance gives singletons', () => {
 });
 
 test('ringRadius grows with the member count but has a minimum', () => {
-  assert.equal(ringRadius(2), 52);
-  assert.ok(ringRadius(12) > 52);
+  assert.equal(ringRadius(2), 40);
+  assert.ok(ringRadius(12) > 40);
 });
 
 test('ringPositions keeps the angular order and the distance', () => {

@@ -84,6 +84,27 @@ export function polygonCentroid(points) {
   return [cx / (6 * area), cy / (6 * area)];
 }
 
+// Sweet Home colours are ARGB hex ("FF5B5B5B").
+function rgb(argb) {
+  return /^[0-9a-f]{8}$/i.test(argb || '') ? `#${argb.slice(2).toLowerCase()}` : null;
+}
+
+function furniturePiece(a, light) {
+  const piece = {
+    name: a.name ?? null,
+    x: r1(num(a, 'x')), y: r1(num(a, 'y')),
+    width: r1(num(a, 'width')), depth: r1(num(a, 'depth')),
+    height: r1(num(a, 'height')),
+    elevation: r1(num(a, 'elevation')),
+    angle: num(a, 'angle'),
+  };
+  if (a.catalogId) piece.catalog = a.catalogId;
+  const color = rgb(a.color);
+  if (color) piece.color = color;
+  if (light) piece.light = true;
+  return piece;
+}
+
 export function extractPlan(xml, names = {}) {
   let wallHeight = 250;
   const rawRooms = [];
@@ -132,13 +153,8 @@ export function extractPlan(xml, names = {}) {
         width: r1(num(a, 'width')), depth: r1(num(a, 'depth')),
         angle: num(a, 'angle'),
       });
-    } else if (tag === 'pieceOfFurniture' && a.visible !== 'false') {
-      furniture.push({
-        name: a.name ?? null,
-        x: r1(num(a, 'x')), y: r1(num(a, 'y')),
-        width: r1(num(a, 'width')), depth: r1(num(a, 'depth')),
-        angle: num(a, 'angle'),
-      });
+    } else if ((tag === 'pieceOfFurniture' || tag === 'light') && a.visible !== 'false') {
+      furniture.push(furniturePiece(a, tag === 'light'));
     }
   }
 

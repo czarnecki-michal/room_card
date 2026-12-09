@@ -34,7 +34,8 @@ test('renderPlanSvg renders rooms, labels, escaping', () => {
   assert.equal((svg.match(/class="room-label"/g) || []).length, 1);
   assert.match(svg, /class="wall"/);
   assert.match(svg, /class="window"/);
-  assert.match(svg, /class="furniture"[^>]*rotate\(90 30 30\)/);
+  assert.match(svg, /class="furn k-bed" transform="translate\(30 30\) rotate\(90\)"/);
+  assert.doesNotMatch(renderPlanSvg(plan, { furniture: false }), /class="furn /);
 });
 
 import { findRoom } from '../../www/floorplan/plan-render.js';
