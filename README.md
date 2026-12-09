@@ -41,6 +41,12 @@ otwierają popup z paskiem „teraz gra” i ostatnio odtwarzanymi playlistami.
   Gdy grzejnik grzeje (`hvac_action: heating`), ikona robi się pomarańczowa
   (bez animacji i poświaty). Popup ma przełącznik
   wł./wył., temperaturę zadaną −/+, tryby (wył./grzanie/auto) i presety.
+- **Widok 3D (jak w Simsach):** przycisk **3D** w lewym górnym rogu stawia
+  ściany z modelu Sweet Home 3D (z otworami drzwi i szybami okien). Wysokość
+  ścian: **Wysokie** (pełne), **Średnie** (~95 cm, widać wnętrza) albo
+  **Niskie** (~30 cm). Obracasz przyciskami ⟲ ⟳ albo przeciągając po planie
+  (w poziomie obrót, w pionie pochylenie). Ikony zawsze patrzą w stronę
+  kamery i działają tak samo jak w 2D. Wybór widoku zapamiętuje przeglądarka.
 - Klik w zwykłe światło wł./wył., przełącznik, wiatrak, nawilżacz albo
   `input_boolean` włącza lub wyłącza encję.
 - Popup głośnika: u góry nazwa, stan i przełącznik wł./wył., pod spodem karta „teraz gra” z play/pauza i następnym, jeden
@@ -157,6 +163,8 @@ entities:
 | `entities[].type` | wymuszenie modułu: `speaker` albo `default` |
 | `entities[].power_entity` | głośniki: `input_boolean` lub `switch` blokady albo zasilania (patrz „Przełącznik głośnika i blokada na noc”) |
 | `entities[].rooms` | odkurzacz: `{ id_pokoju_planu: id_segmentu }`, nadpisuje łączenie po nazwie |
+| `view` | domyślny widok: `2d` (domyślnie) albo `3d` |
+| `walls` | domyślna wysokość ścian w 3D: `high`, `medium` (domyślnie) albo `low` |
 | `ma_config_entry_id` | id wpisu Music Assistant (domyślnie wykrywany automatycznie) |
 | `mini_player` | `false` ukrywa mini player pod planem (domyślnie włączony) |
 | `debug` | pokazuje współrzędne kliknięcia, przydatne do ustawiania ikon |

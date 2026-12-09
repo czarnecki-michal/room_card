@@ -3,6 +3,7 @@
 // /local/floorplan/floorplan-card.js as a "JavaScript module" dashboard resource.
 import { renderPlanSvg, viewBox, toPercent, escapeHtml } from './plan-render.js';
 import { moduleFor } from './modules/registry.js';
+import { wallPieces, faceShade, fitView, WALL_LEVELS, LEVEL_NAMES } from './plan3d.js';
 import { placePopover } from './popover.js';
 import { miniPlayerRows } from './mini-player.js';
 import './modules/speaker.js';
@@ -67,6 +68,34 @@ const CARD_STYLE = `
   .badge.pulse::after { content:''; position:absolute; inset:-1px; border-radius:50%;
                         border:2px solid var(--primary-color, #4fa3ff); animation: fp-pulse 1.8s ease-out infinite; }
   @keyframes fp-pulse { from { transform:scale(1); opacity:.9; } to { transform:scale(1.9); opacity:0; } }
+  .scene { position:relative; width:100%; }
+  .walls3d { display:none; }
+  .view-ctl { position:absolute; top:8px; left:8px; display:flex; gap:6px; z-index:2; }
+  .view-ctl .v3d { display:none; gap:4px; padding:3px; border-radius:12px; background:rgba(24,29,36,.85); }
+  .stage.is3d .view-ctl .v3d { display:flex; }
+  .view-ctl button { font:600 12px system-ui, sans-serif; color:#cfd6de; border:1px solid rgba(255,255,255,.14);
+                     background:rgba(32,39,48,.88); border-radius:10px; padding:6px 9px; cursor:pointer; }
+  .view-ctl .v3d button { border:0; background:none; padding:5px 8px; border-radius:9px; }
+  .view-ctl .v3d button.on { background: var(--primary-color, #4fa3ff); color:#fff; }
+  .view-ctl .v-mode { min-width:40px; }
+  .stage.is3d { aspect-ratio: var(--ar); overflow:hidden; perspective:1800px; perspective-origin:50% 50%; touch-action:none;
+                background: radial-gradient(ellipse at 50% 40%, #232b35, #15191f 75%); cursor:grab; }
+  .stage.is3d.dragging { cursor:grabbing; }
+  @media (max-width: 600px) { .stage.is3d { aspect-ratio: 0.95; } }
+  .stage.is3d .scene { position:absolute; left:0; top:var(--top,0); transform-style:preserve-3d; transform-origin:50% 50%;
+                       transform: translate(var(--tx,0), var(--ty,0)) scale(var(--s,1)) rotateX(var(--tilt,50deg)) rotateZ(var(--rot,0deg));
+                       transition: transform .45s ease; }
+  .stage.is3d.dragging .scene { transition:none; }
+  .stage.is3d svg.plan { background:transparent; overflow:visible; }
+  .stage.is3d .walls3d { display:block; position:absolute; inset:0; transform-style:preserve-3d; pointer-events:none; }
+  .face { position:absolute; transform-origin:0 0; }
+  .face.side { background:#aeb8c3; }
+  .face.top { background:#eef2f6; }
+  .face.glass { background: rgba(127,178,229,.32); border-top:1px solid rgba(190,220,255,.5); }
+  /* backdrop-filter would flatten the whole 3D scene in Chromium */
+  .stage.is3d .badge { margin:-38px 0 0 -19px; transform-origin:50% 100%; backdrop-filter:none; -webkit-backdrop-filter:none;
+                       transform: translateZ(var(--lift,30px)) rotateZ(calc(-1 * var(--rot,0deg))) rotateX(calc(-1 * var(--tilt,50deg))); }
+  .stage.is3d .badge:hover { transform: translateZ(var(--lift,30px)) rotateZ(calc(-1 * var(--rot,0deg))) rotateX(calc(-1 * var(--tilt,50deg))) scale(1.08); }
   .empty { padding:24px 16px; text-align:center; color: var(--secondary-text-color, #9aa4b1); }
   .mini { display:flex; flex-direction:column; gap:6px; padding:8px; }
   .mini:empty { display:none; }
@@ -202,7 +231,8 @@ class FloorplanCard extends HTMLElement {
     const glows = this._config.entities
       .filter((c) => typeof moduleFor(c).glow === 'function')
       .map((c) => ({ id: c.entity, x: c.x, y: c.y }));
-    stage.innerHTML = renderPlanSvg(this._plan, { glows });
+    stage.innerHTML = `<div class="scene">${renderPlanSvg(this._plan, { glows })}<div class="walls3d"></div></div>`;
+    const scene = stage.querySelector('.scene');
     this._glows = [...stage.querySelectorAll('circle.glow')].map((circle) => {
       const grad = stage.querySelector(circle.getAttribute('fill').replace(/^url\((.*)\)$/, '$1'));
       const conf = this._config.entities.find((c) => c.entity === circle.dataset.entity);
@@ -219,7 +249,7 @@ class FloorplanCard extends HTMLElement {
       btn.style.top = `${top}%`;
       btn.innerHTML = '<ha-icon></ha-icon>';
       this._bindTap(btn, conf);
-      stage.appendChild(btn);
+      scene.appendChild(btn);
       this._badges.set(conf.entity, { btn, conf });
     }
     if (this._config.debug) this._bindDebug(stage);
@@ -229,7 +259,170 @@ class FloorplanCard extends HTMLElement {
     });
     this._selected = this._selected || new Set();
     this._bindSelection(stage);
+    this._setupView(stage, vb);
     this._updateBadges();
+  }
+
+  // ---- 2D / light 3D view ("Sims" walls: high / medium / low) ----
+
+  _viewState() {
+    if (!this._view) {
+      let saved = {};
+      try { saved = JSON.parse(localStorage.getItem('floorplan-card-view') || '{}'); } catch (e) { saved = {}; }
+      const c = this._config;
+      this._view = {
+        mode: saved.mode || (c.view === '3d' ? '3d' : '2d'),
+        level: saved.level || (WALL_LEVELS[c.walls] ? c.walls : 'medium'),
+        rot: typeof saved.rot === 'number' ? saved.rot : -30,
+        tilt: typeof saved.tilt === 'number' ? saved.tilt : 50,
+      };
+    }
+    return this._view;
+  }
+
+  _saveView() {
+    try { localStorage.setItem('floorplan-card-view', JSON.stringify(this._view)); } catch (e) { /* private mode */ }
+  }
+
+  _setupView(stage, vb) {
+    this._vb = vb;
+    // The tilted view is wider than tall: give 3D at least a 5:4 frame.
+    stage.style.setProperty('--ar', `${Math.max(vb.w / vb.h, 1.25).toFixed(3)}`);
+    const ctl = document.createElement('div');
+    ctl.className = 'view-ctl';
+    ctl.innerHTML = `<button class="v-mode" title="Widok 2D / 3D"></button>
+      <span class="v3d">${Object.keys(WALL_LEVELS)
+        .map((l) => `<button class="v-level" data-level="${l}" title="Ściany: ${LEVEL_NAMES[l].toLowerCase()}">${LEVEL_NAMES[l]}</button>`)
+        .join('')}
+        <button class="v-rot" data-dir="-1" title="Obróć w lewo">⟲</button><button class="v-rot" data-dir="1" title="Obróć w prawo">⟳</button></span>`;
+    stage.appendChild(ctl);
+    ctl.querySelector('.v-mode').addEventListener('click', () => {
+      const v = this._viewState();
+      v.mode = v.mode === '3d' ? '2d' : '3d';
+      this._saveView();
+      this._applyView();
+    });
+    ctl.querySelectorAll('.v-level').forEach((b) => b.addEventListener('click', () => {
+      this._viewState().level = b.dataset.level;
+      this._saveView();
+      this._wallsKey = null;
+      this._applyView();
+    }));
+    ctl.querySelectorAll('.v-rot').forEach((b) => b.addEventListener('click', () => {
+      this._viewState().rot += 45 * Number(b.dataset.dir);
+      this._saveView();
+      this._applyView();
+    }));
+    this._bindOrbit(stage);
+    if (this._ro) this._ro.disconnect();
+    if (typeof ResizeObserver !== 'undefined') {
+      this._ro = new ResizeObserver(() => this._viewState().mode === '3d' && this._applyView());
+      this._ro.observe(stage);
+    }
+    this._wallsKey = null;
+    this._applyView();
+  }
+
+  // Drag on the plan (not on an icon) orbits the camera in 3D.
+  _bindOrbit(stage) {
+    let start = null;
+    stage.addEventListener('pointerdown', (e) => {
+      if (this._viewState().mode !== '3d' || e.button > 0) return;
+      if (e.target.closest('.badge, .view-ctl, .sel-toggle, .selbar')) return;
+      start = { x: e.clientX, y: e.clientY, rot: this._view.rot, tilt: this._view.tilt, moved: false, id: e.pointerId };
+    });
+    stage.addEventListener('pointermove', (e) => {
+      if (!start || e.pointerId !== start.id) return;
+      const dx = e.clientX - start.x;
+      const dy = e.clientY - start.y;
+      if (!start.moved && Math.hypot(dx, dy) < 6) return;
+      if (!start.moved) {
+        start.moved = true;
+        stage.classList.add('dragging');
+        stage.setPointerCapture(e.pointerId);
+      }
+      this._view.rot = start.rot + dx * 0.4;
+      this._view.tilt = Math.max(15, Math.min(70, start.tilt - dy * 0.25));
+      this._applyView();
+    });
+    const end = (e) => {
+      if (!start || e.pointerId !== start.id) return;
+      if (start.moved) {
+        stage.classList.remove('dragging');
+        this._saveView();
+        // Swallow the click that ends a drag (room picking, debug).
+        stage.addEventListener('click', (ev) => ev.stopPropagation(), { capture: true, once: true });
+      }
+      start = null;
+    };
+    stage.addEventListener('pointerup', end);
+    stage.addEventListener('pointercancel', end);
+  }
+
+  _applyView() {
+    const stage = this.shadowRoot.querySelector('.stage');
+    if (!stage || !this._vb) return;
+    const v = this._viewState();
+    const is3d = v.mode === '3d';
+    stage.classList.toggle('is3d', is3d);
+    const ctl = stage.querySelector('.view-ctl');
+    ctl.querySelector('.v-mode').textContent = is3d ? '2D' : '3D';
+    ctl.querySelectorAll('.v-level').forEach((b) => b.classList.toggle('on', b.dataset.level === v.level));
+    if (!is3d) return;
+    const W = stage.clientWidth;
+    const H = stage.clientHeight;
+    if (!W || !H) return;
+    const k = W / this._vb.w; // px per cm on the unscaled floor
+    const sh = this._vb.h * k; // the scene keeps the plan's proportions, centred in the frame
+    const key = `${v.level}|${Math.round(W)}`;
+    if (key !== this._wallsKey) {
+      this._wallsKey = key;
+      this._buildWalls(stage.querySelector('.walls3d'), k, v.level);
+    }
+    const zTop = (this._plan.wallHeight || 250) * (WALL_LEVELS[v.level] || 1) * k;
+    const points = [];
+    const at = (x, y) => [(x - this._vb.x) * k - W / 2, (y - this._vb.y) * k - sh / 2];
+    for (const w of this._plan.walls || []) {
+      for (const [x, y] of [at(w.x1, w.y1), at(w.x2, w.y2)]) points.push([x, y, 0], [x, y, zTop]);
+    }
+    for (const r of this._plan.rooms || []) for (const [x, y] of r.points) points.push([...at(x, y), 0]);
+    const bar = 48; // keep the toolbar row free
+    const fit = fitView({ W, H: H - bar, points, rot: v.rot, tilt: v.tilt });
+    fit.ty += bar / 2;
+    const st = stage.style;
+    st.setProperty('--top', `${Math.round((H - sh) / 2)}px`);
+    st.setProperty('--rot', `${v.rot}deg`);
+    st.setProperty('--tilt', `${v.tilt}deg`);
+    st.setProperty('--s', fit.s);
+    st.setProperty('--tx', `${fit.tx}px`);
+    st.setProperty('--ty', `${fit.ty}px`);
+    st.setProperty('--lift', `${Math.round(Math.min(90, (this._plan.wallHeight || 250) * WALL_LEVELS[v.level]) * k)}px`);
+    for (const f of this._faces || []) f.el.style.filter = `brightness(${faceShade(f.normal, v.rot).toFixed(2)})`;
+  }
+
+  _buildWalls(host, k, level) {
+    const vb = this._vb;
+    const px = (v) => `${Math.round(v * k * 10) / 10}px`;
+    const faces = [];
+    const html = [];
+    for (const p of wallPieces(this._plan, level)) {
+      const { left, top } = toPercent(vb, p.x, p.y);
+      const a = `rotateZ(${p.angle}rad)`;
+      const pos = `left:${left}%;top:${top}%;`;
+      const h = p.z1 - p.z0;
+      if (p.glass) {
+        html.push(`<div class="face glass" style="${pos}width:${px(p.length)};height:${px(h)};transform:${a} translateZ(${px(p.z0)}) rotateX(90deg)"></div>`);
+        continue;
+      }
+      for (const side of [-1, 1]) {
+        faces.push({ normal: p.angle + (side * Math.PI) / 2 });
+        html.push(`<div class="face side" style="${pos}width:${px(p.length)};height:${px(h)};transform:${a} translateY(${px((side * p.thickness) / 2)}) translateZ(${px(p.z0)}) rotateX(90deg)"></div>`);
+      }
+      html.push(`<div class="face top" style="${pos}width:${px(p.length)};height:${px(p.thickness)};transform:${a} translateY(${px(-p.thickness / 2)}) translateZ(${px(p.z1)})"></div>`);
+    }
+    host.innerHTML = html.join('');
+    const els = host.querySelectorAll('.face.side');
+    this._faces = faces.map((f, i) => ({ ...f, el: els[i] }));
   }
 
   _updateMini() {
@@ -512,6 +705,7 @@ class FloorplanCard extends HTMLElement {
   }
 
   disconnectedCallback() {
+    if (this._ro) this._ro.disconnect();
     this.closePopup();
   }
 }

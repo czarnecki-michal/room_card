@@ -351,6 +351,46 @@ try {
     assert.equal(await b.evaluate((x) => x.classList.contains('muted')), false);
     await page.keyboard.press('Escape');
   });
+  await check('3D view: walls, levels, rotation, icons still work', async () => {
+    const stage = card(page, '.stage');
+    assert.equal(await card(page, '.view-ctl .v-mode').innerText(), '3D');
+    await card(page, '.view-ctl .v-mode').click();
+    assert.ok(await stage.evaluate((x) => x.classList.contains('is3d')));
+    assert.ok(await card(page, '.walls3d .face.side').count() > 20);
+    assert.ok(await card(page, '.walls3d .face.glass').count() > 0, 'windows have glass');
+    assert.ok(await card(page, '.v-level[data-level="medium"]').evaluate((b) => b.classList.contains('on')), 'medium by default');
+    const maxH = () => card(page, '.walls3d .face.side').evaluateAll((els) => Math.max(...els.map((e) => parseFloat(e.style.height))));
+    const medium = await maxH();
+    await card(page, '.v-level[data-level="high"]').click();
+    const high = await maxH();
+    const glassHigh = await card(page, '.walls3d .face.glass').count();
+    await card(page, '.v-level[data-level="low"]').click();
+    const low = await maxH();
+    assert.ok(high > medium && medium > low, `${high} > ${medium} > ${low}`);
+    assert.ok(await card(page, '.walls3d .face.glass').count() < glassHigh, 'low walls hide regular windows');
+    await card(page, '.v-level[data-level="medium"]').click();
+    const rot = () => stage.evaluate((x) => x.style.getPropertyValue('--rot'));
+    const r0 = await rot();
+    await card(page, '.v-rot[data-dir="1"]').click();
+    assert.equal(parseFloat(await rot()), parseFloat(r0) + 45);
+    // Drag on the floor orbits the camera.
+    const box = await stage.boundingBox();
+    await page.mouse.move(box.x + 30, box.y + box.height - 30);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 130, box.y + box.height - 30, { steps: 5 });
+    await page.mouse.up();
+    assert.ok(Math.abs(parseFloat(await rot()) - (parseFloat(r0) + 45 + 40)) < 2, await rot());
+    await page.waitForTimeout(500);
+    if (shots) await page.screenshot({ path: `${shots}/plan-3d.png` });
+    // Icons stay clickable and open their popup.
+    await card(page, 'button.badge[data-entity="climate.salon"]').click();
+    await popup(page, '.plus').waitFor();
+    await page.keyboard.press('Escape');
+    // The choice is remembered.
+    assert.match(await page.evaluate(() => localStorage.getItem('floorplan-card-view')), /"mode":"3d"/);
+    await card(page, '.view-ctl .v-mode').click();
+    assert.equal(await stage.evaluate((x) => x.classList.contains('is3d')), false);
+  });
   await check('debug click shows coordinates', async () => {
     await card(page, 'path.room').first().click({ force: true });
     assert.match(await card(page, '.debug').innerText(), /x: \d+, y: \d+/);
