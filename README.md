@@ -8,6 +8,11 @@ otwierają popup z paskiem „teraz gra” i ostatnio odtwarzanymi playlistami.
   panel od dołu ekranu) z play/pauzą, następnym utworem,
   głośnością i rzędem ostatnio odtwarzanych playlist. Klik w playlistę włącza ją
   na tym głośniku.
+- Sekcja **„Graj też na”** w popupie łączy inne głośniki z karty w grupę
+  (`media_player.join` / `unjoin`), żeby grały to samo.
+- Błędy odtwarzania pokazują się w popupie. Gdy Spotify zgłosi limit jednego
+  strumienia, popup proponuje **przeniesienie** muzyki z głośnika, który gra
+  (`music_assistant.transfer_queue`), albo **dołączenie** do niego w grupie.
 - Klik w światło, przełącznik, wiatrak, nawilżacz albo `input_boolean` włącza
   lub wyłącza encję.
 - Klik w pozostałe encje oraz przytrzymanie (0,5 s) dowolnej ikony otwiera

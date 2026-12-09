@@ -24,12 +24,12 @@ const PLAYLISTS = [
 let states = {
   'media_player.salon': {
     entity_id: 'media_player.salon', state: 'playing',
-    attributes: { friendly_name: 'Głośnik salon', media_title: 'Strawberry Swing', media_artist: 'Coldplay',
+    attributes: { friendly_name: 'Głośnik salon', supported_features: 524288 | 4096, group_members: ['media_player.salon'], media_title: 'Strawberry Swing', media_artist: 'Coldplay',
       entity_picture: cover('#a78bfa', '#be185d'), volume_level: 0.35 },
   },
   'media_player.satellite1': {
     entity_id: 'media_player.satellite1', state: 'idle',
-    attributes: { friendly_name: 'Satellite1', volume_level: 0.5 },
+    attributes: { friendly_name: 'Satellite1', volume_level: 0.5, supported_features: 524288 | 4096, group_members: ['media_player.satellite1'] },
   },
   'light.salon': { entity_id: 'light.salon', state: 'on', attributes: { friendly_name: 'Salon' } },
   'vacuum.robot': { entity_id: 'vacuum.robot', state: 'docked', attributes: { friendly_name: 'Robot' } },
@@ -53,6 +53,35 @@ function makeHass() {
       const id = target.entity_id || data.entity_id;
       const s = states[id];
       if (!s) return;
+      const grouped = (a, b) => (states[a].attributes.group_members || []).includes(b);
+      const startsStream = (domain === 'music_assistant' && service === 'play_media') ||
+        (service === 'media_play_pause' && s.state !== 'playing');
+      if (startsStream) {
+        const other = Object.values(states).find((o) => o.entity_id !== id && o.entity_id.startsWith('media_player.') &&
+          o.state === 'playing' && !grouped(o.entity_id, id));
+        if (other) throw new Error('Spotify [ixi09] has reached its limit of 1 simultaneous streams. Stop playback on another player and try again.');
+      }
+      const set = (eid, patch, attrs = {}) => {
+        states = { ...states, [eid]: { ...states[eid], ...patch, attributes: { ...states[eid].attributes, ...attrs } } };
+      };
+      if (domain === 'music_assistant' && service === 'transfer_queue') {
+        const src = states[data.source_player];
+        const { media_title, media_artist, entity_picture } = src.attributes;
+        set(id, { state: 'playing' }, { media_title, media_artist, entity_picture });
+        set(data.source_player, { state: 'idle' }, { media_title: undefined, media_artist: undefined, entity_picture: undefined });
+        return publish();
+      }
+      if (domain === 'media_player' && service === 'join') {
+        const members = [id, ...data.group_members];
+        members.forEach((m) => set(m, {}, { group_members: members }));
+        return publish();
+      }
+      if (domain === 'media_player' && service === 'unjoin') {
+        const leader = Object.values(states).find((o) => o.entity_id !== id && (o.attributes.group_members || []).includes(id));
+        set(id, {}, { group_members: [id] });
+        if (leader) set(leader.entity_id, {}, { group_members: leader.attributes.group_members.filter((m) => m !== id) });
+        return publish();
+      }
       const next = { ...s, attributes: { ...s.attributes } };
       if (domain === 'homeassistant' && service === 'toggle') next.state = s.state === 'on' ? 'off' : 'on';
       if (domain === 'music_assistant' && service === 'play_media') {

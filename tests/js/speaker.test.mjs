@@ -32,3 +32,32 @@ test('speaker badge pulses when playing', () => {
   assert.equal(speakerModule.badge({ state: 'idle', attributes: {} }, { ...conf, icon: 'mdi:x' }).icon, 'mdi:x');
   assert.equal(speakerModule.badge(undefined, conf).unavailable, true);
 });
+
+import { friendlyError, groupCandidates, GROUPING } from '../../www/floorplan/modules/speaker.js';
+
+test('friendlyError recognises the Spotify stream limit', () => {
+  const e = friendlyError(new Error('Spotify [ixi09] has reached its limit of 1 simultaneous streams. Stop playback on another player and try again.'));
+  assert.equal(e.kind, 'stream_limit');
+  assert.match(e.text, /1 strumień/);
+  const g = friendlyError({ message: 'Player unavailable' });
+  assert.deepEqual(g, { kind: 'generic', text: 'Nie udało się: Player unavailable' });
+  assert.equal(friendlyError('x').text, 'Nie udało się: x');
+});
+
+test('groupCandidates lists other configured speakers with join state', () => {
+  const hass = {
+    states: {
+      'media_player.a': { state: 'playing', attributes: { friendly_name: 'A', supported_features: GROUPING, group_members: ['media_player.a', 'media_player.b'] } },
+      'media_player.b': { state: 'playing', attributes: { friendly_name: 'B', supported_features: GROUPING, media_title: 'Song' } },
+      'media_player.c': { state: 'idle', attributes: { friendly_name: 'C', supported_features: 0 } },
+    },
+  };
+  const confs = [
+    { entity: 'media_player.a' }, { entity: 'media_player.b', name: 'Bee' }, { entity: 'media_player.c' },
+    { entity: 'light.x' }, { entity: 'media_player.missing' },
+  ];
+  assert.deepEqual(groupCandidates(hass, 'media_player.a', confs), [
+    { entity: 'media_player.b', name: 'Bee', joined: true, playing: true, title: 'Song', canGroup: true },
+    { entity: 'media_player.c', name: 'C', joined: false, playing: false, title: '', canGroup: false },
+  ]);
+});

@@ -106,6 +106,30 @@ try {
     await b.click();
     assert.equal(await page.locator('.fp-popup-host').count(), 0);
   });
+  await check('stream limit error shows friendly alert with transfer action', async () => {
+    await card(page, 'button.badge[data-entity="media_player.satellite1"]').click();
+    await popup(page, '.playpause').click();
+    await popup(page, '.alert').waitFor();
+    assert.match(await popup(page, '.alert').innerText(), /1 strumień/);
+    await popup(page, '.alert button[data-action="transfer"][data-source="media_player.salon"]').click();
+    const calls = await page.evaluate(() => window.__calls);
+    const t = calls.find((c) => c[1] === 'transfer_queue');
+    assert.deepEqual(t, ['music_assistant', 'transfer_queue', { source_player: 'media_player.salon', auto_play: true }, { entity_id: 'media_player.satellite1' }]);
+    assert.equal(await popup(page, '.alert').count(), 0);
+    assert.equal(await card(page, 'button.badge.pulse').getAttribute('data-entity'), 'media_player.satellite1');
+  });
+  await check('join and unjoin another speaker', async () => {
+    const box = popup(page, '.group input[data-entity="media_player.salon"]');
+    await box.check();
+    let calls = await page.evaluate(() => window.__calls);
+    assert.deepEqual(calls.at(-1), ['media_player', 'join', { group_members: ['media_player.salon'] }, { entity_id: 'media_player.satellite1' }]);
+    assert.equal(await box.isChecked(), true);
+    await box.uncheck();
+    calls = await page.evaluate(() => window.__calls);
+    assert.deepEqual(calls.at(-1), ['media_player', 'unjoin', {}, { entity_id: 'media_player.salon' }]);
+    assert.equal(await box.isChecked(), false);
+    await page.keyboard.press('Escape');
+  });
   await check('light tap toggles', async () => {
     const badge = card(page, 'button.badge[data-entity="light.salon"]');
     const was = await badge.evaluate((b) => b.classList.contains('active'));

@@ -20,6 +20,41 @@ export function playlistViewState({ loading, error, items }) {
   return items.length ? 'list' : 'empty';
 }
 
+// MediaPlayerEntityFeature.GROUPING
+export const GROUPING = 524288;
+
+const STREAM_LIMIT_RE = /simultaneous streams|reached its limit/i;
+
+export function friendlyError(err) {
+  const message = (err && err.message) || String(err);
+  if (STREAM_LIMIT_RE.test(message)) {
+    return {
+      kind: 'stream_limit',
+      text: 'Spotify pozwala na 1 strumień naraz – muzyka gra już na innym odtwarzaczu.',
+    };
+  }
+  return { kind: 'generic', text: `Nie udało się: ${message}` };
+}
+
+export function groupCandidates(hass, selfId, entityConfs) {
+  const self = hass.states[selfId];
+  const members = (self && self.attributes.group_members) || [];
+  const canSelf = !!self && (self.attributes.supported_features & GROUPING) !== 0;
+  return entityConfs
+    .filter((c) => c.entity !== selfId && String(c.entity).startsWith('media_player.') && hass.states[c.entity])
+    .map((c) => {
+      const st = hass.states[c.entity];
+      return {
+        entity: c.entity,
+        name: c.name || st.attributes.friendly_name || c.entity,
+        joined: members.includes(c.entity) || (st.attributes.group_members || []).includes(selfId),
+        playing: st.state === 'playing',
+        title: st.attributes.media_title || '',
+        canGroup: canSelf && (st.attributes.supported_features & GROUPING) !== 0,
+      };
+    });
+}
+
 export const speakerModule = {
   badge(stateObj, conf) {
     if (!stateObj) return { icon: 'mdi:help', active: false, pulse: false, unavailable: true };
@@ -35,6 +70,7 @@ export const speakerModule = {
     const el = document.createElement('floorplan-speaker-popup');
     el.conf = ctx.conf;
     el.entryId = ctx.card.maEntryId || null;
+    el.speakers = (ctx.card._config && ctx.card._config.entities) || [];
     el.hass = ctx.hass;
     if (ctx.card.openPopup(el, ctx.anchor)) el.load();
   },
@@ -68,6 +104,22 @@ const STYLE = `
   .tile .name { margin-top:5px; font-size:.75rem; line-height:1.2; display:-webkit-box; -webkit-line-clamp:2;
                 -webkit-box-orient:vertical; overflow:hidden; }
   .msg { opacity:.65; padding:10px 2px; font-size:.85rem; }
+  .alert { margin-top:10px; padding:10px 12px; border-radius:12px; font-size:.82rem; line-height:1.35;
+           background: rgba(255,107,107,.12); border:1px solid rgba(255,107,107,.35); }
+  .alert .actions { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+  .alert button, .alert .x { font:inherit; font-size:.78rem; border:0; border-radius:14px; padding:5px 10px; cursor:pointer;
+           background: rgba(255,255,255,.1); color:inherit; }
+  .alert button.primary { background: var(--primary-color, #4fa3ff); color:#fff; }
+  .alert-head { display:flex; gap:8px; align-items:flex-start; }
+  .alert-head span { flex:1; }
+  .alert .x { padding:0 6px; background:none; opacity:.7; }
+  .group { display:flex; flex-direction:column; gap:4px; }
+  .group label { display:flex; align-items:center; gap:10px; padding:6px 8px; border-radius:10px; cursor:pointer;
+                 font-size:.88rem; background: rgba(255,255,255,.04); }
+  .group label.disabled { opacity:.45; cursor:not-allowed; }
+  .group input { accent-color: var(--primary-color, #4fa3ff); width:16px; height:16px; margin:0; }
+  .group .who { flex:1; min-width:0; }
+  .group .sub { display:block; font-size:.74rem; opacity:.6; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 `;
 
 if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-speaker-popup')) {
@@ -130,11 +182,13 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-speaker
             </div>
           </div>
         </div>
+        <div class="alert-host"></div>
         <h3>Ostatnio odtwarzane playlisty</h3>
-        <div class="list"></div>`;
+        <div class="list"></div>
+        <div class="group-host"></div>`;
       const $ = (s) => this.shadowRoot.querySelector(s);
       const call = (service, data = {}) =>
-        this._hass.callService('media_player', service, { entity_id: this.conf.entity, ...data });
+        this._call('media_player', service, { entity_id: this.conf.entity, ...data });
       $('.playpause').addEventListener('click', () => call('media_play_pause'));
       $('.next').addEventListener('click', () => call('media_next_track'));
       const vol = $('.volume');
@@ -145,6 +199,92 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-speaker
       });
       vol.addEventListener('blur', () => (this._dragging = false));
       this._renderList();
+    }
+
+    // Calls a service; failures become an inline alert instead of an unhandled rejection.
+    async _call(domain, service, data = {}, target) {
+      try {
+        await this._hass.callService(domain, service, data, target);
+        this._setAlert(null);
+        return true;
+      } catch (err) {
+        console.warn(`floorplan-card: ${domain}.${service} failed`, err);
+        this._setAlert(friendlyError(err));
+        return false;
+      }
+    }
+
+    _setAlert(alert) {
+      this._alert = alert;
+      this._renderAlert();
+    }
+
+    _renderAlert() {
+      const host = this.shadowRoot.querySelector('.alert-host');
+      if (!host) return;
+      const a = this._alert;
+      if (!a) {
+        host.innerHTML = '';
+        this._alertKey = null;
+        return;
+      }
+      const self = this.conf.entity;
+      const others = a.kind === 'stream_limit'
+        ? groupCandidates(this._hass, self, this.speakers || []).filter((c) => c.playing)
+        : [];
+      const actions = others
+        .map((o) => `<button class="primary" data-action="transfer" data-source="${escapeHtml(o.entity)}">Przenieś z: ${escapeHtml(o.name)}</button>
+          ${o.canGroup ? `<button data-action="join" data-source="${escapeHtml(o.entity)}">Graj razem z: ${escapeHtml(o.name)}</button>` : ''}`)
+        .join('');
+      const key = a.text + actions;
+      if (key === this._alertKey) return;
+      this._alertKey = key;
+      host.innerHTML = `<div class="alert" role="alert">
+          <div class="alert-head"><span>${escapeHtml(a.text)}</span><button class="x" aria-label="Zamknij">✕</button></div>
+          ${actions ? `<div class="actions">${actions}</div>` : ''}
+        </div>`;
+      host.querySelector('.x').addEventListener('click', () => this._setAlert(null));
+      host.querySelectorAll('button[data-action]').forEach((b) =>
+        b.addEventListener('click', () => {
+          const source = b.dataset.source;
+          if (b.dataset.action === 'transfer') {
+            this._call('music_assistant', 'transfer_queue', { source_player: source, auto_play: true }, { entity_id: self });
+          } else {
+            this._call('media_player', 'join', { group_members: [self] }, { entity_id: source });
+          }
+        }),
+      );
+    }
+
+    _renderGroup() {
+      const host = this.shadowRoot.querySelector('.group-host');
+      if (!host) return;
+      const list = groupCandidates(this._hass, this.conf.entity, this.speakers || []);
+      if (!list.length) {
+        host.innerHTML = '';
+        return;
+      }
+      const key = JSON.stringify(list);
+      if (key === this._groupKey) return;
+      this._groupKey = key;
+      host.innerHTML = `<h3>Graj też na</h3><div class="group">${list
+        .map((c) => `<label class="${c.canGroup ? '' : 'disabled'}" title="${c.canGroup ? '' : 'Ten odtwarzacz nie obsługuje grupowania'}">
+            <input type="checkbox" data-entity="${escapeHtml(c.entity)}" ${c.joined ? 'checked' : ''} ${c.canGroup ? '' : 'disabled'}>
+            <span class="who">${escapeHtml(c.name)}<span class="sub">${c.joined ? 'w grupie' : c.playing ? `gra: ${escapeHtml(c.title || '…')}` : 'nie gra'}</span></span>
+          </label>`)
+        .join('')}</div>`;
+      host.querySelectorAll('input[type=checkbox]').forEach((box) =>
+        box.addEventListener('change', async () => {
+          const other = box.dataset.entity;
+          const ok = box.checked
+            ? await this._call('media_player', 'join', { group_members: [other] }, { entity_id: this.conf.entity })
+            : await this._call('media_player', 'unjoin', {}, { entity_id: other });
+          if (!ok) {
+            this._groupKey = null;
+            this._renderGroup();
+          }
+        }),
+      );
     }
 
     _updateNowPlaying() {
@@ -159,6 +299,8 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-speaker
       root.querySelector('.playpause ha-icon').setAttribute('icon', np.playing ? 'mdi:pause' : 'mdi:play');
       const vol = root.querySelector('.volume');
       if (!this._dragging && root.activeElement !== vol) vol.value = String(np.volume);
+      this._renderGroup();
+      if (this._alert && this._alert.kind === 'stream_limit') this._renderAlert();
       if (this._starting && np.title !== this._starting.title) {
         this._starting = null;
         root.querySelectorAll('.tile.starting').forEach((t) => t.classList.remove('starting'));
@@ -190,7 +332,14 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-speaker
             host.querySelectorAll('.tile.starting').forEach((t) => t.classList.remove('starting'));
             tile.classList.add('starting');
             this._starting = { uri: item.uri, title: nowPlaying(this._stateObj).title };
-            playPlaylist(this._hass, this.conf.entity, item.uri);
+            playPlaylist(this._hass, this.conf.entity, item.uri).then(
+              () => this._setAlert(null),
+              (err) => {
+                tile.classList.remove('starting');
+                this._starting = null;
+                this._setAlert(friendlyError(err));
+              },
+            );
           }),
         );
       }
