@@ -31,14 +31,16 @@ otwierają popup z paskiem „teraz gra” i ostatnio odtwarzanymi playlistami.
   (animacja) podczas pracy. Popup ma status, baterię, przyciski start/pauza,
   stop, powrót do stacji i lokalizuj oraz wybór mocy ssania.
 - **Termostaty / głowice (`climate`):** ikona pokazuje aktualną temperaturę.
-  Gdy grzejnik grzeje (`hvac_action: heating`), nad ikoną unosi się ciepło, a
-  pokój pulsuje ciepłą poświatą. Popup ma temperaturę zadaną −/+, tryby
-  (wył./grzanie/auto) i presety.
+  Gdy grzejnik grzeje (`hvac_action: heating`), ikona robi się pomarańczowa i
+  unosi się nad nią ciepło (bez poświaty na planie). Popup ma przełącznik
+  wł./wył., temperaturę zadaną −/+, tryby (wył./grzanie/auto) i presety.
 - Klik w zwykłe światło wł./wył., przełącznik, wiatrak, nawilżacz albo
   `input_boolean` włącza lub wyłącza encję.
-- Głośność w popupie głośnika: pojedynczy głośnik ma jeden suwak. Głośnik w
-  grupie ma suwak **Grupa**, który zmienia wszystkie proporcjonalnie, oraz
-  osobny suwak dla każdego członka grupy.
+- Popup głośnika: u góry nazwa, stan i przełącznik wł./wył. (jeśli odtwarzacz
+  go obsługuje), pod spodem karta „teraz gra” z play/pauza i następnym, jeden
+  suwak głośności (w grupie zmienia wszystkie proporcjonalnie), playlisty i
+  zwijana sekcja **Graj też na** – tam dołączasz inne głośniki i ustawiasz
+  głośność każdego z nich osobno.
 - Klik w pozostałe encje oraz przytrzymanie (0,5 s) dowolnej ikony otwiera
   standardowe okno „więcej informacji”.
 

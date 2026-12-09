@@ -733,6 +733,30 @@ function miniPlayerRows(hass, entityConfs) {
   return rows;
 }
 
+// www/floorplan/modules/popup-style.js
+var BASE_STYLE = `
+  :host { display:block; color: var(--primary-text-color, #e6e9ee); }
+  .head { display:flex; align-items:center; gap:10px; margin-right:36px; }
+  .head h2 { flex:1; margin:0; font-size:1rem; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .sub { font-size:.8rem; opacity:.65; font-weight:400; }
+  .label { font-size:.72rem; text-transform:uppercase; letter-spacing:.08em; opacity:.6; margin:14px 0 6px; }
+  .btns { display:grid; grid-template-columns: repeat(auto-fit, minmax(68px, 1fr)); gap:8px; }
+  .btns button, .chips button { font:inherit; color:inherit; border:0; cursor:pointer; border-radius:12px;
+         background: rgba(255,255,255,.07); padding:10px 4px 8px; display:flex; flex-direction:column; align-items:center;
+         gap:4px; font-size:.75rem; }
+  .btns button:hover, .chips button:hover { background: rgba(255,255,255,.12); }
+  .btns button.primary { background: var(--primary-color, #4fa3ff); color:#fff; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; }
+  .chips button { flex-direction:row; padding:6px 12px; border-radius:16px; font-size:.8rem; }
+  .power { width:48px; height:28px; border-radius:14px; border:0; cursor:pointer; position:relative; flex:none;
+           background: rgba(255,255,255,.15); transition: background .2s; padding:0; }
+  .power::after { content:''; position:absolute; top:3px; left:3px; width:22px; height:22px; border-radius:50%;
+                  background:#fff; transition: transform .2s; }
+  .power.on { background: var(--accent, var(--primary-color, #4fa3ff)); }
+  .power.on::after { transform: translateX(20px); }
+  .chips button.on { background: var(--accent, var(--primary-color, #4fa3ff)); color:#fff; }
+`;
+
 // www/floorplan/modules/speaker.js
 init_registry();
 
@@ -854,40 +878,39 @@ var speakerModule = {
   }
 };
 registerModule("speaker", speakerModule);
-var STYLE = `
-  :host { display:block; color: var(--primary-text-color, #e6e9ee); font-family: var(--paper-font-body1_-_font-family, inherit); }
-  h2 { margin: 0 36px 10px 0; font-size: 1rem; font-weight: 500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .np { display:flex; gap:12px; align-items:center; }
-  .np .art { width:52px; height:52px; border-radius:10px; flex:none; background:#2b333e center/cover no-repeat;
+var STYLE = BASE_STYLE + `
+  :host { font-family: var(--paper-font-body1_-_font-family, inherit); }
+  .head { margin-bottom:12px; }
+  .np { display:flex; gap:12px; align-items:center; padding:10px; border-radius:14px; background: rgba(255,255,255,.05); }
+  .np .art { width:56px; height:56px; border-radius:10px; flex:none; background:#2b333e center/cover no-repeat;
              display:flex; align-items:center; justify-content:center; color:#7d8794; }
   .np .meta { flex:1; min-width:0; }
-  .np .title { font-weight:500; font-size:.95rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .np .artist { opacity:.65; font-size:.82rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .controls { display:flex; align-items:center; gap:2px; margin-top:8px; }
-  .controls button { background:none; border:0; color:inherit; cursor:pointer; padding:5px; border-radius:50%; display:flex; }
+  .np .title { font-weight:500; font-size:.92rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .np .artist { opacity:.65; font-size:.8rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:2px; }
+  .controls { display:flex; align-items:center; gap:4px; flex:none; }
+  .controls button { border:0; color:inherit; cursor:pointer; border-radius:50%; display:flex; align-items:center;
+                     justify-content:center; width:36px; height:36px; background:none; padding:0; }
   .controls button:hover { background: rgba(255,255,255,.08); }
-  .vol-host { margin-top:10px; }
-  .vol { display:flex; align-items:center; gap:8px; font-size:.82rem; }
-  .vol input { flex:1; min-width:0; accent-color: var(--primary-color, #4fa3ff); }
-  .vol .vl { width:118px; flex:none; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .vol .vl small { opacity:.6; }
-  .vol .pct { width:34px; text-align:right; opacity:.6; font-size:.75rem; }
-  .members { margin:4px 0 0 14px; padding-left:10px; border-left:2px solid rgba(255,255,255,.08); }
-  .vol.member { font-size:.78rem; opacity:.85; }
-  h3 { margin: 14px 0 8px; font-size:.72rem; text-transform:uppercase; letter-spacing:.08em; opacity:.6; font-weight:500; }
-  .grid { display:flex; gap:10px; overflow-x:auto; scroll-snap-type:x mandatory; padding-bottom:6px;
-          scrollbar-width: thin; }
-  .tile { flex:none; width:84px; scroll-snap-align:start; background:none; border:0; padding:0; color:inherit;
+  .controls .playpause { width:42px; height:42px; background: var(--primary-color, #4fa3ff); color:#fff; }
+  .controls .playpause:hover { background: var(--primary-color, #4fa3ff); filter: brightness(1.1); }
+  :host([data-off]) .np, :host([data-off]) .vol-host { opacity:.45; }
+  .vol { display:flex; align-items:center; gap:10px; font-size:.8rem; margin-top:12px; }
+  .vol ha-icon { --mdc-icon-size:18px; opacity:.7; flex:none; }
+  .vol input { flex:1; min-width:0; accent-color: var(--primary-color, #4fa3ff); margin:0; }
+  .vol .vl { flex:none; opacity:.7; font-size:.75rem; }
+  .pct { width:34px; flex:none; text-align:right; opacity:.6; font-size:.75rem; }
+  .grid { display:flex; gap:10px; overflow-x:auto; scroll-snap-type:x mandatory; padding-bottom:4px; scrollbar-width: thin; }
+  .tile { flex:none; width:76px; scroll-snap-align:start; background:none; border:0; padding:0; color:inherit;
           cursor:pointer; text-align:left; font:inherit; }
-  .tile .cover { width:84px; height:84px; border-radius:10px; background:#2b333e center/cover no-repeat;
+  .tile .cover { width:76px; height:76px; border-radius:10px; background:#2b333e center/cover no-repeat;
                  display:flex; align-items:center; justify-content:center; color:#7d8794;
                  transition: transform .15s ease, box-shadow .15s ease; }
   .tile:hover .cover { transform: translateY(-2px); box-shadow: 0 6px 14px rgba(0,0,0,.35); }
   .tile.starting .cover { box-shadow: 0 0 0 3px var(--primary-color, #4fa3ff); }
-  .tile .name { margin-top:5px; font-size:.75rem; line-height:1.2; display:-webkit-box; -webkit-line-clamp:2;
+  .tile .name { margin-top:5px; font-size:.72rem; line-height:1.2; display:-webkit-box; -webkit-line-clamp:2;
                 -webkit-box-orient:vertical; overflow:hidden; }
-  .msg { opacity:.65; padding:10px 2px; font-size:.85rem; }
-  .alert { margin-top:10px; padding:10px 12px; border-radius:12px; font-size:.82rem; line-height:1.35;
+  .msg { opacity:.65; padding:8px 2px; font-size:.85rem; }
+  .alert { margin-top:12px; padding:10px 12px; border-radius:12px; font-size:.82rem; line-height:1.35;
            background: rgba(255,107,107,.12); border:1px solid rgba(255,107,107,.35); }
   .alert .actions { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
   .alert button, .alert .x { font:inherit; font-size:.78rem; border:0; border-radius:14px; padding:5px 10px; cursor:pointer;
@@ -896,13 +919,23 @@ var STYLE = `
   .alert-head { display:flex; gap:8px; align-items:flex-start; }
   .alert-head span { flex:1; }
   .alert .x { padding:0 6px; background:none; opacity:.7; }
-  .group { display:flex; flex-direction:column; gap:4px; }
-  .group label { display:flex; align-items:center; gap:10px; padding:6px 8px; border-radius:10px; cursor:pointer;
-                 font-size:.88rem; background: rgba(255,255,255,.04); }
-  .group label.disabled { opacity:.45; cursor:not-allowed; }
-  .group input { accent-color: var(--primary-color, #4fa3ff); width:16px; height:16px; margin:0; }
-  .group .who { flex:1; min-width:0; }
-  .group .sub { display:block; font-size:.74rem; opacity:.6; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  details.spk { margin-top:14px; border-top:1px solid rgba(255,255,255,.08); padding-top:10px; }
+  details.spk summary { cursor:pointer; list-style:none; display:flex; align-items:center; gap:6px;
+                        font-size:.72rem; text-transform:uppercase; letter-spacing:.08em; }
+  details.spk summary::-webkit-details-marker { display:none; }
+  details.spk summary .t { opacity:.6; }
+  details.spk summary .n { opacity:.9; text-transform:none; letter-spacing:0; font-size:.78rem; margin-left:auto;
+                           color: var(--primary-color, #4fa3ff); }
+  details.spk summary::after { content:'\u25BE'; opacity:.6; transition: transform .2s; }
+  details.spk[open] summary::after { transform: rotate(180deg); }
+  .group { display:flex; flex-direction:column; gap:4px; margin-top:8px; }
+  .spk-row { padding:6px 8px; border-radius:10px; background: rgba(255,255,255,.04); }
+  .spk-row label { display:flex; align-items:center; gap:10px; cursor:pointer; font-size:.86rem; }
+  .spk-row.disabled label { opacity:.45; cursor:not-allowed; }
+  .spk-row input[type=checkbox] { accent-color: var(--primary-color, #4fa3ff); width:16px; height:16px; margin:0; }
+  .spk-row .who { flex:1; min-width:0; }
+  .spk-row .sub { display:block; font-size:.72rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .spk-row .vol { margin:6px 0 0 26px; }
 `;
 if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-speaker-popup")) {
   class FloorplanSpeakerPopup extends HTMLElement {
@@ -944,21 +977,19 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-speaker
       const name = this.conf.name || this._stateObj && this._stateObj.attributes.friendly_name || this.conf.entity;
       this.shadowRoot.innerHTML = `
         <style>${STYLE}</style>
-        <h2>${escapeHtml(name)}</h2>
+        <div class="head"><h2>${escapeHtml(name)}<div class="sub state"></div></h2>
+          <button class="power" aria-label="W\u0142\u0105cz / wy\u0142\u0105cz" hidden></button></div>
         <div class="np">
           <div class="art"><ha-icon icon="mdi:music"></ha-icon></div>
-          <div class="meta">
-            <div class="title"></div>
-            <div class="artist"></div>
-            <div class="controls">
-              <button class="playpause" title="Odtw\xF3rz / pauza"><ha-icon icon="mdi:play"></ha-icon></button>
-              <button class="next" title="Nast\u0119pny"><ha-icon icon="mdi:skip-next"></ha-icon></button>
-            </div>
+          <div class="meta"><div class="title"></div><div class="artist"></div></div>
+          <div class="controls">
+            <button class="playpause" title="Odtw\xF3rz / pauza"><ha-icon icon="mdi:play"></ha-icon></button>
+            <button class="next" title="Nast\u0119pny"><ha-icon icon="mdi:skip-next"></ha-icon></button>
           </div>
         </div>
         <div class="vol-host"></div>
         <div class="alert-host"></div>
-        <h3>Ostatnio odtwarzane playlisty</h3>
+        <div class="label">Ostatnio odtwarzane</div>
         <div class="list"></div>
         <div class="group-host"></div>`;
       const $ = (s) => this.shadowRoot.querySelector(s);
@@ -970,6 +1001,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-speaker
         else this._startPlayback(run, { resume: true });
       });
       $(".next").addEventListener("click", () => call("media_next_track"));
+      $(".power").addEventListener("click", () => call(this._stateObj && this._stateObj.state === "off" ? "turn_on" : "turn_off"));
       this._renderList();
     }
     // Calls a service; failures become an inline alert instead of an unhandled rejection.
@@ -1054,56 +1086,78 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-speaker
         })
       );
     }
+    _bindSlider(input) {
+      const pct = input.parentElement.querySelector(".pct");
+      input.addEventListener("pointerdown", () => this._dragging = input);
+      input.addEventListener("input", () => pct.textContent = `${Math.round(input.value * 100)}%`);
+      input.addEventListener("change", () => {
+        this._dragging = null;
+        const v = Number(input.value);
+        const now = volumeTargets(this._hass, this.conf.entity, this.speakers || []);
+        const targets = input.classList.contains("member-vol") ? [{ entity: input.dataset.entity, volume_level: v }] : now.grouped ? scaleGroupVolume(now.members, v) : [{ entity: this.conf.entity, volume_level: v }];
+        targets.forEach((x) => this._call("media_player", "volume_set", { volume_level: x.volume_level }, { entity_id: x.entity }));
+      });
+    }
+    // Main slider: this speaker alone, or the whole group (proportional) when grouped.
     _renderVolume() {
       const host = this.shadowRoot.querySelector(".vol-host");
       if (!host) return;
       const t = volumeTargets(this._hass, this.conf.entity, this.speakers || []);
-      const key = JSON.stringify(t.members.map((m) => [m.entity, m.name]));
+      const key = t.grouped ? `g${t.members.length}` : "single";
       if (key !== this._volKey) {
         this._volKey = key;
-        const slider = (cls, entity, label) => `<input class="${cls}" ${entity ? `data-entity="${escapeHtml(entity)}"` : ""} type="range" min="0" max="1" step="0.01" aria-label="${escapeHtml(label)}">`;
-        host.innerHTML = t.grouped ? `<div class="vol main"><span class="vl">\u{1F50A} Grupa <small>(${t.members.length})</small></span>${slider("volume group-vol", null, "G\u0142o\u015Bno\u015B\u0107 grupy")}<span class="pct"></span></div>
-             <div class="members">${t.members.map((m) => `<div class="vol member"><span class="vl">${escapeHtml(m.name)}</span>${slider("member-vol", m.entity, m.name)}<span class="pct"></span></div>`).join("")}</div>` : `<div class="vol main"><span class="vl">\u{1F509} G\u0142o\u015Bno\u015B\u0107</span>${slider("volume", null, "G\u0142o\u015Bno\u015B\u0107")}<span class="pct"></span></div>`;
-        host.querySelectorAll("input[type=range]").forEach((input) => {
-          const pct = input.parentElement.querySelector(".pct");
-          input.addEventListener("pointerdown", () => this._dragging = input);
-          input.addEventListener("input", () => pct.textContent = `${Math.round(input.value * 100)}%`);
-          input.addEventListener("change", () => {
-            this._dragging = null;
-            const v = Number(input.value);
-            const now = volumeTargets(this._hass, this.conf.entity, this.speakers || []);
-            const targets = input.classList.contains("member-vol") ? [{ entity: input.dataset.entity, volume_level: v }] : now.grouped ? scaleGroupVolume(now.members, v) : [{ entity: this.conf.entity, volume_level: v }];
-            targets.forEach((x) => this._call("media_player", "volume_set", { volume_level: x.volume_level }, { entity_id: x.entity }));
-          });
-        });
+        host.innerHTML = `<div class="vol"><ha-icon icon="mdi:volume-medium"></ha-icon>
+            ${t.grouped ? `<span class="vl">Grupa (${t.members.length})</span>` : ""}
+            <input class="volume ${t.grouped ? "group-vol" : ""}" type="range" min="0" max="1" step="0.01"
+              aria-label="${t.grouped ? "G\u0142o\u015Bno\u015B\u0107 grupy" : "G\u0142o\u015Bno\u015B\u0107"}"><span class="pct"></span></div>`;
+        this._bindSlider(host.querySelector("input"));
       }
       const set = (input, v) => {
-        if (this._dragging === input || this.shadowRoot.activeElement === input) return;
+        if (!input || this._dragging === input || this.shadowRoot.activeElement === input) return;
         input.value = String(v);
         input.parentElement.querySelector(".pct").textContent = `${Math.round(v * 100)}%`;
       };
       set(host.querySelector(".volume"), t.volume);
-      host.querySelectorAll(".member-vol").forEach((input) => {
+      this.shadowRoot.querySelectorAll(".member-vol").forEach((input) => {
         const m = t.members.find((x) => x.entity === input.dataset.entity);
         if (m) set(input, m.volume);
       });
     }
+    // Collapsible "Głośniki" section: who plays together, with each member's own volume.
     _renderGroup() {
       const host = this.shadowRoot.querySelector(".group-host");
       if (!host) return;
       const list = groupCandidates(this._hass, this.conf.entity, this.speakers || []);
       if (!list.length) {
         host.innerHTML = "";
+        this._groupKey = null;
         return;
       }
       const key = JSON.stringify(list);
       if (key === this._groupKey) return;
       this._groupKey = key;
-      host.innerHTML = `<h3>Graj te\u017C na</h3><div class="group">${list.map((c) => `<label class="${c.canGroup ? "" : "disabled"}" title="${c.canGroup ? "" : "Ten odtwarzacz nie obs\u0142uguje grupowania"}">
-            <input type="checkbox" data-entity="${escapeHtml(c.entity)}" ${c.joined ? "checked" : ""} ${c.canGroup ? "" : "disabled"}>
-            <span class="who">${escapeHtml(c.name)}<span class="sub">${c.joined ? "w grupie" : c.playing ? `gra: ${escapeHtml(c.title || "\u2026")}` : "nie gra"}</span></span>
-          </label>`).join("")}</div>`;
-      host.querySelectorAll("input[type=checkbox]").forEach(
+      const joined = list.filter((c) => c.joined);
+      const self = this._stateObj;
+      const selfName = this.conf.name || self && self.attributes.friendly_name || this.conf.entity;
+      const volRow = (entity, name) => `<div class="vol"><ha-icon icon="mdi:volume-medium"></ha-icon>
+          <input class="member-vol" data-entity="${escapeHtml(entity)}" type="range" min="0" max="1" step="0.01"
+            aria-label="G\u0142o\u015Bno\u015B\u0107: ${escapeHtml(name)}"><span class="pct"></span></div>`;
+      const rows = [
+        joined.length ? `<div class="spk-row"><label><input type="checkbox" checked disabled>
+              <span class="who">${escapeHtml(selfName)}<span class="sub">ten g\u0142o\u015Bnik</span></span></label>
+              ${volRow(this.conf.entity, selfName)}</div>` : "",
+        ...list.map((c) => `<div class="spk-row ${c.canGroup ? "" : "disabled"}" title="${c.canGroup ? "" : "Ten odtwarzacz nie obs\u0142uguje grupowania"}">
+            <label><input type="checkbox" data-entity="${escapeHtml(c.entity)}" ${c.joined ? "checked" : ""} ${c.canGroup ? "" : "disabled"}>
+            <span class="who">${escapeHtml(c.name)}<span class="sub">${c.joined ? "gra razem" : c.playing ? `gra: ${escapeHtml(c.title || "\u2026")}` : "nie gra"}</span></span></label>
+            ${c.joined ? volRow(c.entity, c.name) : ""}</div>`)
+      ].join("");
+      const open = this._groupOpen !== void 0 ? this._groupOpen : false;
+      host.innerHTML = `<details class="spk" ${open ? "open" : ""}>
+          <summary><span class="t">Graj te\u017C na</span><span class="n">${joined.length ? `razem: ${joined.length + 1}` : ""}</span></summary>
+          <div class="group">${rows}</div></details>`;
+      host.querySelector("details").addEventListener("toggle", (e) => this._groupOpen = e.target.open);
+      host.querySelectorAll(".member-vol").forEach((input) => this._bindSlider(input));
+      host.querySelectorAll("input[type=checkbox][data-entity]").forEach(
         (box) => box.addEventListener("change", async () => {
           const other = box.dataset.entity;
           const ok = box.checked ? await this._call("media_player", "join", { group_members: [other] }, { entity_id: this.conf.entity }) : await this._call("media_player", "unjoin", {}, { entity_id: other });
@@ -1124,8 +1178,17 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-speaker
       art.style.backgroundImage = np.picture ? `url("${np.picture}")` : "";
       art.querySelector("ha-icon").style.display = np.picture ? "none" : "";
       root.querySelector(".playpause ha-icon").setAttribute("icon", np.playing ? "mdi:pause" : "mdi:play");
-      this._renderVolume();
+      const st = this._stateObj;
+      const off = !!st && st.state === "off";
+      this.toggleAttribute("data-off", off);
+      const power = root.querySelector(".power");
+      power.hidden = !(st && st.attributes.supported_features & 384);
+      power.classList.toggle("on", !!st && !off && st.state !== "unavailable");
+      const group = volumeTargets(this._hass, this.conf.entity, this.speakers || []);
+      const label = { playing: "Gra", paused: "Wstrzymany", idle: "Bezczynny", off: "Wy\u0142\u0105czony", unavailable: "Niedost\u0119pny" };
+      root.querySelector(".state").textContent = (label[st ? st.state : "unavailable"] || st && st.state || "") + (group.grouped ? ` \xB7 grupa ${group.members.length}` : "");
       this._renderGroup();
+      this._renderVolume();
       if (this._alert && this._alert.kind === "stream_limit") this._renderAlert();
       if (this._starting && np.title !== this._starting.title) {
         this._starting = null;
@@ -1399,26 +1462,6 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-light-p
 // www/floorplan/modules/vacuum.js
 init_registry();
 init_plan_render();
-
-// www/floorplan/modules/popup-style.js
-var BASE_STYLE = `
-  :host { display:block; color: var(--primary-text-color, #e6e9ee); }
-  .head { display:flex; align-items:center; gap:10px; margin-right:36px; }
-  .head h2 { flex:1; margin:0; font-size:1rem; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .sub { font-size:.8rem; opacity:.65; font-weight:400; }
-  .label { font-size:.72rem; text-transform:uppercase; letter-spacing:.08em; opacity:.6; margin:14px 0 6px; }
-  .btns { display:grid; grid-template-columns: repeat(auto-fit, minmax(68px, 1fr)); gap:8px; }
-  .btns button, .chips button { font:inherit; color:inherit; border:0; cursor:pointer; border-radius:12px;
-         background: rgba(255,255,255,.07); padding:10px 4px 8px; display:flex; flex-direction:column; align-items:center;
-         gap:4px; font-size:.75rem; }
-  .btns button:hover, .chips button:hover { background: rgba(255,255,255,.12); }
-  .btns button.primary { background: var(--primary-color, #4fa3ff); color:#fff; }
-  .chips { display:flex; flex-wrap:wrap; gap:6px; }
-  .chips button { flex-direction:row; padding:6px 12px; border-radius:16px; font-size:.8rem; }
-  .chips button.on { background: var(--accent, var(--primary-color, #4fa3ff)); color:#fff; }
-`;
-
-// www/floorplan/modules/vacuum.js
 var STATUS = {
   cleaning: "Sprz\u0105ta",
   docked: "W stacji",
@@ -1546,10 +1589,6 @@ var climateModule = {
       color: info.heating ? "rgb(255,120,60)" : null
     };
   },
-  glow(stateObj) {
-    const heating = climateInfo(stateObj).heating && !!stateObj;
-    return { on: heating, color: "rgb(255,110,50)", opacity: heating ? 0.3 : 0, pulse: heating };
-  },
   tap(ctx) {
     const el = document.createElement("floorplan-climate-popup");
     el.conf = ctx.conf;
@@ -1567,6 +1606,7 @@ var STYLE4 = BASE_STYLE + `
   .set button { width:40px; height:40px; border-radius:50%; border:0; cursor:pointer; color:inherit; font-size:1.3rem;
                 background: rgba(255,255,255,.08); }
   .set button:hover { background: rgba(255,255,255,.14); }
+  :host([data-off]) .temps { opacity:.45; }
   .target { font-size:2rem; font-weight:300; min-width:3.2ch; text-align:center; }
   .heating { color: var(--accent); }
   .action { font-size:.8rem; margin-top:2px; }
@@ -1592,10 +1632,12 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-climate
       const key = JSON.stringify([info, shown]);
       if (key === this._key) return;
       this._key = key;
+      this.toggleAttribute("data-off", info.mode === "off");
       const name = this.conf.name || st && st.attributes.friendly_name || this.conf.entity;
       this.shadowRoot.innerHTML = `<style>${STYLE4}</style>
         <div class="head"><h2>${escapeHtml(name)}
-          <div class="sub action ${info.heating ? "heating" : ""}">${info.heating ? "\u{1F525} Grzeje" : info.mode === "off" ? "Wy\u0142\u0105czony" : "Nie grzeje"}</div></h2></div>
+          <div class="sub action ${info.heating ? "heating" : ""}">${info.heating ? "\u{1F525} Grzeje" : info.mode === "off" ? "Wy\u0142\u0105czony" : "Nie grzeje"}</div></h2>
+          <button class="power ${info.mode !== "off" && info.mode !== "unavailable" ? "on" : ""}" aria-label="W\u0142\u0105cz / wy\u0142\u0105cz"></button></div>
         <div class="temps">
           <div class="cur">Teraz<b>${fmt(info.current)}</b></div>
           ${info.target === null ? "" : `<div class="set">
@@ -1622,6 +1664,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-climate
         minus.addEventListener("click", () => bump(-1));
         root.querySelector(".plus").addEventListener("click", () => bump(1));
       }
+      root.querySelector(".power").addEventListener("click", () => this._call(info.mode === "off" ? "turn_on" : "turn_off"));
       root.querySelectorAll("button[data-mode]").forEach((b) => b.addEventListener("click", () => this._call("set_hvac_mode", { hvac_mode: b.dataset.mode })));
       root.querySelectorAll("button[data-preset]").forEach((b) => b.addEventListener("click", () => this._call("set_preset_mode", { preset_mode: b.dataset.preset })));
     }

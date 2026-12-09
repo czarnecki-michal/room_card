@@ -24,12 +24,12 @@ const PLAYLISTS = [
 let states = {
   'media_player.salon': {
     entity_id: 'media_player.salon', state: 'playing',
-    attributes: { friendly_name: 'Głośnik salon', supported_features: 524288 | 4096, group_members: ['media_player.salon'], media_title: 'Strawberry Swing', media_artist: 'Coldplay',
+    attributes: { friendly_name: 'Głośnik salon', supported_features: 524288 | 4096 | 384, group_members: ['media_player.salon'], media_title: 'Strawberry Swing', media_artist: 'Coldplay',
       entity_picture: cover('#a78bfa', '#be185d'), volume_level: 0.35 },
   },
   'media_player.satellite1': {
     entity_id: 'media_player.satellite1', state: 'idle',
-    attributes: { friendly_name: 'Satellite1', volume_level: 0.5, supported_features: 524288 | 4096, group_members: ['media_player.satellite1'] },
+    attributes: { friendly_name: 'Satellite1', volume_level: 0.5, supported_features: 524288 | 4096 | 384, group_members: ['media_player.satellite1'] },
   },
   'light.salon': { entity_id: 'light.salon', state: 'on', attributes: { friendly_name: 'Salon',
     supported_color_modes: ['color_temp', 'hs'], color_mode: 'color_temp', brightness: 200, color_temp_kelvin: 2900,
@@ -109,7 +109,11 @@ function makeHass() {
         next.state = { start: 'cleaning', pause: 'paused', stop: 'idle', return_to_base: 'returning' }[service] || s.state;
         if (service === 'set_fan_speed') { next.state = s.state; next.attributes.fan_speed = data.fan_speed; }
       }
+      if (domain === 'media_player' && service === 'turn_off') next.state = 'off';
+      if (domain === 'media_player' && service === 'turn_on') next.state = 'idle';
       if (domain === 'climate') {
+        if (service === 'turn_off') next.state = 'off';
+        if (service === 'turn_on') next.state = 'heat';
         if (service === 'set_temperature') next.attributes.temperature = data.temperature;
         if (service === 'set_hvac_mode') next.state = data.hvac_mode;
         if (service === 'set_preset_mode') next.attributes.preset_mode = data.preset_mode;

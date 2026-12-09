@@ -13,5 +13,11 @@ export const BASE_STYLE = `
   .btns button.primary { background: var(--primary-color, #4fa3ff); color:#fff; }
   .chips { display:flex; flex-wrap:wrap; gap:6px; }
   .chips button { flex-direction:row; padding:6px 12px; border-radius:16px; font-size:.8rem; }
+  .power { width:48px; height:28px; border-radius:14px; border:0; cursor:pointer; position:relative; flex:none;
+           background: rgba(255,255,255,.15); transition: background .2s; padding:0; }
+  .power::after { content:''; position:absolute; top:3px; left:3px; width:22px; height:22px; border-radius:50%;
+                  background:#fff; transition: transform .2s; }
+  .power.on { background: var(--accent, var(--primary-color, #4fa3ff)); }
+  .power.on::after { transform: translateX(20px); }
   .chips button.on { background: var(--accent, var(--primary-color, #4fa3ff)); color:#fff; }
 `;

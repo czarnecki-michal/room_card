@@ -56,14 +56,13 @@ try {
     const op = Number(await card(page, 'circle.glow[data-entity="light.salon"]').getAttribute('opacity'));
     assert.ok(op > 0.1 && op <= 0.4, `opacity ${op}`);
   });
-  await check('heating thermostat: temperature label, heat animation, pulsing glow', async () => {
+  await check('heating thermostat: temperature label and heat animation only (no room glow)', async () => {
     const b = card(page, 'button.badge[data-entity="climate.salon"]');
     assert.equal(await b.locator('.lbl').innerText(), '20.4°');
     assert.ok(await b.evaluate((x) => x.classList.contains('anim-heat')));
-    assert.ok(await card(page, 'circle.glow[data-entity="climate.salon"]').evaluate((c) => c.classList.contains('pulse')));
+    assert.equal(await card(page, 'circle.glow[data-entity^="climate."]').count(), 0);
     const idle = card(page, 'button.badge[data-entity="climate.sypialnia"]');
     assert.equal(await idle.evaluate((x) => x.classList.contains('anim-heat')), false);
-    assert.equal(await card(page, 'circle.glow[data-entity="climate.sypialnia"]').getAttribute('opacity'), '0');
   });
   await check('lights glow on the plan in their color', async () => {
     const op = await card(page, 'circle.glow[data-entity="light.salon"]').getAttribute('opacity');
@@ -183,7 +182,8 @@ try {
     assert.equal(await popup(page, '.alert').count(), 0);
   });
   await check('join and unjoin another speaker', async () => {
-    const box = popup(page, '.group input[data-entity="media_player.salon"]');
+    await popup(page, 'details.spk summary').click();
+    const box = popup(page, '.group input[type=checkbox][data-entity="media_player.salon"]');
     assert.equal(await popup(page, '.vol-host .volume').count(), 1);
     assert.equal(await popup(page, '.member-vol').count(), 0);
     await box.check();
@@ -192,6 +192,7 @@ try {
     assert.equal(await box.isChecked(), true);
     assert.equal(await popup(page, '.group-vol').count(), 1);
     assert.equal(await popup(page, '.member-vol').count(), 2);
+    assert.match(await popup(page, '.head .state').innerText(), /grupa 2/);
     await page.evaluate(async () => {
       const h = window.fakeHass();
       await h.callService('media_player', 'volume_set', { volume_level: 0.2 }, { entity_id: 'media_player.satellite1' });
@@ -210,6 +211,21 @@ try {
     calls = await page.evaluate(() => window.__calls);
     assert.deepEqual(calls.at(-1), ['media_player', 'unjoin', {}, { entity_id: 'media_player.salon' }]);
     assert.equal(await box.isChecked(), false);
+    await page.keyboard.press('Escape');
+  });
+  await check('speaker power toggle', async () => {
+    await card(page, 'button.badge[data-entity="media_player.satellite1"]').click();
+    const pw = popup(page, '.head .power');
+    assert.ok(await pw.isVisible());
+    assert.equal(await pw.evaluate((x) => x.classList.contains('on')), true);
+    await pw.click();
+    let calls = await page.evaluate(() => window.__calls);
+    assert.deepEqual(calls.at(-1).slice(0, 3), ['media_player', 'turn_off', { entity_id: 'media_player.satellite1' }]);
+    assert.match(await popup(page, '.head .state').innerText(), /Wyłączony/);
+    await pw.click();
+    calls = await page.evaluate(() => window.__calls);
+    assert.deepEqual(calls.at(-1).slice(0, 3), ['media_player', 'turn_on', { entity_id: 'media_player.satellite1' }]);
+    if (shots) await page.screenshot({ path: `${shots}/speaker-popup.png` });
     await page.keyboard.press('Escape');
   });
   await check('light popup: power, brightness, color, glow follows', async () => {
@@ -264,6 +280,14 @@ try {
     await popup(page, 'button[data-mode="off"]').click();
     calls = await page.evaluate(() => window.__calls);
     assert.deepEqual(calls.at(-1)[2], { entity_id: 'climate.salon', hvac_mode: 'off' });
+    assert.equal(await popup(page, '.power.on').count(), 0);
+    await popup(page, '.power').click();
+    calls = await page.evaluate(() => window.__calls);
+    assert.deepEqual(calls.at(-1).slice(0, 3), ['climate', 'turn_on', { entity_id: 'climate.salon' }]);
+    assert.equal(await popup(page, '.power.on').count(), 1);
+    await popup(page, '.power').click();
+    calls = await page.evaluate(() => window.__calls);
+    assert.deepEqual(calls.at(-1).slice(0, 3), ['climate', 'turn_off', { entity_id: 'climate.salon' }]);
     assert.equal(await card(page, 'button.badge[data-entity="climate.salon"]').evaluate((x) => x.classList.contains('anim-heat')), false);
     await page.keyboard.press('Escape');
   });

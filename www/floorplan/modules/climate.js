@@ -43,10 +43,6 @@ export const climateModule = {
       color: info.heating ? 'rgb(255,120,60)' : null,
     };
   },
-  glow(stateObj) {
-    const heating = climateInfo(stateObj).heating && !!stateObj;
-    return { on: heating, color: 'rgb(255,110,50)', opacity: heating ? 0.3 : 0, pulse: heating };
-  },
   tap(ctx) {
     const el = document.createElement('floorplan-climate-popup');
     el.conf = ctx.conf;
@@ -66,6 +62,7 @@ const STYLE = BASE_STYLE + `
   .set button { width:40px; height:40px; border-radius:50%; border:0; cursor:pointer; color:inherit; font-size:1.3rem;
                 background: rgba(255,255,255,.08); }
   .set button:hover { background: rgba(255,255,255,.14); }
+  :host([data-off]) .temps { opacity:.45; }
   .target { font-size:2rem; font-weight:300; min-width:3.2ch; text-align:center; }
   .heating { color: var(--accent); }
   .action { font-size:.8rem; margin-top:2px; }
@@ -96,10 +93,12 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-climate
       const key = JSON.stringify([info, shown]);
       if (key === this._key) return;
       this._key = key;
+      this.toggleAttribute('data-off', info.mode === 'off');
       const name = this.conf.name || (st && st.attributes.friendly_name) || this.conf.entity;
       this.shadowRoot.innerHTML = `<style>${STYLE}</style>
         <div class="head"><h2>${escapeHtml(name)}
-          <div class="sub action ${info.heating ? 'heating' : ''}">${info.heating ? '🔥 Grzeje' : info.mode === 'off' ? 'Wyłączony' : 'Nie grzeje'}</div></h2></div>
+          <div class="sub action ${info.heating ? 'heating' : ''}">${info.heating ? '🔥 Grzeje' : info.mode === 'off' ? 'Wyłączony' : 'Nie grzeje'}</div></h2>
+          <button class="power ${info.mode !== 'off' && info.mode !== 'unavailable' ? 'on' : ''}" aria-label="Włącz / wyłącz"></button></div>
         <div class="temps">
           <div class="cur">Teraz<b>${fmt(info.current)}</b></div>
           ${info.target === null ? '' : `<div class="set">
@@ -130,6 +129,8 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-climate
         minus.addEventListener('click', () => bump(-1));
         root.querySelector('.plus').addEventListener('click', () => bump(+1));
       }
+      root.querySelector('.power').addEventListener('click', () =>
+        this._call(info.mode === 'off' ? 'turn_on' : 'turn_off'));
       root.querySelectorAll('button[data-mode]').forEach((b) =>
         b.addEventListener('click', () => this._call('set_hvac_mode', { hvac_mode: b.dataset.mode })));
       root.querySelectorAll('button[data-preset]').forEach((b) =>
