@@ -4,6 +4,11 @@
   "type": "module",
   "scripts": {
     "test": "node --test tests/js/*.test.mjs",
-    "e2e": "node tests/e2e/demo.spec.mjs && node tests/e2e/editor.spec.mjs"
+    "e2e": "node tests/e2e/demo.spec.mjs && node tests/e2e/editor.spec.mjs",
+    "e2e:dist": "DIST=1 node tests/e2e/demo.spec.mjs && DIST=1 node tests/e2e/editor.spec.mjs",
+    "build": "esbuild www/floorplan/floorplan-card.js --bundle --format=esm --target=es2020 --legal-comments=none --outfile=dist/floorplan-card.js"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.2"
   }
 }

@@ -12,9 +12,16 @@ otwierają popup z paskiem „teraz gra” i ostatnio odtwarzanymi playlistami.
 - Klik w pozostałe encje oraz przytrzymanie (0,5 s) dowolnej ikony otwiera
   standardowe okno „więcej informacji”.
 
+## Instalacja przez HACS (zalecana)
+
+1. **HACS → ⋮ → Custom repositories** → `https://github.com/czarnecki-michal/room_card`, typ **Dashboard**.
+2. Znajdź **Floorplan Card** w HACS i kliknij **Download**. HACS sam doda zasób
+   `/hacsfiles/room_card/floorplan-card.js`.
+3. Odśwież przeglądarkę.
+
 ## Najprościej: edytor wizualny
 
-1. Zainstaluj kartę (punkt 2 niżej).
+1. Zainstaluj kartę (HACS albo ręcznie, punkt 2 niżej).
 2. Na dashboardzie wybierz **Dodaj kartę → Floorplan Card**.
 3. W edytorze kliknij **Wczytaj plik .sh3d** i wskaż swój model z Sweet Home 3D.
    Plik jest przetwarzany w przeglądarce, a plan zapisuje się w konfiguracji
@@ -38,18 +45,15 @@ python3 tools/sh3d_to_plan.py ~/model.sh3d -o www/floorplan/plan.json \
 - Po każdej zmianie w Sweet Home uruchom komendę jeszcze raz.
 - Wymaga tylko Pythona 3, bez dodatkowych pakietów.
 
-## 2. Zainstaluj kartę w Home Assistant
+## 2. Instalacja ręczna (bez HACS)
 
-1. Skopiuj cały folder `www/floorplan` do `/config/www/floorplan`.
-   Musi w nim być też `plan.json`.
+1. Skopiuj `dist/floorplan-card.js` do `/config/www/floorplan/`. Jeśli
+   używasz `plan: URL` zamiast edytora, skopiuj tam też `plan.json`.
 2. Wejdź w **Ustawienia → Pulpity → ⋮ → Zasoby → Dodaj zasób**:
    - URL: `/local/floorplan/floorplan-card.js?v=1`
    - Typ: **Moduł JavaScript**
 3. Po każdej aktualizacji plików zwiększ `?v=` w adresie zasobu, żeby
-   przeglądarka nie trzymała starej wersji. Karta składa się z kilku plików,
-   a `?v=` odświeża tylko główny. Jeśli nadal widzisz starą wersję, wyczyść
-   pamięć podręczną przeglądarki (w aplikacji mobilnej: Ustawienia aplikacji →
-   Debugowanie → Wyczyść pamięć podręczną).
+   przeglądarka nie trzymała starej wersji.
 
 ## 3. Konfiguracja karty
 
@@ -91,9 +95,10 @@ tej integracji.
 ## Rozwój
 
 ```bash
-npm test                                  # testy jednostkowe JS (node --test)
+npm install && npm run build              # składa dist/floorplan-card.js (commitowany)
+npm test                                  # testy jednostkowe JS (+ czy dist jest aktualny)
 python3 -m pytest -q                      # testy konwertera
-npm run e2e                               # demo karty i edytora w Chromium
+npm run e2e && npm run e2e:dist          # demo karty i edytora w Chromium (źródła / dist)
 python3 -m http.server                    # potem http://localhost:8000/demo/ i /demo/editor.html
 ```
 

@@ -10,6 +10,13 @@ const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const shots = process.argv[2] || null;
+const DIST = process.env.DIST ? (await import('node:fs')).readFileSync(path.join(root, 'dist/floorplan-card.js'), 'utf8') : null;
+async function useDist(pg) {
+  if (!DIST) return;
+  await pg.route('**/www/floorplan/floorplan-card.js', (r) => r.fulfill({ body: DIST, contentType: 'text/javascript' }));
+  await pg.route('**/www/floorplan/modules/**', (r) => r.abort());
+}
+
 const PORT = 8765;
 
 const server = spawn('python3', ['-m', 'http.server', String(PORT), '--bind', '127.0.0.1'], {
@@ -36,7 +43,7 @@ try {
   await waitServer();
   const browser = await chromium.launch();
   const _newPage = browser.newPage.bind(browser);
-  browser.newPage = async (o) => { const pg = await _newPage(o); pg.setDefaultTimeout(3000); return pg; };
+  browser.newPage = async (o) => { const pg = await _newPage(o); pg.setDefaultTimeout(3000); await useDist(pg); return pg; };
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));

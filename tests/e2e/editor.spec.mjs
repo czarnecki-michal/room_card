@@ -12,6 +12,13 @@ const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const shots = process.argv[2] || null;
+const DIST = process.env.DIST ? (await import('node:fs')).readFileSync(path.join(root, 'dist/floorplan-card.js'), 'utf8') : null;
+async function useDist(pg) {
+  if (!DIST) return;
+  await pg.route('**/www/floorplan/floorplan-card.js', (r) => r.fulfill({ body: DIST, contentType: 'text/javascript' }));
+  await pg.route('**/www/floorplan/modules/**', (r) => r.abort());
+}
+
 const PORT = 8766;
 const url = `http://127.0.0.1:${PORT}/demo/editor.html`;
 
@@ -32,6 +39,7 @@ try {
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   page.setDefaultTimeout(3000);
+  await useDist(page);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(url);
