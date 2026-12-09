@@ -50,3 +50,42 @@ test('climate badge shows temperature, is orange while heating, no animation or 
   assert.equal(climateModule.glow, undefined);
   assert.equal(moduleFor({ entity: 'climate.s' }), climateModule);
 });
+
+import { parseMaps, vacuumRooms, segmentCleanCall, normName } from '../../www/floorplan/modules/vacuum.js';
+
+const PLAN_ROOMS = [
+  { id: 'r1', name: 'Salon z aneksem' }, { id: 'r2', name: 'Łazienka mała' }, { id: 'r4', name: 'Łazienka' },
+  { id: 'r5', name: 'Sypialnia' }, { id: 'r8', name: 'Balkon' },
+];
+
+test('parseMaps reads the per-entity get_maps response', () => {
+  const res = { 'vacuum.r': { maps: [{ flag: 0, name: 'Dom', rooms: { 16: 'Salon', 17: 'Łazienka' } }] } };
+  assert.deepEqual(parseMaps(res, 'vacuum.r'), [{ segment: 16, name: 'Salon', map: 'Dom' }, { segment: 17, name: 'Łazienka', map: 'Dom' }]);
+  assert.deepEqual(parseMaps(undefined, 'vacuum.r'), []);
+});
+
+test('vacuumRooms matches by name: exact first, then prefix; unknown segments keep their name', () => {
+  const segs = [{ segment: 16, name: 'Salon' }, { segment: 17, name: 'lazienka' }, { segment: 18, name: 'Kitchen' }, { segment: 19, name: 'SYPIALNIA' }];
+  assert.deepEqual(vacuumRooms(PLAN_ROOMS, {}, segs), [
+    { segment: 16, roomId: 'r1', name: 'Salon z aneksem' },
+    { segment: 17, roomId: 'r4', name: 'Łazienka' },
+    { segment: 19, roomId: 'r5', name: 'Sypialnia' },
+    { segment: 18, roomId: null, name: 'Kitchen' },
+  ]);
+});
+
+test('vacuumRooms: explicit conf.rooms wins over name matching', () => {
+  const segs = [{ segment: 16, name: 'Salon' }, { segment: 20, name: 'Mała' }];
+  const out = vacuumRooms(PLAN_ROOMS, { rooms: { r2: 20 } }, segs);
+  assert.deepEqual(out, [
+    { segment: 16, roomId: 'r1', name: 'Salon z aneksem' },
+    { segment: 20, roomId: 'r2', name: 'Łazienka mała' },
+  ]);
+});
+
+test('segmentCleanCall builds app_segment_clean like the HA Roborock integration', () => {
+  assert.deepEqual(segmentCleanCall('vacuum.r', [16, 17]),
+    ['vacuum', 'send_command', { entity_id: 'vacuum.r', command: 'app_segment_clean', params: [{ segments: [16, 17] }] }]);
+  assert.deepEqual(segmentCleanCall('vacuum.r', [16], 2)[2].params, [{ segments: [16], repeat: 2 }]);
+  assert.equal(normName('  Łazienka  Mała '), 'lazienka mala');
+});

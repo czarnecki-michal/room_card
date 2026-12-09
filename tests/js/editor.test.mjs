@@ -60,3 +60,14 @@ test('removeEntity', () => {
   assert.deepEqual(removeEntity(cfg, 0).entities.map((e) => e.entity), ['b.b']);
   assert.equal(cfg.entities.length, 2);
 });
+
+import { setVacuumRoom } from '../../www/floorplan/floorplan-card-editor.js';
+
+test('setVacuumRoom links and unlinks plan rooms to vacuum segments', () => {
+  const cfg = { entities: [{ entity: 'vacuum.r', x: 1, y: 2 }] };
+  const a = setVacuumRoom(cfg, 0, 'r1', '16');
+  assert.deepEqual(a.entities[0].rooms, { r1: 16 });
+  assert.equal(cfg.entities[0].rooms, undefined);
+  const b = setVacuumRoom(a, 0, 'r1', '');
+  assert.equal('rooms' in b.entities[0], false);
+});

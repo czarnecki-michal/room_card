@@ -132,6 +132,21 @@ try {
     assert.equal(cfg.plan_data.rooms[0].name, 'Salon');
     assert.equal(cfg.entities.length, 1);
   });
+  await check('vacuum: link plan rooms to Roborock rooms', async () => {
+    await ed('input.add-entity').fill('vacuum.robot');
+    await ed('button.add-btn').click();
+    const row = ed('.ent[data-i="1"]');
+    await row.locator('details.vac-rooms summary').click();
+    await row.locator('select.vac-room').first().waitFor();
+    const sel = row.locator('select.vac-room').first();
+    assert.match(await sel.locator('option').first().innerText(), /auto: Salon|— brak —/);
+    await sel.selectOption('18');
+    const e = (await last()).entities[1];
+    const roomId = await sel.getAttribute('data-room-id');
+    assert.deepEqual(e.rooms, { [roomId]: 18 });
+    if (shots) await page.screenshot({ path: `${shots}/editor-vacuum-rooms.png`, fullPage: true });
+    await ed('.ent[data-i="1"] button.remove').click();
+  });
   await check('remove entity', async () => {
     await ed('.ent button.remove').click();
     assert.equal((await last()).entities.length, 0);

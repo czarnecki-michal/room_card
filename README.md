@@ -30,6 +30,13 @@ otwierają popup z paskiem „teraz gra” i ostatnio odtwarzanymi playlistami.
 - **Odkurzacz (np. Roborock):** ikona pokazuje poziom baterii i „sprząta”
   (animacja) podczas pracy. Popup ma status, baterię, przyciski start/pauza,
   stop, powrót do stacji i lokalizuj oraz wybór mocy ssania.
+- **Sprzątanie wybranych pokoi (Roborock):** w popupie odkurzacza zaznaczasz
+  pokoje (kafelki albo klik w pokój na planie – podświetla się na niebiesko),
+  opcjonalnie „2×”, i klikasz „Sprzątaj zaznaczone”. Karta pobiera pokoje z
+  odkurzacza (`roborock.get_maps`) i sama łączy je z pokojami planu po nazwie
+  („Salon” ↔ „Salon z aneksem”). Gdy nazwy się różnią, połącz je w edytorze:
+  wiersz odkurzacza → „Pokoje do sprzątania”. Sprzątanie wysyła
+  `vacuum.send_command` z `app_segment_clean` – tak samo jak integracja Roborock.
 - **Termostaty / głowice (`climate`):** ikona pokazuje aktualną temperaturę.
   Gdy grzejnik grzeje (`hvac_action: heating`), ikona robi się pomarańczowa
   (bez animacji i poświaty). Popup ma przełącznik
@@ -149,6 +156,7 @@ entities:
 | `entities[].icon` | własna ikona, np. `mdi:speaker-wireless` |
 | `entities[].type` | wymuszenie modułu: `speaker` albo `default` |
 | `entities[].power_entity` | głośniki: `input_boolean` lub `switch` blokady albo zasilania (patrz „Przełącznik głośnika i blokada na noc”) |
+| `entities[].rooms` | odkurzacz: `{ id_pokoju_planu: id_segmentu }`, nadpisuje łączenie po nazwie |
 | `ma_config_entry_id` | id wpisu Music Assistant (domyślnie wykrywany automatycznie) |
 | `mini_player` | `false` ukrywa mini player pod planem (domyślnie włączony) |
 | `debug` | pokazuje współrzędne kliknięcia, przydatne do ustawiania ikon |

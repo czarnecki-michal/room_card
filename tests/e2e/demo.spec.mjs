@@ -258,6 +258,30 @@ try {
     assert.equal(await b.evaluate((x) => x.classList.contains('anim-clean')), false);
     await page.keyboard.press('Escape');
   });
+  await check('vacuum: pick rooms in the popup and on the plan, clean them', async () => {
+    await card(page, 'button.badge[data-entity="vacuum.robot"]').click();
+    await popup(page, '.rooms button[data-seg]').first().waitFor();
+    const names = await popup(page, '.rooms button[data-seg]').allInnerTexts();
+    assert.ok(names.includes('Salon z aneksem') && names.includes('Sypialnia'), names.join(','));
+    assert.equal(await popup(page, '.go').isDisabled(), true);
+    await popup(page, '.rooms button[data-seg="16"]').click();
+    const ids = await page.evaluate(() => Object.fromEntries(document.querySelector('floorplan-card').planRooms.map((r) => [r.name, r.id])));
+    assert.ok(await card(page, `path.room[data-room-id="${ids['Salon z aneksem']}"]`).evaluate((p) => p.classList.contains('vac-sel')));
+    // Click a room on the plan: the popup stays open and the room is added.
+    await card(page, `path.room[data-room-id="${ids['Sypialnia']}"]`).click({ position: { x: 12, y: 12 }, force: true });
+    assert.equal(await page.locator('.fp-popup-host').count(), 1, 'popup stays open');
+    assert.ok(await popup(page, '.rooms button[data-seg="17"]').evaluate((b) => b.classList.contains('on')));
+    assert.match(await popup(page, '.go').innerText(), /\(2\)/);
+    if (shots) await page.screenshot({ path: `${shots}/vacuum-rooms.png` });
+    await popup(page, '.rep').click();
+    await popup(page, '.go').click();
+    const calls = await page.evaluate(() => window.__calls);
+    assert.deepEqual(calls.at(-1).slice(0, 3), ['vacuum', 'send_command',
+      { entity_id: 'vacuum.robot', command: 'app_segment_clean', params: [{ segments: [16, 17], repeat: 2 }] }]);
+    assert.equal(await card(page, 'path.room.vac-sel').count(), 0);
+    await page.keyboard.press('Escape');
+    assert.equal(await card(page, '.stage.picking-rooms').count(), 0);
+  });
   await check('thermostat popup: +/- (debounced), mode', async () => {
     await card(page, 'button.badge[data-entity="climate.salon"]').click();
     await popup(page, '.plus').click();

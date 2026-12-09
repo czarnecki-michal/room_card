@@ -18,6 +18,10 @@ const CARD_STYLE = `
   .stage { position:relative; width:100%; }
   svg.plan { display:block; width:100%; height:auto; background:#1b2027; }
   .room { fill:#232a33; stroke:#2c343f; stroke-width:2; transition: fill .4s ease; }
+  .stage.picking-rooms path.room { cursor:pointer; }
+  .stage.picking-rooms svg g:not(.rooms) { pointer-events:none; }
+  .stage.picking-rooms path.room:hover { fill:#2a3440; }
+  path.room.vac-sel, .stage.picking-rooms path.room.vac-sel { fill: rgba(79,163,255,.30); stroke: #4fa3ff; stroke-width:4; }
   .furniture { fill:rgba(255,255,255,.025); stroke:rgba(255,255,255,.12); stroke-width:1.5; }
   .wall { fill:none; stroke:#c9d1d9; stroke-linecap:square; }
   .window { stroke:#7fb2e5; stroke-width:6; stroke-linecap:butt; }
@@ -219,6 +223,10 @@ class FloorplanCard extends HTMLElement {
       this._badges.set(conf.entity, { btn, conf });
     }
     if (this._config.debug) this._bindDebug(stage);
+    stage.addEventListener('click', (e) => {
+      const room = this._roomPicker && e.target.closest && e.target.closest('path.room');
+      if (room) this._roomPicker(room.dataset.roomId);
+    });
     this._selected = this._selected || new Set();
     this._bindSelection(stage);
     this._updateBadges();
@@ -442,6 +450,8 @@ class FloorplanCard extends HTMLElement {
     const onDown = (e) => {
       const path = e.composedPath();
       if (path.includes(host) || (anchor && path.includes(anchor))) return;
+      // While a popup picks rooms (vacuum), clicks on rooms of this plan keep it open.
+      if (this._roomPicker && path.some((el) => el.classList && el.classList.contains('room') && el.dataset.roomId)) return;
       this.closePopup();
     };
     const place = () => {
@@ -471,6 +481,23 @@ class FloorplanCard extends HTMLElement {
     return true;
   }
 
+  // Rooms of the plan, for popups that work per room.
+  get planRooms() {
+    return (this._plan && this._plan.rooms) || [];
+  }
+
+  // Lets the open popup pick rooms by clicking them on the plan; `fn(roomId)` or null to stop.
+  setRoomPicker(fn) {
+    this._roomPicker = fn;
+    const stage = this.shadowRoot.querySelector('.stage');
+    if (stage) stage.classList.toggle('picking-rooms', !!fn);
+  }
+
+  highlightRooms(ids = []) {
+    const set = new Set(ids);
+    this.shadowRoot.querySelectorAll('path.room').forEach((p) => p.classList.toggle('vac-sel', set.has(p.dataset.roomId)));
+  }
+
   closePopup() {
     const p = this._popup;
     if (!p) return;
@@ -481,6 +508,7 @@ class FloorplanCard extends HTMLElement {
     if (p.ro) p.ro.disconnect();
     p.host.remove();
     this._popup = null;
+    if (p.content && typeof p.content.onPopupClose === 'function') p.content.onPopupClose();
   }
 
   disconnectedCallback() {

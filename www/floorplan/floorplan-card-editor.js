@@ -2,6 +2,7 @@
 import { renderPlanSvg, viewBox, toPercent, escapeHtml } from './plan-render.js';
 import { sh3dToPlan } from './sh3d.js';
 import { moduleFor } from './modules/registry.js';
+import { fetchSegments, vacuumRooms } from './modules/vacuum.js';
 
 // ---- pure config helpers (never mutate their input) ----
 
@@ -49,6 +50,14 @@ export function moveEntity(config, index, x, y) {
     y: Math.round(clamp(y, b.minY, b.maxY)),
   };
   return next;
+}
+
+// Links a plan room to a vacuum segment (Roborock room id); empty segment removes the link.
+export function setVacuumRoom(config, index, roomId, segment) {
+  const rooms = { ...(config.entities[index].rooms || {}) };
+  if (segment === '' || segment === null || segment === undefined) delete rooms[roomId];
+  else rooms[roomId] = Number(segment);
+  return updateEntity(config, index, { rooms: Object.keys(rooms).length ? rooms : null });
 }
 
 export function updateEntity(config, index, patch) {
@@ -118,7 +127,11 @@ const STYLE = `
   .add button { padding:7px 14px; border-radius:8px; border:0; cursor:pointer; font:inherit;
                 background: rgba(255,255,255,.1); color:inherit; }
   .add ha-form { flex:1; }
-  .ent .ent-power { grid-column: 2 / -1; }
+  .ent .ent-power, .ent .vac-rooms { grid-column: 2 / -1; }
+  .vac-rooms summary { cursor:pointer; font-size:.85rem; opacity:.8; }
+  .vac-rooms label { display:grid; grid-template-columns: 1fr 1fr; gap:6px; align-items:center; font-size:.85rem; margin:4px 0; }
+  .vac-rooms select, .vac-rooms input { font:inherit; padding:5px 6px; border-radius:8px; color:inherit;
+    background: var(--card-background-color, #1f2630); border:1px solid var(--divider-color, rgba(255,255,255,.15)); }
   @media (max-width: 500px) { .ent { grid-template-columns: 28px minmax(0,1fr) minmax(0,1fr) 32px; } .ent .ent-icon { display:none; } }
 `;
 
@@ -183,12 +196,42 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-card-ed
               <input type="text" class="ent-name" placeholder="Nazwa" value="${escapeHtml(e.name || '')}">
               <input type="text" class="ent-icon" placeholder="Ikona (mdi:…)" value="${escapeHtml(e.icon || '')}">
               <button class="remove" title="Usuń">✕</button>
+              ${e.entity.startsWith('vacuum.') && plan ? this._vacRoomsHtml(e, plan) : ''}
               ${e.entity.startsWith('media_player.') ? `<input type="text" class="ent-power" value="${escapeHtml(e.power_entity || '')}"
                 placeholder="Blokada / zasilanie: input_boolean.… albo switch.… (opcjonalnie)">` : ''}
             </div>`)
           .join('')}</div>
         <div class="add"></div>`;
       this._bind();
+    }
+
+    // Plan room → Roborock room. "auto" matches by name in the card.
+    _vacRoomsHtml(conf, plan) {
+      this._vacSegs = this._vacSegs || {};
+      const segs = this._vacSegs[conf.entity];
+      if (segs === undefined && this._hass) {
+        this._vacSegs[conf.entity] = null;
+        fetchSegments(this._hass, conf.entity)
+          .catch(() => [])
+          .then((list) => { this._vacSegs[conf.entity] = list; this._render(); });
+      }
+      const auto = new Map(vacuumRooms(plan.rooms, { entity: conf.entity }, segs || [])
+        .filter((r) => r.roomId).map((r) => [r.roomId, r]));
+      const rows = plan.rooms.map((r) => {
+        const val = conf.rooms && conf.rooms[r.id] !== undefined ? String(conf.rooms[r.id]) : '';
+        const a = auto.get(r.id);
+        const input = segs && segs.length
+          ? `<select class="vac-room" data-room-id="${escapeHtml(r.id)}">
+              <option value="">${a ? `auto: ${escapeHtml(a.name)} (${a.segment})` : '— brak —'}</option>
+              ${segs.map((g) => `<option value="${g.segment}" ${val === String(g.segment) ? 'selected' : ''}>${escapeHtml(g.name)} (${g.segment})</option>`).join('')}
+            </select>`
+          : `<input class="vac-room" type="number" data-room-id="${escapeHtml(r.id)}" value="${escapeHtml(val)}" placeholder="id segmentu">`;
+        return `<label><span>${escapeHtml(r.name || r.id)}</span>${input}</label>`;
+      }).join('');
+      const note = segs === null || segs === undefined ? 'Pobieranie pokoi z odkurzacza…'
+        : segs.length ? 'Pokoje z planu połączone z pokojami odkurzacza. „auto” łączy po nazwie.'
+          : 'Nie udało się pobrać pokoi (roborock.get_maps). Wpisz id segmentów ręcznie.';
+      return `<details class="vac-rooms"><summary>Pokoje do sprzątania</summary><p class="hint">${note}</p>${rows}</details>`;
     }
 
     _iconFor(conf) {
@@ -217,6 +260,15 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-card-ed
           row.querySelector('ha-icon').setAttribute('icon', this._iconFor(this._config.entities[i]));
           this._refreshPreview();
         });
+        row.querySelectorAll('.vac-room').forEach((sel) => sel.addEventListener('change', () => {
+          this._fire(setVacuumRoom(this._config, i, sel.dataset.roomId, sel.value), false);
+        }));
+        const vac = row.querySelector('details.vac-rooms');
+        if (vac) {
+          this._vacOpen = this._vacOpen || new Set();
+          if (this._vacOpen.has(i)) vac.open = true;
+          vac.addEventListener('toggle', () => (vac.open ? this._vacOpen.add(i) : this._vacOpen.delete(i)));
+        }
         const power = row.querySelector('.ent-power');
         if (power) power.addEventListener('change', (e) => {
           this._fire(updateEntity(this._config, i, { power_entity: e.target.value.trim() }), false);

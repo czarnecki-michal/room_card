@@ -1,4 +1,4 @@
-// Vacuum module (e.g. Roborock): animated badge while cleaning, popup with controls.
+// Vacuum module (e.g. Roborock): animated badge while cleaning, popup with controls and room cleaning.
 import { registerModule } from './registry.js';
 import { escapeHtml } from '../plan-render.js';
 import { BASE_STYLE } from './popup-style.js';
@@ -21,6 +21,70 @@ export function vacuumInfo(stateObj) {
   };
 }
 
+// --- Room (segment) cleaning, Roborock style -------------------------------------------
+
+export const normName = (s) =>
+  String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l').replace(/Ł/g, 'l')
+    .toLowerCase().replace(/\s+/g, ' ').trim();
+
+// roborock.get_maps response → [{ segment, name, map }]. HA returns it keyed by entity id.
+export function parseMaps(response, entity) {
+  const r = (response && (response[entity] || response)) || {};
+  const out = [];
+  for (const m of r.maps || []) {
+    for (const [seg, name] of Object.entries(m.rooms || {})) out.push({ segment: Number(seg), name, map: m.name || '' });
+  }
+  return out;
+}
+
+// Rooms the vacuum can clean: [{ segment, name, roomId }].
+// conf.rooms ({ planRoomId: segmentId }) wins; other segments are matched to plan rooms by name.
+export function vacuumRooms(planRooms, conf, segments = []) {
+  const byId = new Map(planRooms.map((r) => [r.id, r]));
+  const out = [];
+  const seen = new Set();
+  for (const [roomId, seg] of Object.entries(conf.rooms || {})) {
+    const segment = Number(seg);
+    if (!Number.isFinite(segment) || seen.has(segment)) continue;
+    seen.add(segment);
+    const room = byId.get(roomId);
+    out.push({ segment, roomId: room ? roomId : null, name: room ? room.name : roomId });
+  }
+  const taken = new Set(out.map((r) => r.roomId));
+  const rest = segments.filter((x) => !seen.has(x.segment) && seen.add(x.segment));
+  const match = new Map();
+  // Exact name first ("Łazienka" = "lazienka"), then prefix ("Salon" ~ "Salon z aneksem").
+  const passes = [(a, b) => a === b, (a, b) => a.startsWith(b + ' ') || b.startsWith(a + ' ')];
+  for (const same of passes) {
+    for (const x of rest) {
+      if (match.has(x.segment)) continue;
+      const room = planRooms.find((r) => !taken.has(r.id) && r.name && same(normName(r.name), normName(x.name)));
+      if (room) { taken.add(room.id); match.set(x.segment, room); }
+    }
+  }
+  for (const x of rest) {
+    const room = match.get(x.segment);
+    out.push({ segment: x.segment, roomId: room ? room.id : null, name: room ? room.name : x.name });
+  }
+  const order = (r) => (r.roomId ? planRooms.findIndex((p) => p.id === r.roomId) : 1e6);
+  return out.sort((a, b) => order(a) - order(b));
+}
+
+// Same command HA's Roborock integration sends for segment cleaning.
+export function segmentCleanCall(entity, segments, repeat = 1) {
+  const params = { segments: [...segments] };
+  if (repeat > 1) params.repeat = repeat;
+  return ['vacuum', 'send_command', { entity_id: entity, command: 'app_segment_clean', params: [params] }];
+}
+
+export async function fetchSegments(hass, entity) {
+  const res = await hass.callWS({
+    type: 'call_service', domain: 'roborock', service: 'get_maps',
+    target: { entity_id: entity }, return_response: true,
+  });
+  return parseMaps(res && res.response, entity);
+}
+
 export const vacuumModule = {
   badge(stateObj, conf) {
     if (!stateObj) return { icon: 'mdi:help', active: false, pulse: false, unavailable: true };
@@ -37,8 +101,9 @@ export const vacuumModule = {
   tap(ctx) {
     const el = document.createElement('floorplan-vacuum-popup');
     el.conf = ctx.conf;
+    el.card = ctx.card;
     el.hass = ctx.hass;
-    ctx.card.openPopup(el, ctx.anchor);
+    if (ctx.card.openPopup(el, ctx.anchor)) el.load();
   },
 };
 
@@ -49,6 +114,13 @@ const STYLE = BASE_STYLE + `
   .bat .bar { width:28px; height:12px; border:1.5px solid currentColor; border-radius:3px; position:relative; }
   .bat .bar i { position:absolute; left:1px; top:1px; bottom:1px; background:#4ade80; border-radius:1px; }
   .bat .bar.low i { background:#f87171; }
+  .hint { font-size:.75rem; opacity:.55; margin:-2px 0 8px; }
+  .rooms-row { display:flex; gap:8px; margin-top:10px; align-items:center; }
+  .rooms-row .go { flex:1; font:inherit; border:0; border-radius:12px; padding:10px; cursor:pointer;
+                   background: var(--primary-color, #4fa3ff); color:#fff; font-size:.85rem; }
+  .rooms-row .go:disabled { opacity:.35; cursor:default; }
+  .chips button.rep { padding:6px 10px; }
+  .msg { font-size:.8rem; opacity:.6; }
 `;
 
 if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-vacuum-popup')) {
@@ -56,10 +128,48 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-vacuum-
     constructor() {
       super();
       this.attachShadow({ mode: 'open' });
+      this._segments = null; // null = loading
+      this._sel = new Set();
+      this._repeat = 1;
     }
 
     set hass(hass) {
       this._hass = hass;
+      this._render();
+    }
+
+    async load() {
+      if (this.card && this.card.setRoomPicker) {
+        this.card.setRoomPicker((roomId) => {
+          const r = this._rooms().find((x) => x.roomId === roomId);
+          if (r) this._toggle(r.segment);
+        });
+      }
+      try {
+        this._segments = await fetchSegments(this._hass, this.conf.entity);
+      } catch (err) {
+        console.info('floorplan-card: roborock.get_maps unavailable', err);
+        this._segments = [];
+      }
+      this._key = null;
+      this._render();
+    }
+
+    onPopupClose() {
+      if (this.card && this.card.setRoomPicker) {
+        this.card.setRoomPicker(null);
+        this.card.highlightRooms([]);
+      }
+    }
+
+    _rooms() {
+      return vacuumRooms((this.card && this.card.planRooms) || [], this.conf, this._segments || []);
+    }
+
+    _toggle(segment) {
+      if (this._sel.has(segment)) this._sel.delete(segment);
+      else this._sel.add(segment);
+      this._key = null;
       this._render();
     }
 
@@ -68,11 +178,31 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-vacuum-
         console.warn('floorplan-card: vacuum call failed', err));
     }
 
+    _roomsHtml() {
+      const rooms = this._rooms();
+      if (this._segments === null && !rooms.length) return '<div class="label">Sprzątaj pokoje</div><div class="msg">Ładowanie pokoi…</div>';
+      if (!rooms.length) return '';
+      const n = this._sel.size;
+      return `<div class="label">Sprzątaj pokoje</div>
+        <div class="hint">Kliknij pokoje tutaj albo na planie.</div>
+        <div class="chips rooms">${rooms
+          .map((r) => `<button data-seg="${r.segment}" class="${this._sel.has(r.segment) ? 'on' : ''}">${escapeHtml(r.name)}</button>`)
+          .join('')}</div>
+        <div class="rooms-row">
+          <div class="chips"><button class="rep ${this._repeat > 1 ? 'on' : ''}" title="Dwa przejścia">2×</button></div>
+          <button class="go" ${n ? '' : 'disabled'}>${n ? `Sprzątaj zaznaczone (${n})` : 'Zaznacz pokoje'}</button>
+        </div>`;
+    }
+
     _render() {
       const st = this._hass.states[this.conf.entity];
       const info = vacuumInfo(st);
       const key = JSON.stringify(info);
       if (key === this._key) return;
+      const rooms = this._rooms();
+      if (this.card && this.card.highlightRooms) {
+        this.card.highlightRooms(rooms.filter((r) => this._sel.has(r.segment) && r.roomId).map((r) => r.roomId));
+      }
       this._key = key;
       const name = this.conf.name || (st && st.attributes.friendly_name) || this.conf.entity;
       const b = (svc, icon, label, primary = false) =>
@@ -90,9 +220,23 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-vacuum-
         </div>
         ${info.fanSpeeds.length ? `<div class="label">Moc ssania</div><div class="chips">${info.fanSpeeds
           .map((f) => `<button data-fan="${escapeHtml(f)}" class="${f === info.fanSpeed ? 'on' : ''}">${escapeHtml(f)}</button>`)
-          .join('')}</div>` : ''}`;
+          .join('')}</div>` : ''}
+        ${this._roomsHtml()}`;
       this.shadowRoot.querySelectorAll('button[data-svc]').forEach((btn) =>
         btn.addEventListener('click', () => this._call(btn.dataset.svc)));
+      this.shadowRoot.querySelectorAll('button[data-seg]').forEach((btn) =>
+        btn.addEventListener('click', () => this._toggle(Number(btn.dataset.seg))));
+      const rep = this.shadowRoot.querySelector('.rep');
+      if (rep) rep.addEventListener('click', () => { this._repeat = this._repeat > 1 ? 1 : 2; this._key = null; this._render(); });
+      const go = this.shadowRoot.querySelector('.go');
+      if (go) go.addEventListener('click', () => {
+        const segs = rooms.filter((r) => this._sel.has(r.segment)).map((r) => r.segment);
+        const [d, svc, data] = segmentCleanCall(this.conf.entity, segs, this._repeat);
+        Promise.resolve(this._hass.callService(d, svc, data)).catch((err) => console.warn('floorplan-card: segment clean failed', err));
+        this._sel.clear();
+        this._key = null;
+        this._render();
+      });
       this.shadowRoot.querySelectorAll('button[data-fan]').forEach((btn) =>
         btn.addEventListener('click', () => this._call('set_fan_speed', { fan_speed: btn.dataset.fan })));
     }

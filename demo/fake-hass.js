@@ -57,6 +57,10 @@ function makeHass() {
         if (broken === 'ma') throw new Error('Service not found');
         return { context: {}, response: { items: PLAYLISTS.slice(0, msg.service_data.limit) } };
       }
+      if (msg.type === 'call_service' && msg.domain === 'roborock' && msg.service === 'get_maps') {
+        return { context: {}, response: { [msg.target.entity_id]: { maps: [{ flag: 0, name: 'Mieszkanie', rooms: {
+          16: 'Salon', 17: 'Sypialnia', 18: 'Łazienka', 19: 'Pokoik', 20: 'Korytarz', 21: 'Przedpokój' } }] } } };
+      }
       throw new Error('unknown ws ' + msg.type);
     },
     async callService(domain, service, data = {}, target = {}) {

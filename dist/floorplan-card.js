@@ -159,6 +159,264 @@ var init_registry = __esm({
   }
 });
 
+// www/floorplan/modules/popup-style.js
+var BASE_STYLE;
+var init_popup_style = __esm({
+  "www/floorplan/modules/popup-style.js"() {
+    BASE_STYLE = `
+  :host { display:block; color: var(--primary-text-color, #e6e9ee); }
+  .head { display:flex; align-items:center; gap:10px; margin-right:36px; }
+  .head h2 { flex:1; margin:0; font-size:1rem; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .sub { font-size:.8rem; opacity:.65; font-weight:400; }
+  .label { font-size:.72rem; text-transform:uppercase; letter-spacing:.08em; opacity:.6; margin:14px 0 6px; }
+  .btns { display:grid; grid-template-columns: repeat(auto-fit, minmax(68px, 1fr)); gap:8px; }
+  .btns button, .chips button { font:inherit; color:inherit; border:0; cursor:pointer; border-radius:12px;
+         background: rgba(255,255,255,.07); padding:10px 4px 8px; display:flex; flex-direction:column; align-items:center;
+         gap:4px; font-size:.75rem; }
+  .btns button:hover, .chips button:hover { background: rgba(255,255,255,.12); }
+  .btns button.primary { background: var(--primary-color, #4fa3ff); color:#fff; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; }
+  .chips button { flex-direction:row; padding:6px 12px; border-radius:16px; font-size:.8rem; }
+  .power { width:48px; height:28px; border-radius:14px; border:0; cursor:pointer; position:relative; flex:none;
+           background: rgba(255,255,255,.15); transition: background .2s; padding:0; }
+  .power::after { content:''; position:absolute; top:3px; left:3px; width:22px; height:22px; border-radius:50%;
+                  background:#fff; transition: transform .2s; }
+  .power.on { background: var(--accent, var(--primary-color, #4fa3ff)); }
+  .power.on::after { transform: translateX(20px); }
+  .chips button.on { background: var(--accent, var(--primary-color, #4fa3ff)); color:#fff; }
+`;
+  }
+});
+
+// www/floorplan/modules/vacuum.js
+function vacuumInfo(stateObj) {
+  const a = stateObj && stateObj.attributes || {};
+  const state = stateObj ? stateObj.state : "unavailable";
+  return {
+    status: STATUS[state] || state,
+    battery: typeof a.battery_level === "number" ? a.battery_level : null,
+    cleaning: state === "cleaning",
+    docked: state === "docked",
+    fanSpeed: a.fan_speed || null,
+    fanSpeeds: a.fan_speed_list || []
+  };
+}
+function parseMaps(response, entity) {
+  const r = response && (response[entity] || response) || {};
+  const out = [];
+  for (const m of r.maps || []) {
+    for (const [seg, name] of Object.entries(m.rooms || {})) out.push({ segment: Number(seg), name, map: m.name || "" });
+  }
+  return out;
+}
+function vacuumRooms(planRooms, conf, segments = []) {
+  const byId = new Map(planRooms.map((r) => [r.id, r]));
+  const out = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const [roomId, seg] of Object.entries(conf.rooms || {})) {
+    const segment = Number(seg);
+    if (!Number.isFinite(segment) || seen.has(segment)) continue;
+    seen.add(segment);
+    const room = byId.get(roomId);
+    out.push({ segment, roomId: room ? roomId : null, name: room ? room.name : roomId });
+  }
+  const taken = new Set(out.map((r) => r.roomId));
+  const rest = segments.filter((x) => !seen.has(x.segment) && seen.add(x.segment));
+  const match = /* @__PURE__ */ new Map();
+  const passes = [(a, b) => a === b, (a, b) => a.startsWith(b + " ") || b.startsWith(a + " ")];
+  for (const same of passes) {
+    for (const x of rest) {
+      if (match.has(x.segment)) continue;
+      const room = planRooms.find((r) => !taken.has(r.id) && r.name && same(normName(r.name), normName(x.name)));
+      if (room) {
+        taken.add(room.id);
+        match.set(x.segment, room);
+      }
+    }
+  }
+  for (const x of rest) {
+    const room = match.get(x.segment);
+    out.push({ segment: x.segment, roomId: room ? room.id : null, name: room ? room.name : x.name });
+  }
+  const order = (r) => r.roomId ? planRooms.findIndex((p) => p.id === r.roomId) : 1e6;
+  return out.sort((a, b) => order(a) - order(b));
+}
+function segmentCleanCall(entity, segments, repeat = 1) {
+  const params = { segments: [...segments] };
+  if (repeat > 1) params.repeat = repeat;
+  return ["vacuum", "send_command", { entity_id: entity, command: "app_segment_clean", params: [params] }];
+}
+async function fetchSegments(hass, entity) {
+  const res = await hass.callWS({
+    type: "call_service",
+    domain: "roborock",
+    service: "get_maps",
+    target: { entity_id: entity },
+    return_response: true
+  });
+  return parseMaps(res && res.response, entity);
+}
+var STATUS, normName, vacuumModule, STYLE3;
+var init_vacuum = __esm({
+  "www/floorplan/modules/vacuum.js"() {
+    init_registry();
+    init_plan_render();
+    init_popup_style();
+    STATUS = {
+      cleaning: "Sprz\u0105ta",
+      docked: "W stacji",
+      returning: "Wraca do stacji",
+      paused: "Pauza",
+      idle: "Bezczynny",
+      error: "B\u0142\u0105d",
+      unavailable: "Niedost\u0119pny"
+    };
+    normName = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ł/g, "l").replace(/Ł/g, "l").toLowerCase().replace(/\s+/g, " ").trim();
+    vacuumModule = {
+      badge(stateObj, conf) {
+        if (!stateObj) return { icon: "mdi:help", active: false, pulse: false, unavailable: true };
+        const info = vacuumInfo(stateObj);
+        return {
+          icon: conf.icon || "mdi:robot-vacuum",
+          active: info.cleaning || stateObj.state === "returning",
+          pulse: false,
+          unavailable: stateObj.state === "unavailable",
+          anim: info.cleaning ? "clean" : null,
+          label: info.battery === null ? null : `${info.battery}%`
+        };
+      },
+      tap(ctx) {
+        const el = document.createElement("floorplan-vacuum-popup");
+        el.conf = ctx.conf;
+        el.card = ctx.card;
+        el.hass = ctx.hass;
+        if (ctx.card.openPopup(el, ctx.anchor)) el.load();
+      }
+    };
+    registerModule("vacuum", vacuumModule);
+    STYLE3 = BASE_STYLE + `
+  .bat { display:flex; align-items:center; gap:6px; font-size:.8rem; opacity:.8; }
+  .bat .bar { width:28px; height:12px; border:1.5px solid currentColor; border-radius:3px; position:relative; }
+  .bat .bar i { position:absolute; left:1px; top:1px; bottom:1px; background:#4ade80; border-radius:1px; }
+  .bat .bar.low i { background:#f87171; }
+  .hint { font-size:.75rem; opacity:.55; margin:-2px 0 8px; }
+  .rooms-row { display:flex; gap:8px; margin-top:10px; align-items:center; }
+  .rooms-row .go { flex:1; font:inherit; border:0; border-radius:12px; padding:10px; cursor:pointer;
+                   background: var(--primary-color, #4fa3ff); color:#fff; font-size:.85rem; }
+  .rooms-row .go:disabled { opacity:.35; cursor:default; }
+  .chips button.rep { padding:6px 10px; }
+  .msg { font-size:.8rem; opacity:.6; }
+`;
+    if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-vacuum-popup")) {
+      class FloorplanVacuumPopup extends HTMLElement {
+        constructor() {
+          super();
+          this.attachShadow({ mode: "open" });
+          this._segments = null;
+          this._sel = /* @__PURE__ */ new Set();
+          this._repeat = 1;
+        }
+        set hass(hass) {
+          this._hass = hass;
+          this._render();
+        }
+        async load() {
+          if (this.card && this.card.setRoomPicker) {
+            this.card.setRoomPicker((roomId) => {
+              const r = this._rooms().find((x) => x.roomId === roomId);
+              if (r) this._toggle(r.segment);
+            });
+          }
+          try {
+            this._segments = await fetchSegments(this._hass, this.conf.entity);
+          } catch (err) {
+            console.info("floorplan-card: roborock.get_maps unavailable", err);
+            this._segments = [];
+          }
+          this._key = null;
+          this._render();
+        }
+        onPopupClose() {
+          if (this.card && this.card.setRoomPicker) {
+            this.card.setRoomPicker(null);
+            this.card.highlightRooms([]);
+          }
+        }
+        _rooms() {
+          return vacuumRooms(this.card && this.card.planRooms || [], this.conf, this._segments || []);
+        }
+        _toggle(segment) {
+          if (this._sel.has(segment)) this._sel.delete(segment);
+          else this._sel.add(segment);
+          this._key = null;
+          this._render();
+        }
+        _call(service, data = {}) {
+          Promise.resolve(this._hass.callService("vacuum", service, { entity_id: this.conf.entity, ...data })).catch((err) => console.warn("floorplan-card: vacuum call failed", err));
+        }
+        _roomsHtml() {
+          const rooms = this._rooms();
+          if (this._segments === null && !rooms.length) return '<div class="label">Sprz\u0105taj pokoje</div><div class="msg">\u0141adowanie pokoi\u2026</div>';
+          if (!rooms.length) return "";
+          const n2 = this._sel.size;
+          return `<div class="label">Sprz\u0105taj pokoje</div>
+        <div class="hint">Kliknij pokoje tutaj albo na planie.</div>
+        <div class="chips rooms">${rooms.map((r) => `<button data-seg="${r.segment}" class="${this._sel.has(r.segment) ? "on" : ""}">${escapeHtml(r.name)}</button>`).join("")}</div>
+        <div class="rooms-row">
+          <div class="chips"><button class="rep ${this._repeat > 1 ? "on" : ""}" title="Dwa przej\u015Bcia">2\xD7</button></div>
+          <button class="go" ${n2 ? "" : "disabled"}>${n2 ? `Sprz\u0105taj zaznaczone (${n2})` : "Zaznacz pokoje"}</button>
+        </div>`;
+        }
+        _render() {
+          const st = this._hass.states[this.conf.entity];
+          const info = vacuumInfo(st);
+          const key = JSON.stringify(info);
+          if (key === this._key) return;
+          const rooms = this._rooms();
+          if (this.card && this.card.highlightRooms) {
+            this.card.highlightRooms(rooms.filter((r) => this._sel.has(r.segment) && r.roomId).map((r) => r.roomId));
+          }
+          this._key = key;
+          const name = this.conf.name || st && st.attributes.friendly_name || this.conf.entity;
+          const b = (svc, icon, label, primary = false) => `<button data-svc="${svc}" class="${primary ? "primary" : ""}"><ha-icon icon="${icon}"></ha-icon>${label}</button>`;
+          this.shadowRoot.innerHTML = `<style>${STYLE3}</style>
+        <div class="head"><h2>${escapeHtml(name)}<div class="sub status">${escapeHtml(info.status)}</div></h2>
+          ${info.battery === null ? "" : `<span class="bat"><span class="bar ${info.battery < 20 ? "low" : ""}"><i style="width:${Math.max(2, info.battery * 0.24)}px"></i></span>${info.battery}%</span>`}
+        </div>
+        <div class="label">Sterowanie</div>
+        <div class="btns">
+          ${info.cleaning ? b("pause", "mdi:pause", "Pauza", true) : b("start", "mdi:play", "Start", true)}
+          ${b("stop", "mdi:stop", "Stop")}
+          ${b("return_to_base", "mdi:home-import-outline", "Do stacji")}
+          ${b("locate", "mdi:map-marker-radius", "Zlokalizuj")}
+        </div>
+        ${info.fanSpeeds.length ? `<div class="label">Moc ssania</div><div class="chips">${info.fanSpeeds.map((f) => `<button data-fan="${escapeHtml(f)}" class="${f === info.fanSpeed ? "on" : ""}">${escapeHtml(f)}</button>`).join("")}</div>` : ""}
+        ${this._roomsHtml()}`;
+          this.shadowRoot.querySelectorAll("button[data-svc]").forEach((btn) => btn.addEventListener("click", () => this._call(btn.dataset.svc)));
+          this.shadowRoot.querySelectorAll("button[data-seg]").forEach((btn) => btn.addEventListener("click", () => this._toggle(Number(btn.dataset.seg))));
+          const rep = this.shadowRoot.querySelector(".rep");
+          if (rep) rep.addEventListener("click", () => {
+            this._repeat = this._repeat > 1 ? 1 : 2;
+            this._key = null;
+            this._render();
+          });
+          const go = this.shadowRoot.querySelector(".go");
+          if (go) go.addEventListener("click", () => {
+            const segs = rooms.filter((r) => this._sel.has(r.segment)).map((r) => r.segment);
+            const [d, svc, data] = segmentCleanCall(this.conf.entity, segs, this._repeat);
+            Promise.resolve(this._hass.callService(d, svc, data)).catch((err) => console.warn("floorplan-card: segment clean failed", err));
+            this._sel.clear();
+            this._key = null;
+            this._render();
+          });
+          this.shadowRoot.querySelectorAll("button[data-fan]").forEach((btn) => btn.addEventListener("click", () => this._call("set_fan_speed", { fan_speed: btn.dataset.fan })));
+        }
+      }
+      customElements.define("floorplan-vacuum-popup", FloorplanVacuumPopup);
+    }
+  }
+});
+
 // www/floorplan/sh3d.js
 async function inflateRaw(bytes) {
   const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
@@ -345,6 +603,7 @@ __export(floorplan_card_editor_exports, {
   plural: () => plural,
   removeEntity: () => removeEntity,
   renameRoom: () => renameRoom,
+  setVacuumRoom: () => setVacuumRoom,
   updateEntity: () => updateEntity
 });
 function applyPlan(config, plan) {
@@ -387,6 +646,12 @@ function moveEntity(config, index, x, y) {
   };
   return next;
 }
+function setVacuumRoom(config, index, roomId, segment) {
+  const rooms = { ...config.entities[index].rooms || {} };
+  if (segment === "" || segment === null || segment === void 0) delete rooms[roomId];
+  else rooms[roomId] = Number(segment);
+  return updateEntity(config, index, { rooms: Object.keys(rooms).length ? rooms : null });
+}
 function updateEntity(config, index, patch) {
   const next = clone(config);
   const ent = { ...next.entities[index] };
@@ -414,6 +679,7 @@ var init_floorplan_card_editor = __esm({
     init_plan_render();
     init_sh3d();
     init_registry();
+    init_vacuum();
     clone = (config) => ({ ...config, entities: [...config.entities || []] });
     STYLE5 = `
   :host { display:block; color: var(--primary-text-color, #e6e9ee); }
@@ -456,7 +722,11 @@ var init_floorplan_card_editor = __esm({
   .add button { padding:7px 14px; border-radius:8px; border:0; cursor:pointer; font:inherit;
                 background: rgba(255,255,255,.1); color:inherit; }
   .add ha-form { flex:1; }
-  .ent .ent-power { grid-column: 2 / -1; }
+  .ent .ent-power, .ent .vac-rooms { grid-column: 2 / -1; }
+  .vac-rooms summary { cursor:pointer; font-size:.85rem; opacity:.8; }
+  .vac-rooms label { display:grid; grid-template-columns: 1fr 1fr; gap:6px; align-items:center; font-size:.85rem; margin:4px 0; }
+  .vac-rooms select, .vac-rooms input { font:inherit; padding:5px 6px; border-radius:8px; color:inherit;
+    background: var(--card-background-color, #1f2630); border:1px solid var(--divider-color, rgba(255,255,255,.15)); }
   @media (max-width: 500px) { .ent { grid-template-columns: 28px minmax(0,1fr) minmax(0,1fr) 32px; } .ent .ent-icon { display:none; } }
 `;
     if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-card-editor")) {
@@ -509,11 +779,36 @@ var init_floorplan_card_editor = __esm({
               <input type="text" class="ent-name" placeholder="Nazwa" value="${escapeHtml(e.name || "")}">
               <input type="text" class="ent-icon" placeholder="Ikona (mdi:\u2026)" value="${escapeHtml(e.icon || "")}">
               <button class="remove" title="Usu\u0144">\u2715</button>
+              ${e.entity.startsWith("vacuum.") && plan ? this._vacRoomsHtml(e, plan) : ""}
               ${e.entity.startsWith("media_player.") ? `<input type="text" class="ent-power" value="${escapeHtml(e.power_entity || "")}"
                 placeholder="Blokada / zasilanie: input_boolean.\u2026 albo switch.\u2026 (opcjonalnie)">` : ""}
             </div>`).join("")}</div>
         <div class="add"></div>`;
           this._bind();
+        }
+        // Plan room → Roborock room. "auto" matches by name in the card.
+        _vacRoomsHtml(conf, plan) {
+          this._vacSegs = this._vacSegs || {};
+          const segs = this._vacSegs[conf.entity];
+          if (segs === void 0 && this._hass) {
+            this._vacSegs[conf.entity] = null;
+            fetchSegments(this._hass, conf.entity).catch(() => []).then((list) => {
+              this._vacSegs[conf.entity] = list;
+              this._render();
+            });
+          }
+          const auto = new Map(vacuumRooms(plan.rooms, { entity: conf.entity }, segs || []).filter((r) => r.roomId).map((r) => [r.roomId, r]));
+          const rows = plan.rooms.map((r) => {
+            const val = conf.rooms && conf.rooms[r.id] !== void 0 ? String(conf.rooms[r.id]) : "";
+            const a = auto.get(r.id);
+            const input = segs && segs.length ? `<select class="vac-room" data-room-id="${escapeHtml(r.id)}">
+              <option value="">${a ? `auto: ${escapeHtml(a.name)} (${a.segment})` : "\u2014 brak \u2014"}</option>
+              ${segs.map((g) => `<option value="${g.segment}" ${val === String(g.segment) ? "selected" : ""}>${escapeHtml(g.name)} (${g.segment})</option>`).join("")}
+            </select>` : `<input class="vac-room" type="number" data-room-id="${escapeHtml(r.id)}" value="${escapeHtml(val)}" placeholder="id segmentu">`;
+            return `<label><span>${escapeHtml(r.name || r.id)}</span>${input}</label>`;
+          }).join("");
+          const note = segs === null || segs === void 0 ? "Pobieranie pokoi z odkurzacza\u2026" : segs.length ? "Pokoje z planu po\u0142\u0105czone z pokojami odkurzacza. \u201Eauto\u201D \u0142\u0105czy po nazwie." : "Nie uda\u0142o si\u0119 pobra\u0107 pokoi (roborock.get_maps). Wpisz id segment\xF3w r\u0119cznie.";
+          return `<details class="vac-rooms"><summary>Pokoje do sprz\u0105tania</summary><p class="hint">${note}</p>${rows}</details>`;
         }
         _iconFor(conf) {
           const stateObj = this._hass && this._hass.states[conf.entity];
@@ -540,6 +835,15 @@ var init_floorplan_card_editor = __esm({
               row.querySelector("ha-icon").setAttribute("icon", this._iconFor(this._config.entities[i]));
               this._refreshPreview();
             });
+            row.querySelectorAll(".vac-room").forEach((sel) => sel.addEventListener("change", () => {
+              this._fire(setVacuumRoom(this._config, i, sel.dataset.roomId, sel.value), false);
+            }));
+            const vac = row.querySelector("details.vac-rooms");
+            if (vac) {
+              this._vacOpen = this._vacOpen || /* @__PURE__ */ new Set();
+              if (this._vacOpen.has(i)) vac.open = true;
+              vac.addEventListener("toggle", () => vac.open ? this._vacOpen.add(i) : this._vacOpen.delete(i));
+            }
             const power = row.querySelector(".ent-power");
             if (power) power.addEventListener("change", (e) => {
               this._fire(updateEntity(this._config, i, { power_entity: e.target.value.trim() }), false);
@@ -741,31 +1045,8 @@ function miniPlayerRows(hass, entityConfs) {
   return rows;
 }
 
-// www/floorplan/modules/popup-style.js
-var BASE_STYLE = `
-  :host { display:block; color: var(--primary-text-color, #e6e9ee); }
-  .head { display:flex; align-items:center; gap:10px; margin-right:36px; }
-  .head h2 { flex:1; margin:0; font-size:1rem; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .sub { font-size:.8rem; opacity:.65; font-weight:400; }
-  .label { font-size:.72rem; text-transform:uppercase; letter-spacing:.08em; opacity:.6; margin:14px 0 6px; }
-  .btns { display:grid; grid-template-columns: repeat(auto-fit, minmax(68px, 1fr)); gap:8px; }
-  .btns button, .chips button { font:inherit; color:inherit; border:0; cursor:pointer; border-radius:12px;
-         background: rgba(255,255,255,.07); padding:10px 4px 8px; display:flex; flex-direction:column; align-items:center;
-         gap:4px; font-size:.75rem; }
-  .btns button:hover, .chips button:hover { background: rgba(255,255,255,.12); }
-  .btns button.primary { background: var(--primary-color, #4fa3ff); color:#fff; }
-  .chips { display:flex; flex-wrap:wrap; gap:6px; }
-  .chips button { flex-direction:row; padding:6px 12px; border-radius:16px; font-size:.8rem; }
-  .power { width:48px; height:28px; border-radius:14px; border:0; cursor:pointer; position:relative; flex:none;
-           background: rgba(255,255,255,.15); transition: background .2s; padding:0; }
-  .power::after { content:''; position:absolute; top:3px; left:3px; width:22px; height:22px; border-radius:50%;
-                  background:#fff; transition: transform .2s; }
-  .power.on { background: var(--accent, var(--primary-color, #4fa3ff)); }
-  .power.on::after { transform: translateX(20px); }
-  .chips button.on { background: var(--accent, var(--primary-color, #4fa3ff)); color:#fff; }
-`;
-
 // www/floorplan/modules/speaker.js
+init_popup_style();
 init_registry();
 
 // www/floorplan/ma-api.js
@@ -1480,100 +1761,13 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-light-p
   customElements.define("floorplan-light-popup", FloorplanLightPopup);
 }
 
-// www/floorplan/modules/vacuum.js
-init_registry();
-init_plan_render();
-var STATUS = {
-  cleaning: "Sprz\u0105ta",
-  docked: "W stacji",
-  returning: "Wraca do stacji",
-  paused: "Pauza",
-  idle: "Bezczynny",
-  error: "B\u0142\u0105d",
-  unavailable: "Niedost\u0119pny"
-};
-function vacuumInfo(stateObj) {
-  const a = stateObj && stateObj.attributes || {};
-  const state = stateObj ? stateObj.state : "unavailable";
-  return {
-    status: STATUS[state] || state,
-    battery: typeof a.battery_level === "number" ? a.battery_level : null,
-    cleaning: state === "cleaning",
-    docked: state === "docked",
-    fanSpeed: a.fan_speed || null,
-    fanSpeeds: a.fan_speed_list || []
-  };
-}
-var vacuumModule = {
-  badge(stateObj, conf) {
-    if (!stateObj) return { icon: "mdi:help", active: false, pulse: false, unavailable: true };
-    const info = vacuumInfo(stateObj);
-    return {
-      icon: conf.icon || "mdi:robot-vacuum",
-      active: info.cleaning || stateObj.state === "returning",
-      pulse: false,
-      unavailable: stateObj.state === "unavailable",
-      anim: info.cleaning ? "clean" : null,
-      label: info.battery === null ? null : `${info.battery}%`
-    };
-  },
-  tap(ctx) {
-    const el = document.createElement("floorplan-vacuum-popup");
-    el.conf = ctx.conf;
-    el.hass = ctx.hass;
-    ctx.card.openPopup(el, ctx.anchor);
-  }
-};
-registerModule("vacuum", vacuumModule);
-var STYLE3 = BASE_STYLE + `
-  .bat { display:flex; align-items:center; gap:6px; font-size:.8rem; opacity:.8; }
-  .bat .bar { width:28px; height:12px; border:1.5px solid currentColor; border-radius:3px; position:relative; }
-  .bat .bar i { position:absolute; left:1px; top:1px; bottom:1px; background:#4ade80; border-radius:1px; }
-  .bat .bar.low i { background:#f87171; }
-`;
-if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-vacuum-popup")) {
-  class FloorplanVacuumPopup extends HTMLElement {
-    constructor() {
-      super();
-      this.attachShadow({ mode: "open" });
-    }
-    set hass(hass) {
-      this._hass = hass;
-      this._render();
-    }
-    _call(service, data = {}) {
-      Promise.resolve(this._hass.callService("vacuum", service, { entity_id: this.conf.entity, ...data })).catch((err) => console.warn("floorplan-card: vacuum call failed", err));
-    }
-    _render() {
-      const st = this._hass.states[this.conf.entity];
-      const info = vacuumInfo(st);
-      const key = JSON.stringify(info);
-      if (key === this._key) return;
-      this._key = key;
-      const name = this.conf.name || st && st.attributes.friendly_name || this.conf.entity;
-      const b = (svc, icon, label, primary = false) => `<button data-svc="${svc}" class="${primary ? "primary" : ""}"><ha-icon icon="${icon}"></ha-icon>${label}</button>`;
-      this.shadowRoot.innerHTML = `<style>${STYLE3}</style>
-        <div class="head"><h2>${escapeHtml(name)}<div class="sub status">${escapeHtml(info.status)}</div></h2>
-          ${info.battery === null ? "" : `<span class="bat"><span class="bar ${info.battery < 20 ? "low" : ""}"><i style="width:${Math.max(2, info.battery * 0.24)}px"></i></span>${info.battery}%</span>`}
-        </div>
-        <div class="label">Sterowanie</div>
-        <div class="btns">
-          ${info.cleaning ? b("pause", "mdi:pause", "Pauza", true) : b("start", "mdi:play", "Start", true)}
-          ${b("stop", "mdi:stop", "Stop")}
-          ${b("return_to_base", "mdi:home-import-outline", "Do stacji")}
-          ${b("locate", "mdi:map-marker-radius", "Zlokalizuj")}
-        </div>
-        ${info.fanSpeeds.length ? `<div class="label">Moc ssania</div><div class="chips">${info.fanSpeeds.map((f) => `<button data-fan="${escapeHtml(f)}" class="${f === info.fanSpeed ? "on" : ""}">${escapeHtml(f)}</button>`).join("")}</div>` : ""}`;
-      this.shadowRoot.querySelectorAll("button[data-svc]").forEach((btn) => btn.addEventListener("click", () => this._call(btn.dataset.svc)));
-      this.shadowRoot.querySelectorAll("button[data-fan]").forEach((btn) => btn.addEventListener("click", () => this._call("set_fan_speed", { fan_speed: btn.dataset.fan })));
-    }
-  }
-  customElements.define("floorplan-vacuum-popup", FloorplanVacuumPopup);
-}
+// www/floorplan/floorplan-card.js
+init_vacuum();
 
 // www/floorplan/modules/climate.js
 init_registry();
 init_plan_render();
+init_popup_style();
 var MODE_NAMES = { off: "Wy\u0142.", heat: "Grzanie", auto: "Auto", heat_cool: "Auto", cool: "Ch\u0142odzenie", dry: "Osuszanie", fan_only: "Wentylator" };
 var PRESET_NAMES = { eco: "Eco", comfort: "Komfort", away: "Poza domem", home: "W domu", sleep: "Sen", boost: "Boost", none: "Brak" };
 function climateInfo(stateObj) {
@@ -1701,6 +1895,10 @@ var CARD_STYLE = `
   .stage { position:relative; width:100%; }
   svg.plan { display:block; width:100%; height:auto; background:#1b2027; }
   .room { fill:#232a33; stroke:#2c343f; stroke-width:2; transition: fill .4s ease; }
+  .stage.picking-rooms path.room { cursor:pointer; }
+  .stage.picking-rooms svg g:not(.rooms) { pointer-events:none; }
+  .stage.picking-rooms path.room:hover { fill:#2a3440; }
+  path.room.vac-sel, .stage.picking-rooms path.room.vac-sel { fill: rgba(79,163,255,.30); stroke: #4fa3ff; stroke-width:4; }
   .furniture { fill:rgba(255,255,255,.025); stroke:rgba(255,255,255,.12); stroke-width:1.5; }
   .wall { fill:none; stroke:#c9d1d9; stroke-linecap:square; }
   .window { stroke:#7fb2e5; stroke-width:6; stroke-linecap:butt; }
@@ -1890,6 +2088,10 @@ var FloorplanCard = class extends HTMLElement {
       this._badges.set(conf.entity, { btn, conf });
     }
     if (this._config.debug) this._bindDebug(stage);
+    stage.addEventListener("click", (e) => {
+      const room = this._roomPicker && e.target.closest && e.target.closest("path.room");
+      if (room) this._roomPicker(room.dataset.roomId);
+    });
     this._selected = this._selected || /* @__PURE__ */ new Set();
     this._bindSelection(stage);
     this._updateBadges();
@@ -2098,6 +2300,7 @@ var FloorplanCard = class extends HTMLElement {
     const onDown = (e) => {
       const path = e.composedPath();
       if (path.includes(host) || anchor && path.includes(anchor)) return;
+      if (this._roomPicker && path.some((el) => el.classList && el.classList.contains("room") && el.dataset.roomId)) return;
       this.closePopup();
     };
     const place = () => {
@@ -2126,6 +2329,20 @@ var FloorplanCard = class extends HTMLElement {
     this._popup = { host, content, anchor, onKey, onDown, place, ro };
     return true;
   }
+  // Rooms of the plan, for popups that work per room.
+  get planRooms() {
+    return this._plan && this._plan.rooms || [];
+  }
+  // Lets the open popup pick rooms by clicking them on the plan; `fn(roomId)` or null to stop.
+  setRoomPicker(fn) {
+    this._roomPicker = fn;
+    const stage = this.shadowRoot.querySelector(".stage");
+    if (stage) stage.classList.toggle("picking-rooms", !!fn);
+  }
+  highlightRooms(ids = []) {
+    const set = new Set(ids);
+    this.shadowRoot.querySelectorAll("path.room").forEach((p) => p.classList.toggle("vac-sel", set.has(p.dataset.roomId)));
+  }
   closePopup() {
     const p = this._popup;
     if (!p) return;
@@ -2136,6 +2353,7 @@ var FloorplanCard = class extends HTMLElement {
     if (p.ro) p.ro.disconnect();
     p.host.remove();
     this._popup = null;
+    if (p.content && typeof p.content.onPopupClose === "function") p.content.onPopupClose();
   }
   disconnectedCallback() {
     this.closePopup();
