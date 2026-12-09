@@ -31,6 +31,7 @@ const CARD_STYLE = `
   .badge.pulse::after { content:''; position:absolute; inset:-1px; border-radius:50%;
                         border:2px solid var(--primary-color, #4fa3ff); animation: fp-pulse 1.8s ease-out infinite; }
   @keyframes fp-pulse { from { transform:scale(1); opacity:.9; } to { transform:scale(1.9); opacity:0; } }
+  .empty { padding:24px 16px; text-align:center; color: var(--secondary-text-color, #9aa4b1); }
   .error { padding:16px; color: var(--error-color, #ff6b6b); }
   .debug { position:absolute; left:8px; bottom:8px; padding:4px 10px; border-radius:8px; font:12px monospace;
            background:rgba(0,0,0,.7); color:#ffd166; pointer-events:none; }
@@ -62,16 +63,33 @@ class FloorplanCard extends HTMLElement {
     this._popup = null;
   }
 
+  static async getConfigElement() {
+    await import('./floorplan-card-editor.js');
+    return document.createElement('floorplan-card-editor');
+  }
+
+  static getStubConfig() {
+    return { entities: [] };
+  }
+
   setConfig(config) {
-    if (!config || !config.plan) throw new Error('floorplan-card: brak opcji "plan" (URL do plan.json)');
-    if (!Array.isArray(config.entities)) throw new Error('floorplan-card: "entities" musi być listą');
-    config.entities.forEach((e, i) => {
+    if (!config) throw new Error('floorplan-card: brak konfiguracji');
+    const entities = config.entities === undefined ? [] : config.entities;
+    if (!Array.isArray(entities)) throw new Error('floorplan-card: "entities" musi być listą');
+    entities.forEach((e, i) => {
       if (!e || !e.entity || typeof e.x !== 'number' || typeof e.y !== 'number') {
         throw new Error(`floorplan-card: encja #${i + 1} wymaga pól "entity", "x" i "y"`);
       }
     });
-    this._config = config;
+    const prev = this._config;
+    this._config = { ...config, entities };
     this.maEntryId = config.ma_config_entry_id || null;
+    const source = config.plan_data || config.plan || null;
+    const prevSource = prev ? prev.plan_data || prev.plan || null : undefined;
+    if (this._plan && source === prevSource) {
+      this._render();
+      return;
+    }
     this._plan = null;
     this._load();
   }
@@ -91,17 +109,31 @@ class FloorplanCard extends HTMLElement {
   }
 
   async _load() {
-    const url = this._config.plan;
+    const config = this._config;
     this.shadowRoot.innerHTML = `<style>${CARD_STYLE}</style><ha-card><div class="stage"></div></ha-card>`;
+    const card = this.shadowRoot.querySelector('ha-card');
+    if (config.plan_data) {
+      this._plan = config.plan_data;
+      this._render();
+      return;
+    }
+    if (!config.plan) {
+      card.innerHTML = '<div class="empty">Wczytaj plan w edytorze karty (plik .sh3d z Sweet Home 3D).</div>';
+      return;
+    }
+    const url = config.plan;
+    let plan;
     try {
       const res = await fetch(url, { cache: 'no-cache' });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      this._plan = await res.json();
+      plan = await res.json();
     } catch (err) {
-      this.shadowRoot.querySelector('ha-card').innerHTML =
-        `<div class="error">Nie udało się wczytać planu: ${escapeHtml(url)} (${escapeHtml(err.message)})</div>`;
+      if (this._config !== config) return;
+      card.innerHTML = `<div class="error">Nie udało się wczytać planu: ${escapeHtml(url)} (${escapeHtml(err.message)})</div>`;
       return;
     }
+    if (this._config.plan !== url || this._config.plan_data) return; // config changed meanwhile
+    this._plan = plan;
     this._render();
   }
 

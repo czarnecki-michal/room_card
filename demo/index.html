@@ -32,9 +32,13 @@
   <script type="module">
     await customElements.whenDefined('floorplan-card');
     const broken = new URLSearchParams(location.search).get('broken');
+    const params = new URLSearchParams(location.search);
     const card = document.createElement('floorplan-card');
-    card.setConfig({
-      plan: broken === 'plan' ? '../www/floorplan/missing.json' : '../www/floorplan/plan.json',
+    const planSource = params.get('inline')
+      ? { plan_data: await (await fetch('../www/floorplan/plan.json')).json() }
+      : { plan: broken === 'plan' ? '../www/floorplan/missing.json' : '../www/floorplan/plan.json' };
+    card.setConfig(params.get('empty') ? { entities: [] } : {
+      ...planSource,
       debug: true,
       entities: [
         { entity: 'media_player.salon', x: 1420, y: 1380, name: 'Salon' },

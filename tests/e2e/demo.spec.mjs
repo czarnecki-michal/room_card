@@ -115,6 +115,23 @@ try {
     assert.equal(await popup(brokenMa, '.playpause').count(), 1);
   });
 
+  const inline = await browser.newPage();
+  await inline.goto(`${base}?inline=1`);
+  await check('inline plan_data renders 8 rooms', async () => {
+    await card(inline, 'svg.plan').waitFor({ timeout: 3000 });
+    assert.equal(await card(inline, 'path.room').count(), 8);
+  });
+
+  const empty = await browser.newPage();
+  const emptyErrors = [];
+  empty.on('pageerror', (e) => emptyErrors.push(e.message));
+  await empty.goto(`${base}?empty=1`);
+  await check('empty config shows prompt', async () => {
+    await card(empty, '.empty').waitFor({ timeout: 3000 });
+    assert.match(await card(empty, '.empty').innerText(), /Wczytaj plan w edytorze karty/);
+    assert.deepEqual(emptyErrors, []);
+  });
+
   await browser.close();
 } finally {
   server.kill();
