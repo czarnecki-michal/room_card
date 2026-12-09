@@ -10,6 +10,7 @@ import './modules/speaker.js';
 import { lightModule } from './modules/light.js';
 import './modules/vacuum.js';
 import './modules/climate.js';
+import './modules/air.js';
 
 const HOLD_MS = 500;
 
@@ -45,6 +46,7 @@ const CARD_STYLE = `
   .badge .lbl { position:absolute; top:100%; left:50%; transform:translateX(-50%); margin-top:3px; padding:1px 6px;
                 border-radius:8px; background:rgba(20,24,30,.88); color:#e6e9ee; font:600 11px/1.4 system-ui, sans-serif;
                 white-space:nowrap; pointer-events:none; }
+  .badge.anim-spin ha-icon { animation: fp-spin 1.4s linear infinite; }
   .badge.anim-clean ha-icon { animation: fp-wiggle 1.1s ease-in-out infinite; }
   .badge.anim-clean::before { content:''; position:absolute; inset:-6px; border-radius:50%;
                 border:2px dashed var(--primary-color, #4fa3ff); animation: fp-spin 4s linear infinite; }
@@ -483,6 +485,7 @@ class FloorplanCard extends HTMLElement {
       btn.classList.toggle('muted', !!b.muted);
       btn.classList.toggle('colored', !!(b.active && b.color));
       btn.classList.toggle('anim-clean', b.anim === 'clean');
+      btn.classList.toggle('anim-spin', b.anim === 'spin');
       btn.classList.toggle('flat', !!b.flat);
       btn.classList.toggle('selected', !!this._selected && this._selected.has(conf.entity));
       let lbl = btn.querySelector('.lbl');

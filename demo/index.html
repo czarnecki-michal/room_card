@@ -15,7 +15,7 @@
     // Minimal stand-in for Home Assistant's <ha-card> and <ha-icon> (no network needed).
     const GLYPHS = { 'mdi:speaker': '🔊', 'mdi:lightbulb': '💡', 'mdi:robot-vacuum': '🧹', 'mdi:help': '?',
       'mdi:play': '▶', 'mdi:pause': '⏸', 'mdi:skip-next': '⏭', 'mdi:music': '♪', 'mdi:playlist-music': '♫',
-      'mdi:volume-medium': '🔉', 'mdi:close': '✕', 'mdi:radiator': '♨', 'mdi:speaker-off': '🔇', 'mdi:stop': '⏹',
+      'mdi:volume-medium': '🔉', 'mdi:close': '✕', 'mdi:radiator': '♨', 'mdi:speaker-off': '🔇', 'mdi:air-purifier': '🌀', 'mdi:fan': '✇', 'mdi:air-humidifier': '💧', 'mdi:stop': '⏹',
       'mdi:home-import-outline': '⌂', 'mdi:map-marker-radius': '📍' };
     customElements.define('ha-card', class extends HTMLElement {});
     customElements.define('ha-icon', class extends HTMLElement {
@@ -47,6 +47,8 @@
         { entity: 'light.salon', x: 1560, y: 1150 },
         { entity: 'light.sypialnia', x: 1250, y: 620 },
         { entity: 'vacuum.robot', x: 1300, y: 1500 },
+        { entity: 'fan.klarta', x: 1650, y: 1450 },
+        { entity: 'humidifier.smartmi', x: 1330, y: 470 },
         { entity: 'climate.salon', x: 1270, y: 1230 },
         { entity: 'climate.sypialnia', x: 1300, y: 430 },
         { entity: 'light.sypialnia_typo', x: 1130, y: 470 },

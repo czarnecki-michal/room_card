@@ -47,7 +47,17 @@ otwierają popup z paskiem „teraz gra” i ostatnio odtwarzanymi playlistami.
   **Niskie** (~30 cm). Obracasz przyciskami ⟲ ⟳ albo przeciągając po planie
   (w poziomie obrót, w pionie pochylenie). Ikony zawsze patrzą w stronę
   kamery i działają tak samo jak w 2D. Wybór widoku zapamiętuje przeglądarka.
-- Klik w zwykłe światło wł./wył., przełącznik, wiatrak, nawilżacz albo
+- **Oczyszczacz powietrza / wiatrak (`fan.*`, np. Klarta przez Tuya):** ikona
+  pokazuje PM2.5, gdy urządzenie ma taki czujnik (zwykły wiatrak się kręci).
+  Popup: wł./wył., tryby (Auto, Sen, Ręczny…), prędkość, oscylacja.
+- **Nawilżacz (`humidifier.*`, np. Smartmi przez Xiaomi Miio):** ikona pokazuje
+  aktualną wilgotność. Popup: wł./wył., wilgotność teraz i docelowa −/+, tryby.
+- W obu popupach karta sama dokłada **pozostałe encje tego samego urządzenia**
+  (z rejestru urządzeń HA): czujniki jako kafelki (PM2.5, filtr, poziom wody,
+  temperatura…), przełączniki (blokada rodzicielska, dźwięk, podświetlenie) i
+  listy wyboru (np. jasność LED). Brakujące encje z innego urządzenia możesz
+  dopisać w YAML: `related: [sensor.…, switch.…]`.
+- Klik w zwykłe światło wł./wył., przełącznik albo
   `input_boolean` włącza lub wyłącza encję.
 - Popup głośnika: u góry nazwa, stan i przełącznik wł./wył., pod spodem karta „teraz gra” z play/pauza i następnym, jeden
   suwak głośności (zawsze tylko dla klikniętego głośnika, także w grupie),
@@ -165,6 +175,7 @@ entities:
 | `entities[].rooms` | odkurzacz: `{ id_pokoju_planu: id_segmentu }`, nadpisuje łączenie po nazwie |
 | `view` | domyślny widok: `2d` (domyślnie) albo `3d` |
 | `walls` | domyślna wysokość ścian w 3D: `high`, `medium` (domyślnie) albo `low` |
+| `entities[].related` | oczyszczacz/nawilżacz: dodatkowe encje do pokazania w popupie |
 | `ma_config_entry_id` | id wpisu Music Assistant (domyślnie wykrywany automatycznie) |
 | `mini_player` | `false` ukrywa mini player pod planem (domyślnie włączony) |
 | `debug` | pokazuje współrzędne kliknięcia, przydatne do ustawiania ikon |

@@ -51,7 +51,7 @@ try {
   await card(page, 'svg.plan').waitFor({ timeout: 5000 }).catch(() => {});
 
   await check('plan has 8 rooms', async () => assert.equal(await card(page, 'path.room').count(), 8));
-  await check('8 badges', async () => assert.equal(await card(page, 'button.badge').count(), 8));
+  await check('10 badges', async () => assert.equal(await card(page, 'button.badge').count(), 10));
   await check('glow is soft', async () => {
     const op = Number(await card(page, 'circle.glow[data-entity="light.salon"]').getAttribute('opacity'));
     assert.ok(op > 0.1 && op <= 0.4, `opacity ${op}`);
@@ -349,6 +349,54 @@ try {
     const last = (await page.evaluate(() => window.__calls)).find((c) => c[1] === 'turn_on' && (c[3] || {}).entity_id === 'input_boolean.glosnik_salon');
     assert.ok(last, 'lock turned back on');
     assert.equal(await b.evaluate((x) => x.classList.contains('muted')), false);
+    await page.keyboard.press('Escape');
+  });
+  await check('air purifier (fan): PM2.5 label, modes, speed, device switches', async () => {
+    const b = card(page, 'button.badge[data-entity="fan.klarta"]');
+    assert.equal(await b.locator('.lbl').innerText(), '12 µg');
+    assert.ok(await b.evaluate((x) => x.classList.contains('active')));
+    await b.click();
+    assert.match(await popup(page, '.head .sub').innerText(), /Auto · 50%/);
+    const tiles = await popup(page, '.tile .n').allInnerTexts();
+    assert.deepEqual(tiles.map((t) => t.split('\n').pop().trim()), ['PM2.5', 'Filtr']);
+    await popup(page, 'button[data-preset="sleep"]').click();
+    let calls = await page.evaluate(() => window.__calls);
+    assert.deepEqual(calls.at(-1).slice(0, 3), ['fan', 'set_preset_mode', { entity_id: 'fan.klarta', preset_mode: 'sleep' }]);
+    await popup(page, '.pct-in').evaluate((el) => { el.value = '75'; el.dispatchEvent(new Event('change')); });
+    calls = await page.evaluate(() => window.__calls);
+    assert.deepEqual(calls.at(-1).slice(0, 3), ['fan', 'set_percentage', { entity_id: 'fan.klarta', percentage: 75 }]);
+    await popup(page, 'button[data-switch="switch.klarta_child_lock"]').click();
+    calls = await page.evaluate(() => window.__calls);
+    assert.deepEqual(calls.at(-1).slice(0, 3), ['switch', 'turn_on', { entity_id: 'switch.klarta_child_lock' }]);
+    assert.ok(await popup(page, 'button[data-switch="switch.klarta_child_lock"]').evaluate((x) => x.classList.contains('on')));
+    if (shots) await page.screenshot({ path: `${shots}/purifier-popup.png` });
+    await popup(page, '.power.main').click();
+    calls = await page.evaluate(() => window.__calls);
+    assert.deepEqual(calls.at(-1).slice(0, 3), ['fan', 'turn_off', { entity_id: 'fan.klarta' }]);
+    assert.equal(await b.evaluate((x) => x.classList.contains('active')), false);
+    await popup(page, '.power.main').click();
+    await page.keyboard.press('Escape');
+  });
+  await check('humidifier: humidity label, target +/-, modes, water level, LED select', async () => {
+    const b = card(page, 'button.badge[data-entity="humidifier.smartmi"]');
+    assert.equal(await b.locator('.lbl').innerText(), '41%');
+    await b.click();
+    assert.match(await popup(page, '.cur').innerText(), /41%/);
+    const tiles = (await popup(page, '.tile .n').allInnerTexts()).map((t) => t.split('\n').pop().trim());
+    assert.ok(tiles.includes('Poziom wody') && !tiles.includes('Wilgotność'), tiles.join(','));
+    await popup(page, '.plus').click();
+    await popup(page, '.plus').click();
+    assert.equal(await popup(page, '.target').innerText(), '60%');
+    await page.waitForTimeout(900);
+    let calls = await page.evaluate(() => window.__calls);
+    assert.deepEqual(calls.at(-1).slice(0, 3), ['humidifier', 'set_humidity', { entity_id: 'humidifier.smartmi', humidity: 60 }]);
+    await popup(page, 'button[data-mode="Silent"]').click();
+    calls = await page.evaluate(() => window.__calls);
+    assert.deepEqual(calls.at(-1).slice(0, 3), ['humidifier', 'set_mode', { entity_id: 'humidifier.smartmi', mode: 'Silent' }]);
+    await popup(page, 'button[data-select="select.smartmi_led_brightness"][data-option="off"]').click();
+    calls = await page.evaluate(() => window.__calls);
+    assert.deepEqual(calls.at(-1).slice(0, 3), ['select', 'select_option', { entity_id: 'select.smartmi_led_brightness', option: 'off' }]);
+    if (shots) await page.screenshot({ path: `${shots}/humidifier-popup.png` });
     await page.keyboard.press('Escape');
   });
   await check('3D view: walls, levels, rotation, icons still work', async () => {

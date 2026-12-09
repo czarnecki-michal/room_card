@@ -42,13 +42,38 @@ let states = {
   'climate.salon': { entity_id: 'climate.salon', state: 'heat', attributes: { friendly_name: 'Grzejnik salon',
     current_temperature: 20.4, temperature: 22, hvac_action: 'heating', hvac_modes: ['off', 'heat', 'auto'],
     min_temp: 5, max_temp: 30, target_temp_step: 0.5, preset_modes: ['eco', 'comfort'], preset_mode: 'comfort' } },
+  'fan.klarta': { entity_id: 'fan.klarta', state: 'on', attributes: { friendly_name: 'Klarta', supported_features: 1 | 8 | 16 | 32,
+    percentage: 50, percentage_step: 25, preset_modes: ['auto', 'sleep', 'manual'], preset_mode: 'auto' } },
+  'sensor.klarta_pm2_5': { entity_id: 'sensor.klarta_pm2_5', state: '12', attributes: { friendly_name: 'Klarta PM2.5', device_class: 'pm25', unit_of_measurement: 'µg/m³' } },
+  'sensor.klarta_filter_life': { entity_id: 'sensor.klarta_filter_life', state: '73', attributes: { friendly_name: 'Klarta Filtr', unit_of_measurement: '%', icon: 'mdi:air-filter' } },
+  'switch.klarta_child_lock': { entity_id: 'switch.klarta_child_lock', state: 'off', attributes: { friendly_name: 'Klarta Blokada rodzicielska' } },
+  'switch.klarta_light': { entity_id: 'switch.klarta_light', state: 'on', attributes: { friendly_name: 'Klarta Podświetlenie' } },
+  'humidifier.smartmi': { entity_id: 'humidifier.smartmi', state: 'on', attributes: { friendly_name: 'Smartmi', humidity: 50,
+    min_humidity: 30, max_humidity: 80, available_modes: ['Auto', 'Silent', 'Medium', 'High'], mode: 'Auto', action: 'humidifying' } },
+  'sensor.smartmi_humidity': { entity_id: 'sensor.smartmi_humidity', state: '41', attributes: { friendly_name: 'Smartmi Wilgotność', device_class: 'humidity', unit_of_measurement: '%' } },
+  'sensor.smartmi_water_level': { entity_id: 'sensor.smartmi_water_level', state: '62', attributes: { friendly_name: 'Smartmi Poziom wody', unit_of_measurement: '%', icon: 'mdi:water' } },
+  'sensor.smartmi_temperature': { entity_id: 'sensor.smartmi_temperature', state: '21.6', attributes: { friendly_name: 'Smartmi Temperatura', device_class: 'temperature', unit_of_measurement: '°C' } },
+  'switch.smartmi_child_lock': { entity_id: 'switch.smartmi_child_lock', state: 'off', attributes: { friendly_name: 'Smartmi Blokada rodzicielska' } },
+  'switch.smartmi_buzzer': { entity_id: 'switch.smartmi_buzzer', state: 'on', attributes: { friendly_name: 'Smartmi Dźwięk' } },
+  'select.smartmi_led_brightness': { entity_id: 'select.smartmi_led_brightness', state: 'dim', attributes: { friendly_name: 'Smartmi Jasność LED', options: ['bright', 'dim', 'off'] } },
   'climate.sypialnia': { entity_id: 'climate.sypialnia', state: 'heat', attributes: { friendly_name: 'Grzejnik sypialnia',
     current_temperature: 19.8, temperature: 19, hvac_action: 'idle', hvac_modes: ['off', 'heat'], target_temp_step: 0.5 } },
 };
 
+const reg = (device, ids, extra = {}) => Object.fromEntries(ids.map((id) => [id, { entity_id: id, device_id: device, ...(extra[id] || {}) }]));
+const ENTITIES = {
+  ...reg('dev_klarta', ['fan.klarta', 'sensor.klarta_pm2_5', 'sensor.klarta_filter_life', 'switch.klarta_child_lock', 'switch.klarta_light'],
+    { 'sensor.klarta_filter_life': { entity_category: 'diagnostic' } }),
+  ...reg('dev_smartmi', ['humidifier.smartmi', 'sensor.smartmi_humidity', 'sensor.smartmi_water_level', 'sensor.smartmi_temperature',
+    'switch.smartmi_child_lock', 'switch.smartmi_buzzer', 'select.smartmi_led_brightness']),
+};
+const DEVICES = { dev_klarta: { id: 'dev_klarta', name: 'Klarta' }, dev_smartmi: { id: 'dev_smartmi', name: 'Smartmi' } };
+
 function makeHass() {
   return {
     states,
+    entities: ENTITIES,
+    devices: DEVICES,
     async callWS(msg) {
       window.__wsCalls.push(msg);
       await new Promise((r) => setTimeout(r, 150));
@@ -126,6 +151,13 @@ function makeHass() {
         if (service === 'set_preset_mode') next.attributes.preset_mode = data.preset_mode;
         next.attributes.hvac_action = next.state !== 'off' && next.attributes.temperature > next.attributes.current_temperature ? 'heating' : next.state === 'off' ? 'off' : 'idle';
       }
+      if (['fan', 'humidifier', 'switch'].includes(domain) && service === 'turn_off') next.state = 'off';
+      if (['fan', 'humidifier', 'switch'].includes(domain) && service === 'turn_on') next.state = 'on';
+      if (domain === 'fan' && service === 'set_percentage') Object.assign(next.attributes, { percentage: data.percentage, preset_mode: 'manual' });
+      if (domain === 'fan' && service === 'set_preset_mode') next.attributes.preset_mode = data.preset_mode;
+      if (domain === 'humidifier' && service === 'set_humidity') next.attributes.humidity = data.humidity;
+      if (domain === 'humidifier' && service === 'set_mode') next.attributes.mode = data.mode;
+      if (domain === 'select' && service === 'select_option') next.state = data.option;
       if (domain === 'light' && service === 'turn_off') next.state = 'off';
       if (domain === 'light' && service === 'turn_on') {
         next.state = 'on';

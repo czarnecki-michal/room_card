@@ -155,7 +155,7 @@ var init_registry = __esm({
   "www/floorplan/modules/registry.js"() {
     init_default();
     modules = /* @__PURE__ */ new Map([["default", defaultModule]]);
-    DOMAIN_MODULES = { media_player: "speaker", light: "light", vacuum: "vacuum", climate: "climate" };
+    DOMAIN_MODULES = { media_player: "speaker", light: "light", vacuum: "vacuum", climate: "climate", fan: "fan", humidifier: "humidifier" };
   }
 });
 
@@ -673,7 +673,7 @@ function plural(n2, [one, few, many]) {
   const dd = n2 % 100;
   return `${n2} ${d >= 2 && d <= 4 && (dd < 12 || dd > 14) ? few : many}`;
 }
-var clone, STYLE5;
+var clone, STYLE6;
 var init_floorplan_card_editor = __esm({
   "www/floorplan/floorplan-card-editor.js"() {
     init_plan_render();
@@ -681,7 +681,7 @@ var init_floorplan_card_editor = __esm({
     init_registry();
     init_vacuum();
     clone = (config) => ({ ...config, entities: [...config.entities || []] });
-    STYLE5 = `
+    STYLE6 = `
   :host { display:block; color: var(--primary-text-color, #e6e9ee); }
   .bar { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:12px; }
   .upload { display:inline-flex; align-items:center; gap:8px; padding:8px 14px; border-radius:20px; cursor:pointer;
@@ -762,7 +762,7 @@ var init_floorplan_card_editor = __esm({
           const rooms = plan ? plan.rooms : [];
           const summary = plan ? `${plural(rooms.length, ["pok\xF3j", "pokoje", "pokoi"])} \xB7 ${plural((plan.furniture || []).length, ["mebel", "meble", "mebli"])}` : cfg.plan ? `Plan z pliku: ${cfg.plan}` : "Brak planu \u2014 wczytaj plik .sh3d";
           this.shadowRoot.innerHTML = `
-        <style>${STYLE5}</style>
+        <style>${STYLE6}</style>
         <div class="bar">
           <label class="upload"><input type="file" accept=".sh3d,application/zip">\u{1F4C1} ${plan ? "Wczytaj nowy plik .sh3d" : "Wczytaj plik .sh3d"}</label>
           <span class="status">${escapeHtml(this._status || summary)}</span>
@@ -1990,6 +1990,335 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-climate
   customElements.define("floorplan-climate-popup", FloorplanClimatePopup);
 }
 
+// www/floorplan/modules/air.js
+init_registry();
+init_plan_render();
+init_popup_style();
+
+// www/floorplan/modules/device.js
+init_plan_render();
+var SENSOR_ICONS = {
+  pm25: "mdi:blur",
+  pm10: "mdi:blur-linear",
+  aqi: "mdi:air-filter",
+  humidity: "mdi:water-percent",
+  temperature: "mdi:thermometer",
+  carbon_dioxide: "mdi:molecule-co2",
+  volatile_organic_compounds: "mdi:chemical-weapon"
+};
+function deviceName(hass, entityId) {
+  const reg = hass && hass.entities && hass.entities[entityId];
+  const dev = reg && reg.device_id && hass.devices && hass.devices[reg.device_id];
+  return dev ? dev.name_by_user || dev.name || "" : "";
+}
+function shortName(hass, entityId, devName) {
+  const st = hass.states[entityId];
+  const full = st && st.attributes.friendly_name || entityId;
+  if (devName && full.toLowerCase().startsWith(devName.toLowerCase() + " ")) {
+    const rest = full.slice(devName.length + 1);
+    return rest.charAt(0).toUpperCase() + rest.slice(1);
+  }
+  return full;
+}
+function deviceSiblings(hass, entityId, extra = []) {
+  const out = { sensors: [], switches: [], selects: [] };
+  if (!hass) return out;
+  const reg = hass.entities || {};
+  const mine = reg[entityId];
+  const ids = new Set(extra || []);
+  if (mine && mine.device_id) {
+    for (const [id, e] of Object.entries(reg)) {
+      if (id !== entityId && e.device_id === mine.device_id && !e.hidden) ids.add(id);
+    }
+  }
+  const devName = deviceName(hass, entityId);
+  const diag = (id) => reg[id] && reg[id].entity_category === "diagnostic" ? 1 : 0;
+  for (const id of [...ids].sort((a, b) => diag(a) - diag(b) || a.localeCompare(b))) {
+    const st = hass.states[id];
+    if (!st || st.state === "unavailable") continue;
+    const domain = id.split(".")[0];
+    const name = shortName(hass, id, devName);
+    if (domain === "sensor" || domain === "binary_sensor") {
+      const dc = st.attributes.device_class;
+      out.sensors.push({
+        id,
+        name,
+        value: st.state,
+        unit: st.attributes.unit_of_measurement || "",
+        deviceClass: dc || null,
+        icon: st.attributes.icon || SENSOR_ICONS[dc] || "mdi:information-outline"
+      });
+    } else if (domain === "switch") {
+      out.switches.push({ id, name, on: st.state === "on" });
+    } else if (domain === "select") {
+      out.selects.push({ id, name, value: st.state, options: st.attributes.options || [] });
+    }
+  }
+  return out;
+}
+var OPTION_NAMES = { bright: "Jasno", dim: "Przygaszone", off: "Wy\u0142.", on: "W\u0142.", low: "Niski", medium: "\u015Aredni", high: "Wysoki", auto: "Auto" };
+var optionName = (o) => OPTION_NAMES[String(o).toLowerCase()] || o;
+var findSensor = (sib, deviceClass) => sib.sensors.find((x) => x.deviceClass === deviceClass) || null;
+var fmtValue = (s) => {
+  const n2 = Number(s.value);
+  const v = Number.isFinite(n2) && s.value !== "" ? String(Math.round(n2 * 10) / 10) : s.value;
+  return `${escapeHtml(v)}${s.unit ? `<small>${s.unit === "%" ? "" : " "}${escapeHtml(s.unit)}</small>` : ""}`;
+};
+var SIBLING_STYLE = `
+  .tiles { display:grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap:8px; }
+  .tile { background: rgba(255,255,255,.05); border-radius:12px; padding:8px 10px; min-width:0; }
+  .tile .v { font-size:1.05rem; font-weight:500; white-space:nowrap; }
+  .tile .v small { font-size:.72rem; opacity:.7; font-weight:400; }
+  .tile .n { font-size:.72rem; opacity:.6; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:flex; gap:4px; align-items:center; }
+  .tile .n ha-icon { --mdc-icon-size:14px; }
+  .opts { display:flex; flex-direction:column; gap:6px; }
+  .opt { display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:.85rem; }
+  .opt .power { transform: scale(.8); transform-origin: right center; }
+  .sel { margin-top:4px; }
+  .sel .nm { font-size:.8rem; opacity:.75; margin-bottom:4px; }
+`;
+function siblingsHtml(sib, { skipSensors = [] } = {}) {
+  const sensors = sib.sensors.filter((s) => !skipSensors.includes(s.id)).slice(0, 6);
+  const parts = [];
+  if (sensors.length) {
+    parts.push(`<div class="label">Odczyty</div><div class="tiles">${sensors.map((s) => `<div class="tile" data-sensor="${escapeHtml(s.id)}"><div class="v">${fmtValue(s)}</div>
+        <div class="n"><ha-icon icon="${escapeHtml(s.icon)}"></ha-icon>${escapeHtml(s.name)}</div></div>`).join("")}</div>`);
+  }
+  if (sib.switches.length || sib.selects.length) {
+    parts.push(`<div class="label">Ustawienia</div><div class="opts">${sib.switches.map((s) => `<div class="opt"><span>${escapeHtml(s.name)}</span>
+        <button class="power ${s.on ? "on" : ""}" data-switch="${escapeHtml(s.id)}" aria-label="${escapeHtml(s.name)}"></button></div>`).join("")}${sib.selects.map((s) => `<div class="sel"><div class="nm">${escapeHtml(s.name)}</div><div class="chips">${s.options.map((o) => `<button data-select="${escapeHtml(s.id)}" data-option="${escapeHtml(o)}" class="${o === s.value ? "on" : ""}">${escapeHtml(optionName(o))}</button>`).join("")}</div></div>`).join("")}</div>`);
+  }
+  return parts.join("");
+}
+function bindSiblings(root, call) {
+  root.querySelectorAll("button[data-switch]").forEach((b) => b.addEventListener("click", () => call("switch", b.classList.contains("on") ? "turn_off" : "turn_on", { entity_id: b.dataset.switch })));
+  root.querySelectorAll("button[data-select]").forEach((b) => b.addEventListener("click", () => call("select", "select_option", { entity_id: b.dataset.select, option: b.dataset.option })));
+}
+
+// www/floorplan/modules/air.js
+var FAN_SPEED = 1;
+var FAN_OSCILLATE = 2;
+var MODE_NAMES2 = {
+  auto: "Auto",
+  sleep: "Sen",
+  silent: "Cichy",
+  night: "Noc",
+  manual: "R\u0119czny",
+  favorite: "Ulubiony",
+  turbo: "Turbo",
+  low: "Niski",
+  medium: "\u015Aredni",
+  mid: "\u015Aredni",
+  high: "Wysoki",
+  strong: "Mocny",
+  smart: "Smart",
+  normal: "Normalny",
+  baby: "Dziecko",
+  comfort: "Komfort",
+  eco: "Eco",
+  boost: "Boost",
+  away: "Poza domem",
+  home: "W domu"
+};
+var modeName = (m) => MODE_NAMES2[String(m).toLowerCase()] || String(m).charAt(0).toUpperCase() + String(m).slice(1);
+var isPurifier = (stateObj, conf) => /oczyszcz|purif|klarta|air ?pur|filtr/i.test(`${conf.name || ""} ${conf.entity} ${stateObj && stateObj.attributes.friendly_name || ""}`);
+function fanInfo(stateObj) {
+  const a = stateObj && stateObj.attributes || {};
+  const f = a.supported_features || 0;
+  return {
+    on: !!stateObj && stateObj.state === "on",
+    percentage: typeof a.percentage === "number" ? a.percentage : null,
+    step: a.percentage_step || 1,
+    speed: !!(f & FAN_SPEED),
+    oscillating: !!a.oscillating,
+    canOscillate: !!(f & FAN_OSCILLATE),
+    presets: a.preset_modes || [],
+    preset: a.preset_mode || null
+  };
+}
+function humidifierInfo(stateObj) {
+  const a = stateObj && stateObj.attributes || {};
+  return {
+    on: !!stateObj && stateObj.state === "on",
+    current: typeof a.current_humidity === "number" ? a.current_humidity : null,
+    target: typeof a.humidity === "number" ? a.humidity : null,
+    min: typeof a.min_humidity === "number" ? a.min_humidity : 30,
+    max: typeof a.max_humidity === "number" ? a.max_humidity : 80,
+    modes: a.available_modes || [],
+    mode: a.mode || null,
+    action: a.action || null
+  };
+}
+function currentHumidity(hass, conf) {
+  const info = humidifierInfo(hass && hass.states[conf.entity]);
+  if (info.current !== null) return { value: info.current, sensor: null };
+  const s = findSensor(deviceSiblings(hass, conf.entity, conf.related), "humidity");
+  return s && Number.isFinite(Number(s.value)) ? { value: Number(s.value), sensor: s.id } : { value: null, sensor: null };
+}
+var fanModule = {
+  badge(stateObj, conf, hass) {
+    if (!stateObj) return { icon: "mdi:help", active: false, pulse: false, unavailable: true };
+    const purifier = isPurifier(stateObj, conf);
+    const info = fanInfo(stateObj);
+    const pm = purifier && hass ? findSensor(deviceSiblings(hass, conf.entity, conf.related), "pm25") : null;
+    return {
+      icon: conf.icon || (purifier ? "mdi:air-purifier" : "mdi:fan"),
+      active: info.on,
+      pulse: false,
+      unavailable: stateObj.state === "unavailable",
+      anim: info.on && !purifier ? "spin" : null,
+      label: pm && pm.value !== "" ? `${Math.round(Number(pm.value))} \xB5g` : null
+    };
+  },
+  tap(ctx) {
+    const el = document.createElement("floorplan-fan-popup");
+    el.conf = ctx.conf;
+    el.hass = ctx.hass;
+    ctx.card.openPopup(el, ctx.anchor);
+  }
+};
+var humidifierModule = {
+  badge(stateObj, conf, hass) {
+    if (!stateObj) return { icon: "mdi:help", active: false, pulse: false, unavailable: true };
+    const cur = hass ? currentHumidity(hass, conf).value : humidifierInfo(stateObj).current;
+    return {
+      icon: conf.icon || "mdi:air-humidifier",
+      active: stateObj.state === "on",
+      pulse: false,
+      unavailable: stateObj.state === "unavailable",
+      label: cur === null ? null : `${Math.round(cur)}%`
+    };
+  },
+  tap(ctx) {
+    const el = document.createElement("floorplan-humidifier-popup");
+    el.conf = ctx.conf;
+    el.hass = ctx.hass;
+    ctx.card.openPopup(el, ctx.anchor);
+  }
+};
+registerModule("fan", fanModule);
+registerModule("humidifier", humidifierModule);
+var STYLE5 = BASE_STYLE + SIBLING_STYLE + `
+  .speed { display:flex; align-items:center; gap:10px; }
+  .speed input { flex:1; accent-color: var(--primary-color, #4fa3ff); margin:0; }
+  .speed .pct { width:38px; text-align:right; font-size:.8rem; opacity:.7; }
+  .temps { display:flex; align-items:center; justify-content:space-between; margin-top:14px; gap:10px; }
+  .cur { font-size:.8rem; opacity:.7; }
+  .cur b { display:block; font-size:1.4rem; font-weight:500; opacity:1; }
+  .set { display:flex; align-items:center; gap:10px; }
+  .set button { width:40px; height:40px; border-radius:50%; border:0; cursor:pointer; color:inherit; font-size:1.3rem;
+                background: rgba(255,255,255,.08); }
+  .target { font-size:2rem; font-weight:300; min-width:3.4ch; text-align:center; }
+  :host([data-off]) .temps, :host([data-off]) .speed { opacity:.45; }
+`;
+var AirPopup = typeof HTMLElement === "undefined" ? null : class extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+  }
+  set hass(hass) {
+    this._hass = hass;
+    this._render();
+  }
+  _call(domain, service, data = {}) {
+    Promise.resolve(this._hass.callService(domain, service, data)).catch((err) => console.warn(`floorplan-card: ${domain}.${service} failed`, err));
+  }
+  _head(name, sub, on) {
+    return `<div class="head"><h2>${escapeHtml(name)}<div class="sub">${escapeHtml(sub)}</div></h2>
+      <button class="power main ${on ? "on" : ""}" aria-label="W\u0142\u0105cz / wy\u0142\u0105cz"></button></div>`;
+  }
+  _bindCommon(domain, on) {
+    const root = this.shadowRoot;
+    root.querySelector(".power.main").addEventListener("click", () => this._call(domain, on ? "turn_off" : "turn_on", { entity_id: this.conf.entity }));
+    bindSiblings(root, (d, s, data) => this._call(d, s, data));
+  }
+};
+if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-fan-popup")) {
+  customElements.define("floorplan-fan-popup", class extends AirPopup {
+    _render() {
+      const st = this._hass.states[this.conf.entity];
+      const info = fanInfo(st);
+      const sib = deviceSiblings(this._hass, this.conf.entity, this.conf.related);
+      const key = JSON.stringify([info, sib, st && st.state]);
+      if (key === this._key || this._dragging) return;
+      this._key = key;
+      this.toggleAttribute("data-off", !info.on);
+      const name = this.conf.name || st && st.attributes.friendly_name || this.conf.entity;
+      const sub = !st ? "Niedost\u0119pny" : !info.on ? "Wy\u0142\u0105czony" : [info.preset && modeName(info.preset), info.percentage !== null && info.speed ? `${info.percentage}%` : null].filter(Boolean).join(" \xB7 ") || "W\u0142\u0105czony";
+      this.shadowRoot.innerHTML = `<style>${STYLE5}</style>
+        ${this._head(name, sub, info.on)}
+        ${info.presets.length ? `<div class="label">Tryb</div><div class="chips">${info.presets.map((p) => `<button data-preset="${escapeHtml(p)}" class="${info.on && p === info.preset ? "on" : ""}">${escapeHtml(modeName(p))}</button>`).join("")}</div>` : ""}
+        ${info.speed ? `<div class="label">Pr\u0119dko\u015B\u0107</div><div class="speed">
+          <input type="range" class="pct-in" min="0" max="100" step="${info.step}" value="${info.percentage || 0}" aria-label="Pr\u0119dko\u015B\u0107">
+          <span class="pct">${info.percentage || 0}%</span></div>` : ""}
+        ${info.canOscillate ? `<div class="label">Ruch</div><div class="opts"><div class="opt"><span>Oscylacja</span>
+          <button class="power osc ${info.oscillating ? "on" : ""}" aria-label="Oscylacja"></button></div></div>` : ""}
+        ${siblingsHtml(sib)}`;
+      this._bindCommon("fan", info.on);
+      const root = this.shadowRoot;
+      root.querySelectorAll("button[data-preset]").forEach((b) => b.addEventListener("click", () => this._call("fan", "set_preset_mode", { entity_id: this.conf.entity, preset_mode: b.dataset.preset })));
+      const range = root.querySelector(".pct-in");
+      if (range) {
+        range.addEventListener("pointerdown", () => this._dragging = true);
+        range.addEventListener("input", () => root.querySelector(".pct").textContent = `${range.value}%`);
+        range.addEventListener("change", () => {
+          this._dragging = false;
+          this._call("fan", "set_percentage", { entity_id: this.conf.entity, percentage: Number(range.value) });
+        });
+      }
+      const osc = root.querySelector(".osc");
+      if (osc) osc.addEventListener("click", () => this._call("fan", "oscillate", { entity_id: this.conf.entity, oscillating: !info.oscillating }));
+    }
+  });
+}
+if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-humidifier-popup")) {
+  customElements.define("floorplan-humidifier-popup", class extends AirPopup {
+    _render() {
+      const st = this._hass.states[this.conf.entity];
+      const info = humidifierInfo(st);
+      const cur = currentHumidity(this._hass, this.conf);
+      const sib = deviceSiblings(this._hass, this.conf.entity, this.conf.related);
+      const shown = this._pending != null ? this._pending : info.target;
+      const key = JSON.stringify([info, cur, sib, shown, st && st.state]);
+      if (key === this._key) return;
+      this._key = key;
+      this.toggleAttribute("data-off", !info.on);
+      const name = this.conf.name || st && st.attributes.friendly_name || this.conf.entity;
+      const act = { humidifying: "Nawil\u017Ca", drying: "Osusza", idle: "Czeka", off: "Wy\u0142\u0105czony" };
+      const sub = !st ? "Niedost\u0119pny" : !info.on ? "Wy\u0142\u0105czony" : [info.mode && modeName(info.mode), info.action && act[info.action]].filter(Boolean).join(" \xB7 ") || "W\u0142\u0105czony";
+      this.shadowRoot.innerHTML = `<style>${STYLE5}</style>
+        ${this._head(name, sub, info.on)}
+        <div class="temps">
+          <div class="cur">Wilgotno\u015B\u0107<b>${cur.value === null ? "\u2013" : `${Math.round(cur.value)}%`}</b></div>
+          ${shown === null ? "" : `<div class="set">
+            <button class="minus" aria-label="Mniej">\u2212</button><span class="target">${shown}%</span>
+            <button class="plus" aria-label="Wi\u0119cej">+</button></div>`}
+        </div>
+        ${info.modes.length ? `<div class="label">Tryb</div><div class="chips">${info.modes.map((m) => `<button data-mode="${escapeHtml(m)}" class="${info.on && m === info.mode ? "on" : ""}">${escapeHtml(modeName(m))}</button>`).join("")}</div>` : ""}
+        ${siblingsHtml(sib, { skipSensors: cur.sensor ? [cur.sensor] : [] })}`;
+      this._bindCommon("humidifier", info.on);
+      const root = this.shadowRoot;
+      const bump = (dir) => {
+        const base = this._pending != null ? this._pending : info.target;
+        this._pending = Math.max(info.min, Math.min(info.max, base + dir * 5));
+        this._render();
+        clearTimeout(this._timer);
+        this._timer = setTimeout(() => {
+          const h = this._pending;
+          this._pending = null;
+          this._call("humidifier", "set_humidity", { entity_id: this.conf.entity, humidity: h });
+        }, 700);
+      };
+      const minus = root.querySelector(".minus");
+      if (minus) {
+        minus.addEventListener("click", () => bump(-1));
+        root.querySelector(".plus").addEventListener("click", () => bump(1));
+      }
+      root.querySelectorAll("button[data-mode]").forEach((b) => b.addEventListener("click", () => this._call("humidifier", "set_mode", { entity_id: this.conf.entity, mode: b.dataset.mode })));
+    }
+  });
+}
+
 // www/floorplan/floorplan-card.js
 var HOLD_MS = 500;
 var CARD_STYLE = `
@@ -2024,6 +2353,7 @@ var CARD_STYLE = `
   .badge .lbl { position:absolute; top:100%; left:50%; transform:translateX(-50%); margin-top:3px; padding:1px 6px;
                 border-radius:8px; background:rgba(20,24,30,.88); color:#e6e9ee; font:600 11px/1.4 system-ui, sans-serif;
                 white-space:nowrap; pointer-events:none; }
+  .badge.anim-spin ha-icon { animation: fp-spin 1.4s linear infinite; }
   .badge.anim-clean ha-icon { animation: fp-wiggle 1.1s ease-in-out infinite; }
   .badge.anim-clean::before { content:''; position:absolute; inset:-6px; border-radius:50%;
                 border:2px dashed var(--primary-color, #4fa3ff); animation: fp-spin 4s linear infinite; }
@@ -2441,6 +2771,7 @@ var FloorplanCard = class extends HTMLElement {
       btn.classList.toggle("muted", !!b.muted);
       btn.classList.toggle("colored", !!(b.active && b.color));
       btn.classList.toggle("anim-clean", b.anim === "clean");
+      btn.classList.toggle("anim-spin", b.anim === "spin");
       btn.classList.toggle("flat", !!b.flat);
       btn.classList.toggle("selected", !!this._selected && this._selected.has(conf.entity));
       let lbl = btn.querySelector(".lbl");
