@@ -69,6 +69,20 @@ otwierają popup z paskiem „teraz gra” i ostatnio odtwarzanymi playlistami.
   wciąga je z powrotem. Grupowanie działa w 2D i 3D (w 3D liczy się na nowo po
   obróceniu widoku) oraz po zmianie szerokości karty, więc na telefonie łączy
   więcej ikon niż na monitorze.
+- **Bliźniak 3D (`twin: /local/mieszkanie.sh3d`):** przycisk **Bliźniak** buduje
+  mieszkanie w WebGL (three.js) prosto z pliku Sweet Home 3D. Nie trzeba niczego
+  eksportować. Bliźniak ma podłogi z teksturami (parkiet, płytki), ściany w
+  kolorach z modelu z prawdziwymi otworami drzwi i okien oraz wszystkie meble,
+  lampy, drzwi i okna jako modele 3D z materiałami. Ma też cienie. Ikony encji
+  stoją w scenie i działają jak zwykle. Włączone światła z HA świecą w swoim
+  kolorze. Widok obraca się przeciąganiem, przybliża kółkiem lub szczypnięciem,
+  a dwoma palcami się przesuwa. Przyciski Wysokie/Średnie/Niskie przycinają
+  ściany, a z nimi drzwi i okna. Pierwszy kadr jest ustawiony jak widok z
+  lotu ptaka zapisany w Sweet Home.
+  Plik `.sh3d` wrzuć do `/config/www/` (np. przez File editor albo Samba) i
+  wpisz `/local/nazwa.sh3d` w „Opcjach” edytora. three.js jest w osobnym pliku
+  `floorplan-twin.js` (~600 kB, HACS pobiera go razem z kartą). Wczytuje się
+  dopiero po kliknięciu **Bliźniak**, więc zwykły plan się nie spowalnia.
 - **Oczyszczacz powietrza / wiatrak (`fan.*`, np. Klarta przez Tuya):** ikona
   pokazuje PM2.5, gdy urządzenie ma taki czujnik (zwykły wiatrak się kręci).
   Popup: wł./wył., tryby (Auto, Sen, Ręczny…), prędkość, oscylacja.
@@ -130,8 +144,8 @@ karty SD) – dla RPi używaj przełącznika pomocnika i blueprintu.
 
 **Nie widzisz nowych funkcji po aktualizacji?** Przeglądarka i aplikacja HA
 mocno trzymają stary plik karty w pamięci podręcznej. Sprawdź wersję: w
-edytorze karty, w prawym górnym rogu (np. `v0.3.0`), albo w konsoli
-przeglądarki (napis `FLOORPLAN-CARD 0.3.0`). Jeśli jest starsza:
+edytorze karty, w prawym górnym rogu (np. `v0.4.0`), albo w konsoli
+przeglądarki (napis `FLOORPLAN-CARD 0.4.0`). Jeśli jest starsza:
 HACS → Floorplan Card → ⋮ → **Redownload**. Potem zrób twarde odświeżenie
 (Ctrl+Shift+R). W aplikacji mobilnej: Ustawienia → Companion app →
 Debugowanie → **Wyczyść pamięć podręczną ramek**.
@@ -164,7 +178,8 @@ python3 tools/sh3d_to_plan.py ~/model.sh3d -o www/floorplan/plan.json \
 
 ## 2. Instalacja ręczna (bez HACS)
 
-1. Skopiuj `dist/floorplan-card.js` do `/config/www/floorplan/`. Jeśli
+1. Skopiuj `dist/floorplan-card.js` (i `dist/floorplan-twin.js`, jeśli chcesz
+   bliźniaka) do `/config/www/floorplan/`. Jeśli
    używasz `plan: URL` zamiast edytora, skopiuj tam też `plan.json`.
 2. Wejdź w **Ustawienia → Pulpity → ⋮ → Zasoby → Dodaj zasób**:
    - URL: `/local/floorplan/floorplan-card.js?v=1`
@@ -203,7 +218,11 @@ entities:
 | `entities[].type` | wymuszenie modułu: `speaker` albo `default` |
 | `entities[].power_entity` | głośniki: `input_boolean` lub `switch` blokady albo zasilania (patrz „Przełącznik głośnika i blokada na noc”) |
 | `entities[].rooms` | odkurzacz: `{ id_pokoju_planu: id_segmentu }`, nadpisuje łączenie po nazwie |
-| `view` | domyślny widok: `2d` (domyślnie) albo `3d` |
+| `view` | domyślny widok: `2d` (domyślnie), `3d` albo `twin` |
+| `twin` | URL pliku `.sh3d` dla bliźniaka 3D, np. `/local/mieszkanie.sh3d` |
+| `twin_shadows` | `false` wyłącza cienie w bliźniaku (szybciej na słabych tabletach) |
+| `twin_script` | własny adres `floorplan-twin.js`, gdy nie leży obok pliku karty |
+| `entities[].z` | wysokość ikony nad podłogą w bliźniaku, w cm (domyślnie `110`) |
 | `walls` | domyślna wysokość ścian w 3D: `high`, `medium` (domyślnie) albo `low` |
 | `group` | `true` łączy ikony leżące blisko siebie w jedną „kroplę” z licznikiem; klik rozlewa ją na pojedyncze ikony (tylko widok 2D) |
 | `furniture` | `false` ukrywa meble z modelu, `boxes` rysuje je jako proste bryły bez kształtów z modeli 3D (domyślnie pokazane z kształtami) |

@@ -620,6 +620,61 @@ try {
     assert.deepEqual(emptyErrors, []);
   });
 
+  // Digital twin: three.js scene built from a small generated .sh3d (models, textures, openings).
+  const twinFile = path.join((await import('node:fs')).mkdtempSync(path.join((await import('node:os')).tmpdir(), 'twin-')), 't.sh3d');
+  (await import('node:child_process')).execFileSync('python3', [path.join(root, 'tests/fixtures/make_sh3d.py'), twinFile, 'Home.xml', 'twin']);
+  const twin = await browser.newPage({ viewport: { width: 1000, height: 900 } });
+  const twinErrors = [];
+  twin.on('pageerror', (e) => twinErrors.push(e.message));
+  await twin.route((u) => new URL(u).pathname === '/twin-test.sh3d', (r) => r.fulfill({ path: twinFile, contentType: 'application/octet-stream' }));
+  if (DIST) {
+    const twinDist = (await import('node:fs')).readFileSync(path.join(root, 'dist/floorplan-twin.js'), 'utf8');
+    await twin.route('**/www/floorplan/floorplan-twin.js*', (r) => r.fulfill({ body: twinDist, contentType: 'text/javascript' }));
+  }
+  await twin.goto(`${base}?twin=/twin-test.sh3d`);
+  await twin.evaluate(() => localStorage.removeItem('floorplan-card-view'));
+  await check('twin: Sweet Home model rebuilt in WebGL with badges on top', async () => {
+    await card(twin, '.v-twin').click();
+    await card(twin, '.twin-host canvas').waitFor({ timeout: 5000 });
+    await twin.waitForFunction(() => {
+      const c = document.querySelector('floorplan-card');
+      const t = c._twin && c._twin.api;
+      return t && !c.shadowRoot.querySelector('.twin-status').textContent && t.info().pieces > 0;
+    }, null, { timeout: 30000 });
+    const info = await twin.evaluate(() => document.querySelector('floorplan-card')._twin.api.info());
+    assert.equal(info.floors, 2);
+    assert.equal(info.pieces, 6, 'sofa, chest, table, lamp, door, window');
+    assert.ok(info.walls >= 5, `walls ${info.walls}`);
+    assert.ok(info.lights >= 1, 'a light that is on in HA lights the twin');
+    assert.ok(await card(twin, '.stage.istwin').count() === 1);
+    assert.equal(await card(twin, '.v-twin.on').count(), 1);
+    // Badges follow projected points (px), and stay inside the stage.
+    const pos = () => twin.evaluate(() => {
+      const root = document.querySelector('floorplan-card').shadowRoot;
+      const st = root.querySelector('.stage').getBoundingClientRect();
+      return [...root.querySelectorAll('.scene > .badge')].map((b) => {
+        const r = b.getBoundingClientRect();
+        return { left: b.style.left, x: r.left + r.width / 2 - st.left, y: r.top + r.height / 2 - st.top, w: st.width, h: st.height };
+      });
+    });
+    const before = await pos();
+    assert.ok(before.every((b) => b.left.endsWith('px')), 'pixel positions');
+    assert.ok(before.every((b) => b.x > 0 && b.x < b.w && b.y > 0 && b.y < b.h), 'inside the stage');
+    if (shots) await twin.screenshot({ path: path.join(shots, 'twin.png') });
+    // Rotating turns the camera: the badges move with the home.
+    await card(twin, '.v-rot[data-dir="1"]').click();
+    await twin.waitForTimeout(700);
+    const after = await pos();
+    assert.ok(after.some((b, i) => Math.hypot(b.x - before[i].x, b.y - before[i].y) > 20), 'badges follow the camera');
+    // Lower walls rebuild the wall meshes; back to 2D puts the badges back on the plan.
+    await card(twin, '.v-level[data-level="low"]').click();
+    assert.equal(await card(twin, '.v-level.on').getAttribute('data-level'), 'low');
+    await card(twin, '.v-mode').click();
+    assert.equal(await card(twin, '.stage.istwin').count(), 0);
+    assert.ok((await pos()).every((b) => b.left.endsWith('%')));
+    assert.deepEqual(twinErrors, []);
+  });
+
   await browser.close();
 } finally {
   server.kill();

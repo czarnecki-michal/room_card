@@ -9,10 +9,15 @@ async function inflateRaw(bytes) {
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
-export async function readZipEntry(buffer, name) {
+// Central directory of a ZIP: Map name -> { method, compSize, local }.
+const ZIP_INDEX = new WeakMap();
+export function zipIndex(buffer) {
+  if (ZIP_INDEX.has(buffer)) return ZIP_INDEX.get(buffer);
+  const index = new Map();
+  ZIP_INDEX.set(buffer, index);
   const bytes = new Uint8Array(buffer);
   const view = new DataView(buffer);
-  if (bytes.length < 22) return null;
+  if (bytes.length < 22) return index;
   let eocd = -1;
   for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 22 - 65535); i--) {
     if (view.getUint32(i, true) === 0x06054b50) {
@@ -20,29 +25,33 @@ export async function readZipEntry(buffer, name) {
       break;
     }
   }
-  if (eocd < 0) return null;
+  if (eocd < 0) return index;
   const count = view.getUint16(eocd + 10, true);
   let p = view.getUint32(eocd + 16, true);
   const decoder = new TextDecoder();
   for (let i = 0; i < count && p + 46 <= bytes.length; i++) {
-    if (view.getUint32(p, true) !== 0x02014b50) return null;
+    if (view.getUint32(p, true) !== 0x02014b50) break;
     const method = view.getUint16(p + 10, true);
     const compSize = view.getUint32(p + 20, true);
     const nameLen = view.getUint16(p + 28, true);
     const extraLen = view.getUint16(p + 30, true);
     const commentLen = view.getUint16(p + 32, true);
     const local = view.getUint32(p + 42, true);
-    const entryName = decoder.decode(bytes.subarray(p + 46, p + 46 + nameLen));
-    if (entryName === name) {
-      const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
-      const data = bytes.subarray(start, start + compSize);
-      if (method === 0) return data.slice();
-      if (method === 8) return inflateRaw(data);
-      throw new Error(`Nieobsługiwana kompresja ZIP (${method})`);
-    }
+    index.set(decoder.decode(bytes.subarray(p + 46, p + 46 + nameLen)), { method, compSize, local });
     p += 46 + nameLen + extraLen + commentLen;
   }
-  return null;
+  return index;
+}
+
+export async function readZipEntry(buffer, name) {
+  const e = zipIndex(buffer).get(name);
+  if (!e) return null;
+  const view = new DataView(buffer);
+  const start = e.local + 30 + view.getUint16(e.local + 26, true) + view.getUint16(e.local + 28, true);
+  const data = new Uint8Array(buffer, start, e.compSize);
+  if (e.method === 0) return data.slice();
+  if (e.method === 8) return inflateRaw(data);
+  throw new Error(`Nieobsługiwana kompresja ZIP (${e.method})`);
 }
 
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
@@ -54,7 +63,7 @@ function decodeXml(text) {
   });
 }
 
-function attrs(src) {
+export function attrs(src) {
   const out = {};
   for (const m of src.matchAll(/([\w:-]+)\s*=\s*(?:'([^']*)'|"([^"]*)")/g)) {
     out[m[1]] = decodeXml(m[2] ?? m[3]);
@@ -65,6 +74,7 @@ function attrs(src) {
 const num = (a, key, def = 0) => (a[key] === undefined ? def : Number(a[key]));
 const r1 = (v) => Math.round(v * 10) / 10;
 const WINDOW_RE = /okno|window/i;
+const FURNITURE_TAGS = new Set(['pieceOfFurniture', 'light', 'shelfUnit']);
 
 export function polygonCentroid(points) {
   let area = 0;
@@ -155,7 +165,7 @@ export function extractPlan(xml, names = {}) {
         width: r1(num(a, 'width')), depth: r1(num(a, 'depth')),
         angle: num(a, 'angle'),
       });
-    } else if ((tag === 'pieceOfFurniture' || tag === 'light') && a.visible !== 'false') {
+    } else if (FURNITURE_TAGS.has(tag) && a.visible !== 'false') {
       furniture.push(furniturePiece(a, tag === 'light'));
     }
   }
@@ -188,7 +198,7 @@ export function extractPlan(xml, names = {}) {
 // Sweet Home model references of the furniture, in the order extractPlan lists the pieces.
 export function furnitureModels(xml) {
   const out = [];
-  for (const m of xml.matchAll(/<(pieceOfFurniture|light)\b([^>]*?)\/?>/g)) {
+  for (const m of xml.matchAll(/<(pieceOfFurniture|light|shelfUnit)\b([^>]*?)\/?>/g)) {
     const a = attrs(m[2]);
     if (a.visible === 'false') continue;
     out.push({

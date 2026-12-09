@@ -45,10 +45,60 @@ MODELS_XML = XML.replace(
     "</home>",
 )
 
+
+def png(w, h, rgb):
+    """A plain-colour PNG (floor and model textures for the twin fixture)."""
+    import struct
+    import zlib
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+
+    raw = b"".join(b"\0" + bytes(rgb) * w for _ in range(h))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+
+
+# A small home where the demo's entities are (x 1100..1800, y 400..1600), for the twin view:
+# textured and coloured floors, coloured walls with a door and a window, textured and plain models.
+TWIN_XML = (
+    "<?xml version='1.0'?><home version='7400' wallHeight='250.0'>"
+    "<environment groundColor='00A8A8A8'/>"
+    "<camera attribute='topCamera' x='1450' y='2600' z='1400' yaw='0' pitch='0.7'/>"
+    "<room id='r1' name='Salon'><texture attribute='floorTexture' width='100' height='100' image='tex/floor'/>"
+    "<point x='1100' y='1000'/><point x='1800' y='1000'/><point x='1800' y='1600'/><point x='1100' y='1600'/></room>"
+    "<room id='r2' name='Sypialnia' floorColor='FF8899AA'>"
+    "<point x='1100' y='400'/><point x='1800' y='400'/><point x='1800' y='1000'/><point x='1100' y='1000'/></room>"
+    + "".join(
+        f"<wall id='w{i}' {'wallAtStart=\'w\' ' if i > 1 else ''}wallAtEnd='w' xStart='{a}' yStart='{b}' xEnd='{c}' yEnd='{d}'"
+        f" height='250' thickness='10' leftSideColor='FFE6DDCF' rightSideColor='FFB0C4DE'/>"
+        for i, (a, b, c, d) in enumerate([(1100, 400, 1800, 400), (1800, 400, 1800, 1600), (1800, 1600, 1100, 1600),
+                                          (1100, 1600, 1100, 400), (1100, 1000, 1800, 1000)], 1))
+    + "<doorOrWindow name='Drzwi' catalogId='eTeks#door' model='1' x='1450' y='1000' width='90' depth='10' height='210'/>"
+    "<doorOrWindow name='Okno' model='1' x='1450' y='400' elevation='90' width='120' depth='10' height='120'/>"
+    "<pieceOfFurniture name='Sofa' model='3/sofa.obj' x='1400' y='1450' width='200' depth='90' height='80'>"
+    "<material name='fabric' color='FFCC5500'/></pieceOfFurniture>"
+    "<pieceOfFurniture name='Komoda' model='3/sofa.obj' x='1650' y='1150' width='120' depth='50' height='90' color='FF33AA33'/>"
+    "<pieceOfFurniture name='Stół' model='1' x='1300' y='1200' width='120' depth='80' height='75' modelMirrored='true'/>"
+    "<light name='Lampa' model='2/m.dae' x='1500' y='700' elevation='200' width='40' depth='40' height='20' power='0.5'>"
+    "<lightSource x='0.5' y='0.5' z='0.5' color='00FFFFFF' diameter='0.2'/></light>"
+    "</home>"
+)
+
+# Two materials, one textured (map_Kd next to the model), one plain.
+SOFA_OBJ = "mtllib sofa.mtl\n" + L_OBJ.replace("f 1 2 3 4 5 6", "usemtl fabric\nf 1 2 3 4 5 6").replace(
+    "f 7 8 9 10 11 12", "usemtl wood\nf 7 8 9 10 11 12") + "\n"
+SOFA_MTL = "newmtl fabric\nKd 0.8 0.8 0.8\nmap_Kd fabric.png\n\nnewmtl wood\nKd 0.5 0.3 0.1\n"
+
 entry = sys.argv[2] if len(sys.argv) > 2 else "Home.xml"
-models = len(sys.argv) > 3 and sys.argv[3] == "models"
+mode = sys.argv[3] if len(sys.argv) > 3 else ""
 with zipfile.ZipFile(sys.argv[1], "w", compression=zipfile.ZIP_DEFLATED) as z:
-    z.writestr(entry, MODELS_XML if models else XML)
-    if models:
+    z.writestr(entry, {"models": MODELS_XML, "twin": TWIN_XML}.get(mode, XML))
+    if mode in ("models", "twin"):
         z.writestr("1", L_OBJ)
         z.writestr("2/m.dae", DAE)
+    if mode == "twin":
+        z.writestr("tex/floor", png(4, 4, (150, 110, 70)))
+        z.writestr("3/sofa.obj", SOFA_OBJ)
+        z.writestr("3/sofa.mtl", SOFA_MTL)
+        z.writestr("3/fabric.png", png(2, 2, (200, 200, 220)))

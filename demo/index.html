@@ -26,6 +26,9 @@
         this.style.cssText += ';display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;font-size:18px;line-height:1'; }
     });
   </script>
+  <!-- Unbundled sources: the twin view imports three.js by name. -->
+  <script type="importmap">{ "imports": { "three": "../node_modules/three/build/three.module.js",
+    "three/addons/": "../node_modules/three/examples/jsm/" } }</script>
   <script src="fake-hass.js"></script>
   <script type="module" src="../www/floorplan/floorplan-card.js"></script>
 </head>
@@ -41,6 +44,7 @@
     card.setConfig(params.get('empty') ? { entities: [] } : {
       ...planSource,
       debug: true,
+      ...(params.get('twin') ? { twin: params.get('twin') } : {}),
       entities: [
         { entity: 'media_player.salon', x: 1420, y: 1380, name: 'Salon', power_entity: 'input_boolean.glosnik_salon' },
         { entity: 'media_player.satellite1', x: 1455, y: 560 },

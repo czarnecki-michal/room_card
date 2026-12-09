@@ -5,7 +5,9 @@ export const WALL_LEVELS = { high: 1, medium: 0.38, low: 0.12 };
 export const LEVEL_NAMES = { high: 'Wysokie', medium: 'Średnie', low: 'Niskie' };
 
 // Vertical extent of an opening in cm: doors and balcony windows reach the floor.
+// An explicit { bottom, top } (the twin reads it from Sweet Home) wins over the guess.
 export function openingSpan(o, wallHeight) {
+  if (typeof o.bottom === 'number' && typeof o.top === 'number') return { bottom: o.bottom, top: Math.min(o.top, wallHeight) };
   const name = String(o.name || '').toLowerCase();
   if (o.kind === 'door' || /balkon|drzwi|door/.test(name)) return { bottom: 0, top: Math.min(210, wallHeight * 0.85) };
   return { bottom: 90, top: Math.min(220, wallHeight * 0.9) };

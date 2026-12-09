@@ -454,7 +454,7 @@ var init_registry = __esm({
 var CARD_VERSION;
 var init_version = __esm({
   "www/floorplan/version.js"() {
-    CARD_VERSION = "0.3.0";
+    CARD_VERSION = "0.4.0";
   }
 });
 
@@ -1127,10 +1127,13 @@ async function inflateRaw(bytes) {
   const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
-async function readZipEntry(buffer, name) {
+function zipIndex(buffer) {
+  if (ZIP_INDEX.has(buffer)) return ZIP_INDEX.get(buffer);
+  const index = /* @__PURE__ */ new Map();
+  ZIP_INDEX.set(buffer, index);
   const bytes = new Uint8Array(buffer);
   const view = new DataView(buffer);
-  if (bytes.length < 22) return null;
+  if (bytes.length < 22) return index;
   let eocd = -1;
   for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 22 - 65535); i--) {
     if (view.getUint32(i, true) === 101010256) {
@@ -1138,29 +1141,32 @@ async function readZipEntry(buffer, name) {
       break;
     }
   }
-  if (eocd < 0) return null;
+  if (eocd < 0) return index;
   const count = view.getUint16(eocd + 10, true);
   let p = view.getUint32(eocd + 16, true);
   const decoder = new TextDecoder();
   for (let i = 0; i < count && p + 46 <= bytes.length; i++) {
-    if (view.getUint32(p, true) !== 33639248) return null;
+    if (view.getUint32(p, true) !== 33639248) break;
     const method = view.getUint16(p + 10, true);
     const compSize = view.getUint32(p + 20, true);
     const nameLen = view.getUint16(p + 28, true);
     const extraLen = view.getUint16(p + 30, true);
     const commentLen = view.getUint16(p + 32, true);
     const local = view.getUint32(p + 42, true);
-    const entryName = decoder.decode(bytes.subarray(p + 46, p + 46 + nameLen));
-    if (entryName === name) {
-      const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
-      const data = bytes.subarray(start, start + compSize);
-      if (method === 0) return data.slice();
-      if (method === 8) return inflateRaw(data);
-      throw new Error(`Nieobs\u0142ugiwana kompresja ZIP (${method})`);
-    }
+    index.set(decoder.decode(bytes.subarray(p + 46, p + 46 + nameLen)), { method, compSize, local });
     p += 46 + nameLen + extraLen + commentLen;
   }
-  return null;
+  return index;
+}
+async function readZipEntry(buffer, name) {
+  const e = zipIndex(buffer).get(name);
+  if (!e) return null;
+  const view = new DataView(buffer);
+  const start = e.local + 30 + view.getUint16(e.local + 26, true) + view.getUint16(e.local + 28, true);
+  const data = new Uint8Array(buffer, start, e.compSize);
+  if (e.method === 0) return data.slice();
+  if (e.method === 8) return inflateRaw(data);
+  throw new Error(`Nieobs\u0142ugiwana kompresja ZIP (${e.method})`);
 }
 function decodeXml(text) {
   return text.replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (m, e) => {
@@ -1266,7 +1272,7 @@ function extractPlan(xml, names = {}) {
         depth: r12(num(a, "depth")),
         angle: num(a, "angle")
       });
-    } else if ((tag === "pieceOfFurniture" || tag === "light") && a.visible !== "false") {
+    } else if (FURNITURE_TAGS.has(tag) && a.visible !== "false") {
       furniture.push(furniturePiece(a, tag === "light"));
     }
   }
@@ -1293,7 +1299,7 @@ function extractPlan(xml, names = {}) {
 }
 function furnitureModels(xml) {
   const out = [];
-  for (const m of xml.matchAll(/<(pieceOfFurniture|light)\b([^>]*?)\/?>/g)) {
+  for (const m of xml.matchAll(/<(pieceOfFurniture|light|shelfUnit)\b([^>]*?)\/?>/g)) {
     const a = attrs(m[2]);
     if (a.visible === "false") continue;
     out.push({
@@ -1352,15 +1358,17 @@ async function sh3dToPlan(buffer, names = {}, { shapes = false, onProgress } = {
   if (shapes) await addFurnitureShapes(plan, xml, buffer, { onProgress });
   return plan;
 }
-var NOT_SH3D, ENTITIES, num, r12, WINDOW_RE;
+var NOT_SH3D, ZIP_INDEX, ENTITIES, num, r12, WINDOW_RE, FURNITURE_TAGS;
 var init_sh3d = __esm({
   "www/floorplan/sh3d.js"() {
     init_model_outline();
     NOT_SH3D = "To nie jest plik Sweet Home 3D (brak Home.xml)";
+    ZIP_INDEX = /* @__PURE__ */ new WeakMap();
     ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
     num = (a, key, def = 0) => a[key] === void 0 ? def : Number(a[key]);
     r12 = (v) => Math.round(v * 10) / 10;
     WINDOW_RE = /okno|window/i;
+    FURNITURE_TAGS = /* @__PURE__ */ new Set(["pieceOfFurniture", "light", "shelfUnit"]);
   }
 });
 
@@ -1461,6 +1469,8 @@ var init_floorplan_card_editor = __esm({
   .status { opacity:.7; font-size:.9rem; }
   .ver { margin-left:auto; opacity:.45; font-size:.75rem; }
   .opt { display:flex; align-items:center; gap:8px; font-size:.9rem; cursor:pointer; }
+  .twin-opt { margin-top:8px; }
+  .twin-opt input { flex:1; min-width:0; }
   .error { color: var(--error-color, #ff6b6b); font-size:.9rem; }
   .preview { position:relative; border-radius:12px; overflow:hidden; background:#1b2027; touch-action:none; }
   .preview svg { display:block; width:100%; height:auto; }
@@ -1553,6 +1563,8 @@ var init_floorplan_card_editor = __esm({
         <h4>Opcje</h4>
         <label class="opt"><input type="checkbox" class="opt-group" ${cfg.group ? "checked" : ""}>
           Grupuj ikony le\u017C\u0105ce blisko siebie (klikni\u0119cie rozwija grup\u0119)</label>
+        <label class="opt twin-opt"><span>Bli\u017Aniak 3D</span><input type="text" class="opt-twin" value="${escapeHtml(cfg.twin || "")}"
+          placeholder="/local/mieszkanie.sh3d (plik z Sweet Home w /config/www)"></label>
         <h4>Encje</h4>
         <div class="ents">${cfg.entities.map((e, i) => `<div class="ent" data-i="${i}">
               <ha-icon icon="${escapeHtml(this._iconFor(e))}"></ha-icon>
@@ -1602,6 +1614,13 @@ var init_floorplan_card_editor = __esm({
             const next = { ...this._config };
             if (e.target.checked) next.group = true;
             else delete next.group;
+            this._fire(next, false);
+          });
+          root.querySelector(".opt-twin").addEventListener("change", (e) => {
+            const next = { ...this._config };
+            const v = e.target.value.trim();
+            if (v) next.twin = v;
+            else delete next.twin;
             this._fire(next, false);
           });
           root.querySelectorAll(".room-name").forEach((input) => {
@@ -1790,6 +1809,7 @@ init_registry();
 var WALL_LEVELS = { high: 1, medium: 0.38, low: 0.12 };
 var LEVEL_NAMES = { high: "Wysokie", medium: "\u015Arednie", low: "Niskie" };
 function openingSpan(o, wallHeight) {
+  if (typeof o.bottom === "number" && typeof o.top === "number") return { bottom: o.bottom, top: Math.min(o.top, wallHeight) };
   const name = String(o.name || "").toLowerCase();
   if (o.kind === "door" || /balkon|drzwi|door/.test(name)) return { bottom: 0, top: Math.min(210, wallHeight * 0.85) };
   return { bottom: 90, top: Math.min(220, wallHeight * 0.9) };
@@ -3287,7 +3307,23 @@ var CARD_STYLE = `
   .walls3d { display:none; }
   .view-ctl { position:absolute; top:8px; left:8px; display:flex; gap:6px; z-index:2; }
   .view-ctl .v3d { display:none; gap:4px; padding:3px; border-radius:12px; background:rgba(24,29,36,.85); }
-  .stage.is3d .view-ctl .v3d { display:flex; }
+  .stage.is3d .view-ctl .v3d, .stage.istwin .view-ctl .v3d { display:flex; }
+  .view-ctl .v-twin.on { background: var(--primary-color, #4fa3ff); color:#fff; border-color:transparent; }
+  /* Digital twin: the three.js canvas under the badges, which follow the projected points. */
+  .twin-host { display:none; }
+  .stage.istwin { aspect-ratio: var(--ar); overflow:hidden; touch-action:none;
+                  background: radial-gradient(ellipse at 50% 40%, #26303b, #14181d 75%); }
+  @media (max-width: 600px) { .stage.istwin { aspect-ratio: 0.95; } }
+  .stage.istwin .twin-host { display:block; position:absolute; inset:0; }
+  .twin-host canvas { display:block; width:100%; height:100%; cursor:grab; }
+  .twin-host canvas:active { cursor:grabbing; }
+  .stage.istwin .scene { position:absolute; inset:0; pointer-events:none; }
+  .stage.istwin .scene > svg, .stage.istwin .walls3d, .stage.istwin .rlabel { display:none; }
+  .stage.istwin .scene > .badge { pointer-events:auto; }
+  .stage.istwin .badge.behind { display:none; }
+  .twin-status { position:absolute; left:50%; bottom:12px; transform:translateX(-50%); padding:5px 12px; border-radius:12px;
+                 background:rgba(20,24,30,.88); color:#cfd6de; font:500 12px system-ui, sans-serif; pointer-events:none; }
+  .twin-status:empty { display:none; }
   .view-ctl button { font:600 12px system-ui, sans-serif; color:#cfd6de; border:1px solid rgba(255,255,255,.14);
                      background:rgba(32,39,48,.88); border-radius:10px; padding:6px 9px; cursor:pointer; }
   .view-ctl .v3d button { border:0; background:none; padding:5px 8px; border-radius:9px; }
@@ -3439,6 +3475,8 @@ var FloorplanCard = class extends HTMLElement {
   _render() {
     const stage = this.shadowRoot.querySelector(".stage");
     this._clearGroups();
+    this._twinShown = false;
+    if (this._twin && this._twin.url !== this._config.twin) this._disposeTwin();
     this._vb = null;
     this._groupKey = null;
     const glows = this._config.entities.filter((c) => typeof moduleFor(c).glow === "function").map((c) => ({ id: c.entity, x: c.x, y: c.y }));
@@ -3494,12 +3532,13 @@ var FloorplanCard = class extends HTMLElement {
       }
       const c = this._config;
       this._view = {
-        mode: saved.mode || (c.view === "3d" ? "3d" : "2d"),
+        mode: saved.mode || (["3d", "twin"].includes(c.view) ? c.view : "2d"),
         level: saved.level || (WALL_LEVELS[c.walls] ? c.walls : "medium"),
         rot: typeof saved.rot === "number" ? saved.rot : -30,
         tilt: typeof saved.tilt === "number" ? saved.tilt : 50
       };
     }
+    if (this._view.mode === "twin" && !this._config.twin) this._view.mode = "3d";
     return this._view;
   }
   _saveView() {
@@ -3513,13 +3552,20 @@ var FloorplanCard = class extends HTMLElement {
     stage.style.setProperty("--ar", `${Math.max(vb.w / vb.h, 1.25).toFixed(3)}`);
     const ctl = document.createElement("div");
     ctl.className = "view-ctl";
-    ctl.innerHTML = `<button class="v-mode" title="Widok 2D / 3D"></button>
+    ctl.innerHTML = `<button class="v-mode" title="Widok 2D / 3D"></button>${this._config.twin ? '<button class="v-twin" title="Bli\u017Aniak: model 3D z Sweet Home">Bli\u017Aniak</button>' : ""}
       <span class="v3d">${Object.keys(WALL_LEVELS).map((l) => `<button class="v-level" data-level="${l}" title="\u015Aciany: ${LEVEL_NAMES[l].toLowerCase()}">${LEVEL_NAMES[l]}</button>`).join("")}
         <button class="v-rot" data-dir="-1" title="Obr\xF3\u0107 w lewo">\u27F2</button><button class="v-rot" data-dir="1" title="Obr\xF3\u0107 w prawo">\u27F3</button></span>`;
     stage.appendChild(ctl);
     ctl.querySelector(".v-mode").addEventListener("click", () => {
       const v = this._viewState();
-      v.mode = v.mode === "3d" ? "2d" : "3d";
+      v.mode = v.mode === "2d" ? "3d" : "2d";
+      this._saveView();
+      this._applyView();
+    });
+    const twinBtn = ctl.querySelector(".v-twin");
+    if (twinBtn) twinBtn.addEventListener("click", () => {
+      const v = this._viewState();
+      v.mode = v.mode === "twin" ? "3d" : "twin";
       this._saveView();
       this._applyView();
     });
@@ -3527,11 +3573,16 @@ var FloorplanCard = class extends HTMLElement {
       this._viewState().level = b.dataset.level;
       this._saveView();
       this._wallsKey = null;
+      if (this._twin && this._twin.api && this._viewState().mode === "twin") this._twin.api.setLevel(b.dataset.level);
       this._applyView();
     }));
     ctl.querySelectorAll(".v-rot").forEach((b) => b.addEventListener("click", () => {
       const v = this._viewState();
       const dir = Number(b.dataset.dir);
+      if (v.mode === "twin") {
+        if (this._twin && this._twin.api) this._twin.api.rotate(dir * 45);
+        return;
+      }
       const from = this._rotTween ? this._rotTween.to : v.rot;
       const to = dir > 0 ? Math.floor(from / 45 + 1e-6) * 45 + 45 : Math.ceil(from / 45 - 1e-6) * 45 - 45;
       this._tweenRot(to);
@@ -3540,14 +3591,109 @@ var FloorplanCard = class extends HTMLElement {
     if (this._ro) this._ro.disconnect();
     if (typeof ResizeObserver !== "undefined") {
       this._ro = new ResizeObserver(() => {
-        if (this._viewState().mode === "3d") this._applyView();
-        else this._layoutGroups();
+        const mode = this._viewState().mode;
+        if (mode === "3d") this._applyView();
+        else if (mode === "twin") {
+          if (this._twin && this._twin.api) this._twin.api.resize();
+        } else this._layoutGroups();
         this._updateBadges();
       });
       this._ro.observe(stage);
     }
     this._wallsKey = null;
     this._applyView();
+  }
+  // ---- digital twin (three.js, loaded on demand from floorplan-twin.js) ----
+  _twinScript() {
+    return this._config.twin_script || new URL(`./floorplan-twin.js?v=${CARD_VERSION}`, import.meta.url).href;
+  }
+  _showTwin(stage) {
+    let t = this._twin;
+    if (!t) {
+      const host = document.createElement("div");
+      host.className = "twin-host";
+      const status = document.createElement("div");
+      status.className = "twin-status";
+      status.textContent = "Wczytywanie bli\u017Aniaka\u2026";
+      t = this._twin = { url: this._config.twin, host, status, api: null };
+      const script = this._twinScript();
+      import(
+        /* @vite-ignore */
+        script
+      ).then((mod) => {
+        if (this._twin !== t) return;
+        t.api = mod.createTwin(host, {
+          url: t.url,
+          level: this._viewState().level,
+          shadows: this._config.twin_shadows !== false,
+          onFrame: () => this._placeTwinBadges(),
+          onStatus: (s) => {
+            if (s.phase === "models") status.textContent = `Modele mebli: ${s.done}/${s.total}`;
+            else if (s.phase === "download") status.textContent = "Pobieranie modelu\u2026";
+            else if (s.phase === "done") status.textContent = "";
+          }
+        });
+        t.api.ready.catch((err) => {
+          status.textContent = `Nie uda\u0142o si\u0119 wczyta\u0107 bli\u017Aniaka: ${err.message}`;
+        });
+        t.api.setLevel(this._viewState().level);
+        this._updateTwinLights();
+        t.api.resize();
+      }).catch((err) => {
+        status.textContent = `Nie uda\u0142o si\u0119 wczyta\u0107 ${script.split("?")[0].split("/").pop()}: ${err.message}`;
+      });
+    }
+    if (t.host.parentNode !== stage) stage.insertBefore(t.host, stage.firstChild);
+    if (t.status.parentNode !== stage) stage.appendChild(t.status);
+    this._twinShown = true;
+    if (t.api) {
+      t.api.setLevel(this._viewState().level);
+      t.api.resize();
+    }
+    this._placeTwinBadges();
+  }
+  // Badges stand on their entity's spot in the twin, a little above the floor.
+  _placeTwinBadges() {
+    const t = this._twin;
+    if (!this._twinShown || !t || !t.api) return;
+    for (const { btn, conf } of this._badges.values()) {
+      const p = t.api.project(conf.x, conf.y, typeof conf.z === "number" ? conf.z : 110);
+      btn.classList.toggle("behind", !p);
+      if (!p) continue;
+      btn.style.left = `${p.x.toFixed(1)}px`;
+      btn.style.top = `${p.y.toFixed(1)}px`;
+    }
+  }
+  _hideTwin() {
+    this._twinShown = false;
+    const vb = this._vb;
+    for (const { btn, conf } of this._badges.values()) {
+      const { left, top } = toPercent(vb, conf.x, conf.y);
+      btn.style.left = `${left}%`;
+      btn.style.top = `${top}%`;
+      btn.classList.remove("behind");
+    }
+  }
+  // Lights that are on in Home Assistant light up the twin around their badge.
+  _updateTwinLights() {
+    const t = this._twin;
+    if (!t || !t.api || !this._hass) return;
+    const lights = [];
+    for (const g of this._glows || []) {
+      const glow = moduleFor(g.conf).glow(this._hass.states[g.entity]);
+      if (!glow || !glow.opacity) continue;
+      lights.push({ x: g.conf.x, y: g.conf.y, z: 200, color: glow.color, level: Math.min(1, glow.opacity / 0.4) });
+    }
+    t.api.setLights(lights);
+  }
+  _disposeTwin() {
+    const t = this._twin;
+    if (!t) return;
+    this._twin = null;
+    this._twinShown = false;
+    if (t.api) t.api.dispose();
+    t.host.remove();
+    t.status.remove();
   }
   _tweenRot(to) {
     const v = this._viewState();
@@ -3620,10 +3766,20 @@ var FloorplanCard = class extends HTMLElement {
     if (!stage || !this._vb) return;
     const v = this._viewState();
     const is3d = v.mode === "3d";
+    const isTwin = v.mode === "twin";
     stage.classList.toggle("is3d", is3d);
+    stage.classList.toggle("istwin", isTwin);
     const ctl = stage.querySelector(".view-ctl");
-    ctl.querySelector(".v-mode").textContent = is3d ? "2D" : "3D";
+    ctl.querySelector(".v-mode").textContent = v.mode === "2d" ? "3D" : "2D";
+    const twinBtn = ctl.querySelector(".v-twin");
+    if (twinBtn) twinBtn.classList.toggle("on", isTwin);
     ctl.querySelectorAll(".v-level").forEach((b) => b.classList.toggle("on", b.dataset.level === v.level));
+    if (isTwin) {
+      this._layoutGroups();
+      this._showTwin(stage);
+      return;
+    }
+    if (this._twinShown) this._hideTwin();
     if (!is3d) {
       this._layoutGroups();
       return;
@@ -3801,6 +3957,7 @@ var FloorplanCard = class extends HTMLElement {
     if (!this._hass) return;
     this._updateMini();
     this._updateGlows();
+    this._updateTwinLights();
     for (const { btn, conf } of this._badges.values()) {
       const stateObj = this._hass.states[conf.entity];
       const b = moduleFor(conf).badge(stateObj, conf, this._hass);
@@ -3862,7 +4019,7 @@ var FloorplanCard = class extends HTMLElement {
     const c = this._config;
     const v = this._viewState();
     const is3d = v.mode === "3d";
-    const on = !!c.group && !this._selecting;
+    const on = !!c.group && !this._selecting && v.mode !== "twin";
     const W = scene.clientWidth;
     const H = scene.clientHeight;
     const key = !on || !W ? "off" : is3d ? `3d|${stage.clientWidth}x${stage.clientHeight}|${v.rot.toFixed(1)}|${v.tilt.toFixed(1)}|${v.level}` : `2d|${W}x${H}`;
@@ -4266,8 +4423,12 @@ var FloorplanCard = class extends HTMLElement {
     this._popup = null;
     if (p.content && typeof p.content.onPopupClose === "function") p.content.onPopupClose();
   }
+  connectedCallback() {
+    if (this._vb && this._config && this._viewState().mode === "twin") this._applyView();
+  }
   disconnectedCallback() {
     if (this._ro) this._ro.disconnect();
+    this._disposeTwin();
     this.closePopup();
   }
 };

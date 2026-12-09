@@ -1,0 +1,558 @@
+// "Digital twin": the Sweet Home 3D home rebuilt in WebGL (three.js) straight from the .sh3d file —
+// floors with their textures, walls with their colours and openings, every model with its materials.
+// Built as a separate bundle (dist/floorplan-twin.js) that the card loads only when the twin is opened.
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
+import { MTLLoader } from 'three/addons/loaders/MTLLoader.js';
+import { ColladaLoader } from 'three/addons/loaders/ColladaLoader.js';
+import { readZipEntry, zipIndex } from './sh3d.js';
+import { twinData, floorUv, wallProfiles, DEFAULT_MATERIALS } from './twin-data.js';
+import { wallOpenings, WALL_LEVELS } from './plan3d.js';
+
+const decoder = new TextDecoder();
+const MIME = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', bmp: 'image/bmp' };
+
+function sniffMime(bytes, name) {
+  const ext = (name.split('.').pop() || '').toLowerCase();
+  if (MIME[ext]) return MIME[ext];
+  if (bytes[0] === 0xff && bytes[1] === 0xd8) return 'image/jpeg';
+  if (bytes[0] === 0x89 && bytes[1] === 0x50) return 'image/png';
+  return 'application/octet-stream';
+}
+
+// Reads the zip lazily and hands out blob URLs for its entries (textures).
+class Archive {
+  constructor(buffer) {
+    this.buffer = buffer;
+    this.urls = new Map();
+  }
+
+  has(name) {
+    return zipIndex(this.buffer).has(name);
+  }
+
+  names() {
+    return [...zipIndex(this.buffer).keys()];
+  }
+
+  async bytes(name) {
+    return readZipEntry(this.buffer, name);
+  }
+
+  async text(name) {
+    const b = await this.bytes(name);
+    return b ? decoder.decode(b) : null;
+  }
+
+  async url(name) {
+    if (!this.urls.has(name)) {
+      const b = await this.bytes(name);
+      this.urls.set(name, b ? URL.createObjectURL(new Blob([b], { type: sniffMime(b, name) })) : null);
+    }
+    return this.urls.get(name);
+  }
+
+  dispose() {
+    for (const u of this.urls.values()) if (u) URL.revokeObjectURL(u);
+    this.urls.clear();
+  }
+}
+
+const dirOf = (name) => (name.includes('/') ? name.slice(0, name.lastIndexOf('/') + 1) : '');
+
+// A loading manager that maps relative file names (textures of a model) to blob URLs.
+async function managerFor(archive, dir) {
+  const map = new Map();
+  if (dir) {
+    for (const n of archive.names()) {
+      if (n.startsWith(dir) && !/\.(obj|dae|mtl)$/i.test(n)) map.set(n.slice(dir.length), await archive.url(n));
+    }
+  }
+  const manager = new THREE.LoadingManager();
+  manager.setURLModifier((url) => {
+    const clean = decodeURIComponent(url.replace(/^\.\//, '').replace(/^.*\/\/[^/]*\//, ''));
+    return map.get(clean) || map.get(clean.split('/').pop()) || url;
+  });
+  return manager;
+}
+
+async function loadModel(archive, name) {
+  const text = await archive.text(name);
+  if (!text) return null;
+  const dir = dirOf(name);
+  if (/^\s*<\?xml|<COLLADA/i.test(text.slice(0, 400))) {
+    const manager = await managerFor(archive, dir);
+    const dae = new ColladaLoader(manager).parse(text, '');
+    return dae && dae.scene;
+  }
+  const loader = new OBJLoader();
+  const lib = text.match(/^\s*mtllib\s+(.+?)\s*$/m);
+  if (lib) {
+    const mtl = await archive.text(dir + lib[1]);
+    if (mtl) {
+      const manager = await managerFor(archive, dir);
+      const materials = new MTLLoader(manager).parse(mtl, '');
+      materials.preload();
+      loader.setMaterials(materials);
+    }
+  }
+  const obj = loader.parse(text);
+  // Sweet Home's built-in material names (OBJ files without their .mtl).
+  obj.traverse((o) => {
+    if (!o.isMesh) return;
+    const list = Array.isArray(o.material) ? o.material : [o.material];
+    for (const m of list) {
+      const known = DEFAULT_MATERIALS[String(m.name || '').toLowerCase().replace(/\.\d+$/, '')];
+      if (known && !m.map && !lib) m.color.set(known);
+    }
+  });
+  return obj;
+}
+
+const SHADOW_SIZE = 2048;
+
+export function createTwin(host, { url, level = 'medium', shadows = true, onFrame, onStatus } = {}) {
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: false });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.NeutralToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  renderer.shadowMap.enabled = shadows;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.localClippingEnabled = true;
+  const canvas = renderer.domElement;
+  canvas.className = 'twin-canvas';
+  host.appendChild(canvas);
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(40, 1, 5, 20000);
+  const controls = new OrbitControls(camera, canvas);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.12;
+  controls.maxPolarAngle = Math.PI * 0.47;
+  controls.minDistance = 120;
+  controls.screenSpacePanning = true;
+  controls.zoomToCursor = true;
+
+  const hemi = new THREE.HemisphereLight(0xf4f6ff, 0x6a6058, 1.9);
+  scene.add(hemi);
+  const sun = new THREE.DirectionalLight(0xfff3e0, 1.9);
+  sun.castShadow = shadows;
+  sun.shadow.mapSize.set(SHADOW_SIZE, SHADOW_SIZE);
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 1.5;
+  scene.add(sun, sun.target);
+
+  const wallsGroup = new THREE.Group();
+  const homeGroup = new THREE.Group();
+  scene.add(homeGroup, wallsGroup);
+  const lampLights = [];
+
+  let data = null;
+  let archive = null;
+  let center = new THREE.Vector3();
+  // Doors and windows stop where the walls are cut; so does everything hanging above the cut.
+  const cutPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e6);
+  const openingObjects = [];
+  const highObjects = [];
+  let disposed = false;
+  let raf = 0;
+  let rotTween = null;
+  const textures = new Map();
+  const wallMaterials = new Map();
+
+  const state = { level };
+  const status = (s) => onStatus && onStatus(s);
+
+  function render() {
+    raf = 0;
+    if (disposed) return;
+    let more = controls.update();
+    if (rotTween) {
+      const now = performance.now();
+      const x = Math.min(1, (now - rotTween.start) / 450);
+      const e = 1 - Math.pow(1 - x, 3);
+      const a = rotTween.from + (rotTween.to - rotTween.from) * e;
+      const off = rotTween.offset.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), a);
+      camera.position.copy(controls.target).add(off);
+      camera.lookAt(controls.target);
+      if (x >= 1) rotTween = null;
+      more = true;
+    }
+    renderer.render(scene, camera);
+    if (onFrame) onFrame();
+    if (more) request();
+  }
+
+  function request() {
+    if (!raf && !disposed) raf = requestAnimationFrame(render);
+  }
+
+  let userMoved = false;
+  controls.addEventListener('change', request);
+  controls.addEventListener('start', () => {
+    userMoved = true;
+  });
+
+  function resize() {
+    const w = host.clientWidth;
+    const h = host.clientHeight;
+    if (!w || !h) return;
+    renderer.setSize(w, h, false);
+    canvas.style.width = '100%';
+    canvas.style.height = '100%';
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    // Until the user moves the camera, keep the whole home framed.
+    if (data && !userMoved) frameCamera();
+    request();
+  }
+
+  async function textureFor(t) {
+    const key = t.image;
+    if (!textures.has(key)) {
+      textures.set(key, (async () => {
+        const u = await archive.url(t.image);
+        if (!u) return null;
+        const tex = await new THREE.TextureLoader().loadAsync(u);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+        tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+        return tex;
+      })().catch(() => null));
+    }
+    return textures.get(key);
+  }
+
+  async function buildFloors() {
+    for (const room of data.rooms) {
+      if (!room.floor) continue;
+      const shape = new THREE.Shape(room.points.map(([x, y]) => new THREE.Vector2(x, -y)));
+      const geo = new THREE.ShapeGeometry(shape);
+      geo.rotateX(-Math.PI / 2); // (x, -y, 0) -> (x, 0, y), facing up
+      const mat = new THREE.MeshStandardMaterial({ color: room.floorColor || '#b9b2a6', roughness: 0.78, metalness: 0 });
+      if (room.floorTexture) {
+        const tex = await textureFor(room.floorTexture);
+        if (tex) {
+          const pos = geo.attributes.position;
+          const uv = new Float32Array(pos.count * 2);
+          for (let i = 0; i < pos.count; i++) {
+            const [u, v] = floorUv(pos.getX(i), pos.getZ(i), room.floorTexture);
+            uv[i * 2] = u;
+            uv[i * 2 + 1] = v;
+          }
+          geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+          mat.map = tex;
+          mat.color.set('#ffffff');
+        }
+      }
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.y = 0.2;
+      mesh.receiveShadow = true;
+      mesh.name = `floor:${room.id}`;
+      homeGroup.add(mesh);
+    }
+  }
+
+  function wallMaterial(color) {
+    const key = color || 'default';
+    if (!wallMaterials.has(key)) {
+      wallMaterials.set(key, new THREE.MeshStandardMaterial({ color: color || '#e8e3da', roughness: 0.92, metalness: 0 }));
+    }
+    return wallMaterials.get(key);
+  }
+
+  function applyCut() {
+    const cut = data.wallHeight * (WALL_LEVELS[state.level] || 1);
+    const full = state.level === 'high';
+    cutPlane.constant = full ? 1e6 : cut + 0.5;
+    for (const o of highObjects) o.obj.visible = full || o.elevation < cut;
+  }
+
+  function buildWalls() {
+    applyCut();
+    for (const m of wallsGroup.children) m.geometry.dispose();
+    wallsGroup.clear();
+    const cut = data.wallHeight * (WALL_LEVELS[state.level] || 1);
+    const cap = wallMaterial('#4a4f57');
+    for (const w of data.walls) {
+      if (w.arc) continue; // curved walls are not rebuilt
+      const len = Math.hypot(w.x2 - w.x1, w.y2 - w.y1);
+      const h = Math.min(w.height || data.wallHeight, cut);
+      if (len < 1 || h < 1) continue;
+      const ops = wallOpenings(w, data.openings, w.height || data.wallHeight);
+      // Close the corners: joined ends reach (almost) half a thickness into the other wall,
+      // stopping just short of its face so the two never fight over the same plane.
+      const t = w.thickness || 10;
+      const ext = Math.max(0, t / 2 - 0.4);
+      for (const prof of wallProfiles(len, h, ops, w.joinStart ? -ext : 0, w.joinEnd ? len + ext : len)) {
+        const shape = new THREE.Shape(prof.outline.map(([x, y]) => new THREE.Vector2(x, y)));
+        shape.holes = prof.holes.map((hole) => new THREE.Path(hole.map(([x, y]) => new THREE.Vector2(x, y))));
+        const geo = new THREE.ExtrudeGeometry(shape, { depth: t, bevelEnabled: false, steps: 1 });
+        geo.translate(0, 0, -t / 2);
+        // Group 0 holds both faces (first the back, -z = left side, then the front, +z = right side).
+        const g0 = geo.groups[0];
+        const half = g0.count / 2;
+        geo.clearGroups();
+        geo.addGroup(g0.start, half, 1);
+        geo.addGroup(g0.start + half, half, 2);
+        geo.addGroup(g0.count, geo.attributes.position.count - g0.count, 0);
+        const mesh = new THREE.Mesh(geo, [cap, wallMaterial(w.left), wallMaterial(w.right)]);
+        mesh.position.set(w.x1, 0, w.y1);
+        mesh.rotation.y = -Math.atan2(w.y2 - w.y1, w.x2 - w.x1);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        wallsGroup.add(mesh);
+      }
+    }
+  }
+
+  async function applyOverrides(obj, p) {
+    const overrides = new Map(p.materials.filter((m) => m.color || m.texture).map((m) => [m.name, m]));
+    if (!p.color && !p.texture && !overrides.size) return;
+    const pieceTex = p.texture ? await textureFor(p.texture) : null;
+    const cache = new Map();
+    const swap = async (m) => {
+      if (cache.has(m)) return cache.get(m);
+      let o = overrides.get(m.name);
+      if (!o && m.name) {
+        // Collada material ids often carry suffixes ("Wood-material").
+        for (const [k, v] of overrides) if (m.name.startsWith(k) || k.startsWith(m.name)) o = v;
+      }
+      let out = m;
+      if (p.color || p.texture || o) {
+        out = m.clone();
+        const tex = o && o.texture ? await textureFor(o.texture) : pieceTex;
+        const color = (o && o.color) || p.color;
+        if (tex) {
+          out.map = tex;
+          if (out.color) out.color.set('#ffffff');
+        } else if (color) {
+          out.map = null;
+          if (out.color) out.color.set(color);
+        }
+        out.needsUpdate = true;
+      }
+      cache.set(m, out);
+      return out;
+    };
+    const meshes = [];
+    obj.traverse((o) => o.isMesh && meshes.push(o));
+    for (const mesh of meshes) {
+      mesh.material = Array.isArray(mesh.material) ? await Promise.all(mesh.material.map(swap)) : await swap(mesh.material);
+    }
+  }
+
+  function clipToCut(obj) {
+    const done = new Map();
+    obj.traverse((o) => {
+      if (!o.isMesh) return;
+      const one = (m) => {
+        if (!done.has(m)) {
+          const c = m.clone();
+          c.clippingPlanes = [cutPlane];
+          c.clipShadows = true;
+          c.side = THREE.DoubleSide;
+          done.set(m, c);
+        }
+        return done.get(m);
+      };
+      o.material = Array.isArray(o.material) ? o.material.map(one) : one(o.material);
+    });
+  }
+
+  // Sweet Home sizes every model to the piece's box: width (x) × height (y) × depth (z),
+  // after its model rotation, then turns it by the piece angle around the vertical.
+  function place(template, p) {
+    const inner = template.clone(true);
+    if (p.rotation && p.rotation.length === 9) {
+      const r = p.rotation;
+      const m = new THREE.Matrix4().set(r[0], r[1], r[2], 0, r[3], r[4], r[5], 0, r[6], r[7], r[8], 0, 0, 0, 0, 1);
+      inner.applyMatrix4(m);
+    }
+    const mid = new THREE.Group();
+    mid.add(inner);
+    mid.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(mid, true);
+    if (box.isEmpty()) return null;
+    const size = box.getSize(new THREE.Vector3());
+    const c = box.getCenter(new THREE.Vector3());
+    inner.position.sub(c);
+    const outer = new THREE.Group();
+    outer.add(mid);
+    const sx = size.x > 1e-6 ? p.width / size.x : 1;
+    const sy = size.y > 1e-6 ? p.height / size.y : 1;
+    const sz = size.z > 1e-6 ? p.depth / size.z : 1;
+    outer.scale.set(p.mirrored ? -sx : sx, sy, sz);
+    outer.rotation.y = -p.angle;
+    outer.position.set(p.x, p.elevation + p.height / 2, p.y);
+    outer.traverse((o) => {
+      if (o.isMesh) {
+        o.castShadow = true;
+        o.receiveShadow = true;
+      }
+    });
+    outer.name = `piece:${p.name}`;
+    return outer;
+  }
+
+  async function buildPieces() {
+    const templates = new Map();
+    const todo = data.pieces.filter((p) => p.model && p.width > 0 && p.height > 0 && p.depth > 0);
+    let done = 0;
+    for (const p of todo) {
+      if (disposed) return;
+      if (!templates.has(p.model)) {
+        templates.set(p.model, await loadModel(archive, p.model).catch(() => null));
+      }
+      const template = templates.get(p.model);
+      if (template) {
+        const obj = place(template, p);
+        if (obj) {
+          await applyOverrides(obj, p);
+          if (p.tag === 'doorOrWindow') clipToCut(obj);
+          else if (p.elevation > 60) highObjects.push({ obj, elevation: p.elevation });
+          homeGroup.add(obj);
+          applyCut();
+        }
+      }
+      done++;
+      status({ phase: 'models', done, total: todo.length });
+      if (done % 4 === 0) {
+        request();
+        await new Promise((r) => setTimeout(r, 0));
+      }
+    }
+  }
+
+  function frameCamera() {
+    const b = data.bounds;
+    center = new THREE.Vector3((b.minX + b.maxX) / 2, 0, (b.minY + b.maxY) / 2);
+    const radius = Math.hypot(b.maxX - b.minX, b.maxY - b.minY) / 2 || 500;
+    // Look from where the Sweet Home aerial view looked, if the file remembers it.
+    let dir = new THREE.Vector3(-0.35, 1.25, 1).normalize();
+    if (data.camera) {
+      const d = new THREE.Vector3(data.camera.x - center.x, Math.max(200, data.camera.z), data.camera.y - center.z);
+      if (d.lengthSq() > 1) dir = d.normalize();
+    }
+    // Closest distance at which the whole home (walls up to their height) fits the frame.
+    const corners = [];
+    for (const x of [b.minX, b.maxX]) for (const z of [b.minY, b.maxY]) for (const y of [0, data.wallHeight * (WALL_LEVELS[state.level] || 1)]) corners.push(new THREE.Vector3(x, y, z));
+    const fits = (dist) => {
+      camera.position.copy(center).addScaledVector(dir, dist);
+      camera.lookAt(center);
+      camera.updateMatrixWorld(true);
+      camera.updateProjectionMatrix();
+      return corners.every((c) => {
+        const v = c.clone().project(camera);
+        return v.z < 1 && Math.abs(v.x) < 0.94 && Math.abs(v.y) < 0.9;
+      });
+    };
+    let lo = radius * 0.3;
+    let hi = radius * 12;
+    for (let i = 0; i < 30; i++) {
+      const m = (lo + hi) / 2;
+      if (fits(m)) hi = m;
+      else lo = m;
+    }
+    const dist = hi;
+    controls.target.copy(center);
+    camera.position.copy(center).addScaledVector(dir, dist);
+    camera.lookAt(center);
+    controls.maxDistance = dist * 3;
+    camera.far = dist * 6;
+    camera.updateProjectionMatrix();
+    // Sun from the upper left, its shadow box around the whole home.
+    sun.position.set(center.x - radius * 0.8, radius * 2.2, center.z - radius * 0.6);
+    sun.target.position.copy(center);
+    const sc = sun.shadow.camera;
+    sc.left = sc.bottom = -radius * 1.2;
+    sc.right = sc.top = radius * 1.2;
+    sc.near = 10;
+    sc.far = radius * 6;
+    sc.updateProjectionMatrix();
+  }
+
+  const ready = (async () => {
+    status({ phase: 'download' });
+    const res = await fetch(url, { cache: 'no-cache' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const buffer = await res.arrayBuffer();
+    archive = new Archive(buffer);
+    const xml = await archive.text('Home.xml');
+    if (!xml) throw new Error('To nie jest plik Sweet Home 3D (brak Home.xml)');
+    data = twinData(xml);
+    resize();
+    frameCamera();
+    await buildFloors();
+    buildWalls();
+    request();
+    await buildPieces();
+    status({ phase: 'done' });
+    request();
+  })();
+  ready.catch(() => {});
+
+  return {
+    ready,
+    canvas,
+    resize,
+    // Plan point (cm) at a height (cm) -> pixels in the host, or null when behind the camera.
+    project(x, y, z = 0) {
+      const v = new THREE.Vector3(x, z, y).project(camera);
+      if (v.z > 1 || v.z < -1) return null;
+      return { x: ((v.x + 1) / 2) * host.clientWidth, y: ((1 - v.y) / 2) * host.clientHeight };
+    },
+    // What got built (tests, debugging).
+    info() {
+      let pieces = 0;
+      homeGroup.children.forEach((o) => { if (o.name.startsWith('piece:')) pieces++; });
+      return { walls: wallsGroup.children.length, floors: data ? data.rooms.length : 0, pieces, lights: lampLights.filter((l) => l.visible).length };
+    },
+    setLevel(l) {
+      if (!WALL_LEVELS[l] || l === state.level) return;
+      state.level = l;
+      if (data) {
+        buildWalls();
+        if (!userMoved) frameCamera();
+      }
+      request();
+    },
+    rotate(deg) {
+      const offset = camera.position.clone().sub(controls.target);
+      const cur = rotTween ? rotTween : null;
+      rotTween = { start: performance.now(), from: 0, to: (deg * Math.PI) / 180, offset: cur ? cur.offset.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), cur.to) : offset };
+      request();
+    },
+    // Lamps that are on in Home Assistant: [{ x, y, z, color: '#rrggbb', level: 0..1 }].
+    setLights(list) {
+      while (lampLights.length < list.length && lampLights.length < 8) {
+        const l = new THREE.PointLight(0xffffff, 0, 520, 0);
+        lampLights.push(l);
+        scene.add(l);
+      }
+      lampLights.forEach((l, i) => {
+        const s = list[i];
+        l.visible = !!s;
+        if (!s) return;
+        l.position.set(s.x, s.z ?? 200, s.y);
+        l.color.set(s.color || '#ffd9a0');
+        l.intensity = 1.6 * (s.level ?? 1);
+      });
+      request();
+    },
+    dispose() {
+      disposed = true;
+      if (raf) cancelAnimationFrame(raf);
+      controls.dispose();
+      scene.traverse((o) => {
+        if (o.geometry) o.geometry.dispose();
+      });
+      for (const t of textures.values()) t.then((x) => x && x.dispose());
+      renderer.dispose();
+      if (archive) archive.dispose();
+      canvas.remove();
+    },
+  };
+}

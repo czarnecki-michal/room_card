@@ -121,7 +121,23 @@ const CARD_STYLE = `
   .walls3d { display:none; }
   .view-ctl { position:absolute; top:8px; left:8px; display:flex; gap:6px; z-index:2; }
   .view-ctl .v3d { display:none; gap:4px; padding:3px; border-radius:12px; background:rgba(24,29,36,.85); }
-  .stage.is3d .view-ctl .v3d { display:flex; }
+  .stage.is3d .view-ctl .v3d, .stage.istwin .view-ctl .v3d { display:flex; }
+  .view-ctl .v-twin.on { background: var(--primary-color, #4fa3ff); color:#fff; border-color:transparent; }
+  /* Digital twin: the three.js canvas under the badges, which follow the projected points. */
+  .twin-host { display:none; }
+  .stage.istwin { aspect-ratio: var(--ar); overflow:hidden; touch-action:none;
+                  background: radial-gradient(ellipse at 50% 40%, #26303b, #14181d 75%); }
+  @media (max-width: 600px) { .stage.istwin { aspect-ratio: 0.95; } }
+  .stage.istwin .twin-host { display:block; position:absolute; inset:0; }
+  .twin-host canvas { display:block; width:100%; height:100%; cursor:grab; }
+  .twin-host canvas:active { cursor:grabbing; }
+  .stage.istwin .scene { position:absolute; inset:0; pointer-events:none; }
+  .stage.istwin .scene > svg, .stage.istwin .walls3d, .stage.istwin .rlabel { display:none; }
+  .stage.istwin .scene > .badge { pointer-events:auto; }
+  .stage.istwin .badge.behind { display:none; }
+  .twin-status { position:absolute; left:50%; bottom:12px; transform:translateX(-50%); padding:5px 12px; border-radius:12px;
+                 background:rgba(20,24,30,.88); color:#cfd6de; font:500 12px system-ui, sans-serif; pointer-events:none; }
+  .twin-status:empty { display:none; }
   .view-ctl button { font:600 12px system-ui, sans-serif; color:#cfd6de; border:1px solid rgba(255,255,255,.14);
                      background:rgba(32,39,48,.88); border-radius:10px; padding:6px 9px; cursor:pointer; }
   .view-ctl .v3d button { border:0; background:none; padding:5px 8px; border-radius:9px; }
@@ -283,6 +299,8 @@ class FloorplanCard extends HTMLElement {
   _render() {
     const stage = this.shadowRoot.querySelector('.stage');
     this._clearGroups();
+    this._twinShown = false;
+    if (this._twin && this._twin.url !== this._config.twin) this._disposeTwin();
     this._vb = null;
     this._groupKey = null;
     const glows = this._config.entities
@@ -339,12 +357,13 @@ class FloorplanCard extends HTMLElement {
       try { saved = JSON.parse(localStorage.getItem('floorplan-card-view') || '{}'); } catch (e) { saved = {}; }
       const c = this._config;
       this._view = {
-        mode: saved.mode || (c.view === '3d' ? '3d' : '2d'),
+        mode: saved.mode || (['3d', 'twin'].includes(c.view) ? c.view : '2d'),
         level: saved.level || (WALL_LEVELS[c.walls] ? c.walls : 'medium'),
         rot: typeof saved.rot === 'number' ? saved.rot : -30,
         tilt: typeof saved.tilt === 'number' ? saved.tilt : 50,
       };
     }
+    if (this._view.mode === 'twin' && !this._config.twin) this._view.mode = '3d';
     return this._view;
   }
 
@@ -358,7 +377,7 @@ class FloorplanCard extends HTMLElement {
     stage.style.setProperty('--ar', `${Math.max(vb.w / vb.h, 1.25).toFixed(3)}`);
     const ctl = document.createElement('div');
     ctl.className = 'view-ctl';
-    ctl.innerHTML = `<button class="v-mode" title="Widok 2D / 3D"></button>
+    ctl.innerHTML = `<button class="v-mode" title="Widok 2D / 3D"></button>${this._config.twin ? '<button class="v-twin" title="Bliźniak: model 3D z Sweet Home">Bliźniak</button>' : ''}
       <span class="v3d">${Object.keys(WALL_LEVELS)
         .map((l) => `<button class="v-level" data-level="${l}" title="Ściany: ${LEVEL_NAMES[l].toLowerCase()}">${LEVEL_NAMES[l]}</button>`)
         .join('')}
@@ -366,7 +385,14 @@ class FloorplanCard extends HTMLElement {
     stage.appendChild(ctl);
     ctl.querySelector('.v-mode').addEventListener('click', () => {
       const v = this._viewState();
-      v.mode = v.mode === '3d' ? '2d' : '3d';
+      v.mode = v.mode === '2d' ? '3d' : '2d';
+      this._saveView();
+      this._applyView();
+    });
+    const twinBtn = ctl.querySelector('.v-twin');
+    if (twinBtn) twinBtn.addEventListener('click', () => {
+      const v = this._viewState();
+      v.mode = v.mode === 'twin' ? '3d' : 'twin';
       this._saveView();
       this._applyView();
     });
@@ -374,6 +400,7 @@ class FloorplanCard extends HTMLElement {
       this._viewState().level = b.dataset.level;
       this._saveView();
       this._wallsKey = null;
+      if (this._twin && this._twin.api && this._viewState().mode === 'twin') this._twin.api.setLevel(b.dataset.level);
       this._applyView();
     }));
     ctl.querySelectorAll('.v-rot').forEach((b) => b.addEventListener('click', () => {
@@ -381,6 +408,10 @@ class FloorplanCard extends HTMLElement {
       // Snap to the next 45° step in that direction, then tween there so that the
       // walls, their shading and the upright icons all turn together.
       const dir = Number(b.dataset.dir);
+      if (v.mode === 'twin') {
+        if (this._twin && this._twin.api) this._twin.api.rotate(dir * 45);
+        return;
+      }
       const from = this._rotTween ? this._rotTween.to : v.rot;
       const to = dir > 0 ? Math.floor(from / 45 + 1e-6) * 45 + 45 : Math.ceil(from / 45 - 1e-6) * 45 - 45;
       this._tweenRot(to);
@@ -389,14 +420,113 @@ class FloorplanCard extends HTMLElement {
     if (this._ro) this._ro.disconnect();
     if (typeof ResizeObserver !== 'undefined') {
       this._ro = new ResizeObserver(() => {
-        if (this._viewState().mode === '3d') this._applyView();
-        else this._layoutGroups();
+        const mode = this._viewState().mode;
+        if (mode === '3d') this._applyView();
+        else if (mode === 'twin') {
+          if (this._twin && this._twin.api) this._twin.api.resize();
+        } else this._layoutGroups();
         this._updateBadges();
       });
       this._ro.observe(stage);
     }
     this._wallsKey = null;
     this._applyView();
+  }
+
+  // ---- digital twin (three.js, loaded on demand from floorplan-twin.js) ----
+
+  _twinScript() {
+    return this._config.twin_script || new URL(`./floorplan-twin.js?v=${CARD_VERSION}`, import.meta.url).href;
+  }
+
+  _showTwin(stage) {
+    let t = this._twin;
+    if (!t) {
+      const host = document.createElement('div');
+      host.className = 'twin-host';
+      const status = document.createElement('div');
+      status.className = 'twin-status';
+      status.textContent = 'Wczytywanie bliźniaka…';
+      t = this._twin = { url: this._config.twin, host, status, api: null };
+      const script = this._twinScript();
+      import(/* @vite-ignore */ script).then((mod) => {
+        if (this._twin !== t) return;
+        t.api = mod.createTwin(host, {
+          url: t.url,
+          level: this._viewState().level,
+          shadows: this._config.twin_shadows !== false,
+          onFrame: () => this._placeTwinBadges(),
+          onStatus: (s) => {
+            if (s.phase === 'models') status.textContent = `Modele mebli: ${s.done}/${s.total}`;
+            else if (s.phase === 'download') status.textContent = 'Pobieranie modelu…';
+            else if (s.phase === 'done') status.textContent = '';
+          },
+        });
+        t.api.ready.catch((err) => {
+          status.textContent = `Nie udało się wczytać bliźniaka: ${err.message}`;
+        });
+        t.api.setLevel(this._viewState().level);
+        this._updateTwinLights();
+        t.api.resize();
+      }).catch((err) => {
+        status.textContent = `Nie udało się wczytać ${script.split('?')[0].split('/').pop()}: ${err.message}`;
+      });
+    }
+    if (t.host.parentNode !== stage) stage.insertBefore(t.host, stage.firstChild);
+    if (t.status.parentNode !== stage) stage.appendChild(t.status);
+    this._twinShown = true;
+    if (t.api) {
+      t.api.setLevel(this._viewState().level);
+      t.api.resize();
+    }
+    this._placeTwinBadges();
+  }
+
+  // Badges stand on their entity's spot in the twin, a little above the floor.
+  _placeTwinBadges() {
+    const t = this._twin;
+    if (!this._twinShown || !t || !t.api) return;
+    for (const { btn, conf } of this._badges.values()) {
+      const p = t.api.project(conf.x, conf.y, typeof conf.z === 'number' ? conf.z : 110);
+      btn.classList.toggle('behind', !p);
+      if (!p) continue;
+      btn.style.left = `${p.x.toFixed(1)}px`;
+      btn.style.top = `${p.y.toFixed(1)}px`;
+    }
+  }
+
+  _hideTwin() {
+    this._twinShown = false;
+    const vb = this._vb;
+    for (const { btn, conf } of this._badges.values()) {
+      const { left, top } = toPercent(vb, conf.x, conf.y);
+      btn.style.left = `${left}%`;
+      btn.style.top = `${top}%`;
+      btn.classList.remove('behind');
+    }
+  }
+
+  // Lights that are on in Home Assistant light up the twin around their badge.
+  _updateTwinLights() {
+    const t = this._twin;
+    if (!t || !t.api || !this._hass) return;
+    const lights = [];
+    for (const g of this._glows || []) {
+      const glow = moduleFor(g.conf).glow(this._hass.states[g.entity]);
+      if (!glow || !glow.opacity) continue;
+      lights.push({ x: g.conf.x, y: g.conf.y, z: 200, color: glow.color, level: Math.min(1, glow.opacity / 0.4) });
+    }
+    t.api.setLights(lights);
+  }
+
+  _disposeTwin() {
+    const t = this._twin;
+    if (!t) return;
+    this._twin = null;
+    this._twinShown = false;
+    if (t.api) t.api.dispose();
+    t.host.remove();
+    t.status.remove();
   }
 
   _tweenRot(to) {
@@ -474,10 +604,20 @@ class FloorplanCard extends HTMLElement {
     if (!stage || !this._vb) return;
     const v = this._viewState();
     const is3d = v.mode === '3d';
+    const isTwin = v.mode === 'twin';
     stage.classList.toggle('is3d', is3d);
+    stage.classList.toggle('istwin', isTwin);
     const ctl = stage.querySelector('.view-ctl');
-    ctl.querySelector('.v-mode').textContent = is3d ? '2D' : '3D';
+    ctl.querySelector('.v-mode').textContent = v.mode === '2d' ? '3D' : '2D';
+    const twinBtn = ctl.querySelector('.v-twin');
+    if (twinBtn) twinBtn.classList.toggle('on', isTwin);
     ctl.querySelectorAll('.v-level').forEach((b) => b.classList.toggle('on', b.dataset.level === v.level));
+    if (isTwin) {
+      this._layoutGroups();
+      this._showTwin(stage);
+      return;
+    }
+    if (this._twinShown) this._hideTwin();
     if (!is3d) {
       this._layoutGroups();
       return;
@@ -672,6 +812,7 @@ class FloorplanCard extends HTMLElement {
     if (!this._hass) return;
     this._updateMini();
     this._updateGlows();
+    this._updateTwinLights();
     for (const { btn, conf } of this._badges.values()) {
       const stateObj = this._hass.states[conf.entity];
       const b = moduleFor(conf).badge(stateObj, conf, this._hass);
@@ -731,7 +872,7 @@ class FloorplanCard extends HTMLElement {
     const c = this._config;
     const v = this._viewState();
     const is3d = v.mode === '3d';
-    const on = !!c.group && !this._selecting;
+    const on = !!c.group && !this._selecting && v.mode !== 'twin';
     const W = scene.clientWidth;
     const H = scene.clientHeight;
     const key = !on || !W ? 'off'
@@ -1157,8 +1298,14 @@ class FloorplanCard extends HTMLElement {
     if (p.content && typeof p.content.onPopupClose === 'function') p.content.onPopupClose();
   }
 
+  connectedCallback() {
+    // Back on the page (dashboard view switch): the twin was released on disconnect.
+    if (this._vb && this._config && this._viewState().mode === 'twin') this._applyView();
+  }
+
   disconnectedCallback() {
     if (this._ro) this._ro.disconnect();
+    this._disposeTwin();
     this.closePopup();
   }
 }

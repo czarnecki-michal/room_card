@@ -105,7 +105,7 @@ def extract_plan(root: ET.Element, names: dict) -> dict:
 
     furniture = []
     for item in root.iter():
-        if item.tag not in ("pieceOfFurniture", "light") or item.get("visible") == "false":
+        if item.tag not in ("pieceOfFurniture", "light", "shelfUnit") or item.get("visible") == "false":
             continue
         piece = {
             "name": item.get("name"),

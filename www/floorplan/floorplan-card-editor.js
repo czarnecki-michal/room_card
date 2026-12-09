@@ -96,6 +96,8 @@ const STYLE = `
   .status { opacity:.7; font-size:.9rem; }
   .ver { margin-left:auto; opacity:.45; font-size:.75rem; }
   .opt { display:flex; align-items:center; gap:8px; font-size:.9rem; cursor:pointer; }
+  .twin-opt { margin-top:8px; }
+  .twin-opt input { flex:1; min-width:0; }
   .error { color: var(--error-color, #ff6b6b); font-size:.9rem; }
   .preview { position:relative; border-radius:12px; overflow:hidden; background:#1b2027; touch-action:none; }
   .preview svg { display:block; width:100%; height:auto; }
@@ -199,6 +201,8 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-card-ed
         <h4>Opcje</h4>
         <label class="opt"><input type="checkbox" class="opt-group" ${cfg.group ? 'checked' : ''}>
           Grupuj ikony leżące blisko siebie (kliknięcie rozwija grupę)</label>
+        <label class="opt twin-opt"><span>Bliźniak 3D</span><input type="text" class="opt-twin" value="${escapeHtml(cfg.twin || '')}"
+          placeholder="/local/mieszkanie.sh3d (plik z Sweet Home w /config/www)"></label>
         <h4>Encje</h4>
         <div class="ents">${cfg.entities
           .map((e, i) => `<div class="ent" data-i="${i}">
@@ -257,6 +261,13 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-card-ed
         const next = { ...this._config };
         if (e.target.checked) next.group = true;
         else delete next.group;
+        this._fire(next, false);
+      });
+      root.querySelector('.opt-twin').addEventListener('change', (e) => {
+        const next = { ...this._config };
+        const v = e.target.value.trim();
+        if (v) next.twin = v;
+        else delete next.twin;
         this._fire(next, false);
       });
       root.querySelectorAll('.room-name').forEach((input) => {
