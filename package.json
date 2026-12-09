@@ -1,0 +1,9 @@
+{
+  "name": "floorplan-card",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/js/*.test.mjs",
+    "e2e": "node tests/e2e/demo.spec.mjs"
+  }
+}
