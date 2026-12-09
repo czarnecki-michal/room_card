@@ -51,6 +51,24 @@ try {
   await card(page, 'svg.plan').waitFor({ timeout: 5000 }).catch(() => {});
 
   await check('plan has 8 rooms', async () => assert.equal(await card(page, 'path.room').count(), 8));
+  await check('room names stay inside their rooms', async () => {
+    const bad = await page.evaluate(() => {
+      const root = document.querySelector('floorplan-card').shadowRoot;
+      const out = [];
+      for (const t of root.querySelectorAll('svg .room-label')) {
+        const room = root.querySelector(`path.room[data-room-id="${t.dataset.roomId}"]`);
+        const r = t.getBoundingClientRect();
+        const svg = room.ownerSVGElement;
+        const m = svg.getScreenCTM().inverse();
+        for (const [x, y] of [[r.left + 2, r.top + 2], [r.right - 2, r.top + 2], [r.left + 2, r.bottom - 2], [r.right - 2, r.bottom - 2]]) {
+          const p = new DOMPoint(x, y).matrixTransform(m);
+          if (!room.isPointInFill(p)) { out.push(t.textContent); break; }
+        }
+      }
+      return out;
+    });
+    assert.deepEqual(bad, []);
+  });
   await check('10 badges', async () => assert.equal(await card(page, 'button.badge').count(), 10));
   await check('glow is soft', async () => {
     const op = Number(await card(page, 'circle.glow[data-entity="light.salon"]').getAttribute('opacity'));
@@ -418,16 +436,25 @@ try {
     assert.ok(await card(page, '.walls3d .face.glass').count() < glassHigh, 'low walls hide regular windows');
     await card(page, '.v-level[data-level="medium"]').click();
     const rot = () => stage.evaluate((x) => x.style.getPropertyValue('--rot'));
-    const r0 = await rot();
+    const r0 = parseFloat(await rot());
+    const scale = () => stage.evaluate((x) => [x.style.getPropertyValue('--s'), x.style.getPropertyValue('--tx'), x.style.getPropertyValue('--ty')].join());
+    const s0 = await scale();
     await card(page, '.v-rot[data-dir="1"]').click();
-    assert.equal(parseFloat(await rot()), parseFloat(r0) + 45);
-    // Drag on the floor orbits the camera.
+    await page.waitForTimeout(600);
+    const r1 = parseFloat(await rot());
+    assert.ok(r1 > r0 && r1 % 45 === 0 && r1 - r0 <= 45, `${r0} -> ${r1}`);
+    assert.equal(await scale(), s0, 'rotation turns the flat in place (no zoom / slide)');
+    // Room names stand upright above the walls.
+    assert.equal(await card(page, '.rlabel').count(), 8);
+    assert.ok(await card(page, '.rlabel').first().isVisible());
+    // Drag on the floor orbits the camera: grabbing and moving right turns it the other way round.
     const box = await stage.boundingBox();
     await page.mouse.move(box.x + 30, box.y + box.height - 30);
     await page.mouse.down();
     await page.mouse.move(box.x + 130, box.y + box.height - 30, { steps: 5 });
     await page.mouse.up();
-    assert.ok(Math.abs(parseFloat(await rot()) - (parseFloat(r0) + 45 + 40)) < 2, await rot());
+    assert.ok(Math.abs(parseFloat(await rot()) - (r1 - 40)) < 2, await rot());
+    assert.equal(await scale(), s0);
     await page.waitForTimeout(500);
     if (shots) await page.screenshot({ path: `${shots}/plan-3d.png` });
     // Icons stay clickable and open their popup.

@@ -107,3 +107,33 @@ export function fitView({ W, H, points, rot = 0, tilt = 50, persp = 1800, margin
   }
   return { s: Math.round(s * 1000) / 1000, tx: Math.round(tx), ty: Math.round(ty) };
 }
+
+// Fit that holds for every rotation at this tilt: one scale and one vertical
+// offset, horizontal centre fixed on the pivot. Orbiting then turns the model in
+// place instead of zooming and sliding it around at every angle.
+export function orbitFit({ W, H, points, tilt = 50, persp = 1800, margin = 0.9, step = 15 }) {
+  const rx = (tilt * Math.PI) / 180;
+  let s = 1;
+  let ty = 0;
+  for (let i = 0; i < 6; i++) {
+    let halfX = 0, minY = Infinity, maxY = -Infinity;
+    for (let rot = 0; rot < 360; rot += step) {
+      const rz = (rot * Math.PI) / 180;
+      for (const [x, y, z] of points) {
+        const x1 = x * Math.cos(rz) - y * Math.sin(rz);
+        const y1 = x * Math.sin(rz) + y * Math.cos(rz);
+        const y2 = y1 * Math.cos(rx) - z * Math.sin(rx);
+        const z2 = y1 * Math.sin(rx) + z * Math.cos(rx);
+        const k = persp / (persp - z2 * s);
+        halfX = Math.max(halfX, Math.abs(x1 * s * k));
+        const Y = (y2 * s + ty) * k;
+        minY = Math.min(minY, Y);
+        maxY = Math.max(maxY, Y);
+      }
+    }
+    const f = Math.min((W * margin) / (2 * halfX || 1), (H * margin) / (maxY - minY || 1));
+    s *= f;
+    ty = (ty - (minY + maxY) / 2) * f;
+  }
+  return { s: Math.round(s * 1000) / 1000, tx: 0, ty: Math.round(ty) };
+}

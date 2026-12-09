@@ -1,4 +1,5 @@
 // Pure functions turning plan.json (cm, Sweet Home 3D coordinates) into SVG.
+import { roomLabelLayout } from './labels.js';
 
 export function viewBox(plan, padding = 30) {
   const b = plan.bounds;
@@ -107,10 +108,14 @@ export function renderPlanSvg(plan, { padding = 30, glows = [] } = {}) {
   const openings = (plan.openings || []).map(openingLine).join('');
   const labels = plan.rooms
     .filter((r) => r.name)
-    .map(
-      (r) =>
-        `<text class="room-label" x="${n(r.center[0])}" y="${n(r.center[1])}">${escapeHtml(r.name)}</text>`,
-    )
+    .map((r) => {
+      const l = roomLabelLayout(r);
+      const rot = l.angle ? ` transform="rotate(${l.angle} ${n(l.x)} ${n(l.y)})"` : '';
+      const first = -((l.lines.length - 1) * 1.2) / 2;
+      const text = l.lines.length === 1 ? escapeHtml(l.lines[0])
+        : l.lines.map((line, i) => `<tspan x="${n(l.x)}" dy="${i ? 1.2 : first}em">${escapeHtml(line)}</tspan>`).join('');
+      return `<text class="room-label" data-room-id="${escapeHtml(r.id)}" x="${n(l.x)}" y="${n(l.y)}" style="font-size:${l.size}px"${rot}>${text}</text>`;
+    })
     .join('');
   return (
     `<svg class="plan" xmlns="http://www.w3.org/2000/svg" viewBox="${n(vb.x)} ${n(vb.y)} ${n(vb.w)} ${n(vb.h)}" preserveAspectRatio="xMidYMid meet">` +

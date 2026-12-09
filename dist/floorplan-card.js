@@ -8,6 +8,131 @@ var __export = (target, all) => {
     __defProp(target, name, { get: all[name], enumerable: true });
 };
 
+// www/floorplan/labels.js
+function pointInPolygon([x, y], pts) {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [xi, yi] = pts[i];
+    const [xj, yj] = pts[j];
+    if (yi > y !== yj > y && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+function rayDistance(p, d, pts) {
+  let best = Infinity;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const ax = pts[j][0], ay = pts[j][1];
+    const ex = pts[i][0] - ax, ey = pts[i][1] - ay;
+    const den = d[0] * ey - d[1] * ex;
+    if (Math.abs(den) < 1e-9) continue;
+    const wx = ax - p[0], wy = ay - p[1];
+    const t = (wx * ey - wy * ex) / den;
+    const u = (wx * d[1] - wy * d[0]) / den;
+    if (t > 0 && u >= 0 && u <= 1) best = Math.min(best, t);
+  }
+  return best;
+}
+function segmentsCross(a, b, c, d) {
+  const o = (p, q, r) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
+  return o(a, b, c) !== o(a, b, d) && o(c, d, a) !== o(c, d, b);
+}
+function boxFits(p, u, hw, hh, pts) {
+  const v = [-u[1], u[0]];
+  const c = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [p[0] + u[0] * hw * a + v[0] * hh * b, p[1] + u[1] * hw * a + v[1] * hh * b]);
+  if (!c.every((q) => pointInPolygon(q, pts))) return false;
+  for (let k = 0; k < 4; k++) {
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      if (segmentsCross(c[k], c[(k + 1) % 4], pts[j], pts[i])) return false;
+    }
+  }
+  return true;
+}
+function labelLines(name) {
+  const words = String(name).trim().split(/\s+/);
+  const out = [[words.join(" ")]];
+  for (let i = 1; i < words.length; i++) out.push([words.slice(0, i).join(" "), words.slice(i).join(" ")]);
+  return out;
+}
+function roomLabelLayout(room, { max = 26, min = 11, margin = 14 } = {}) {
+  const pts = room.points;
+  const xs = pts.map((p) => p[0]);
+  const ys = pts.map((p) => p[1]);
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const centre = room.center || [(x0 + x1) / 2, (y0 + y1) / 2];
+  const N = 14;
+  const cands = [];
+  if (pointInPolygon(centre, pts)) cands.push(centre);
+  for (let i = 1; i < N; i++) {
+    for (let j = 1; j < N; j++) {
+      const p = [x0 + (x1 - x0) * i / N, y0 + (y1 - y0) * j / N];
+      if (pointInPolygon(p, pts)) cands.push(p);
+    }
+  }
+  const diag = Math.hypot(x1 - x0, y1 - y0) || 1;
+  let best = null;
+  for (const angle of [0, -90]) {
+    const u = angle ? [0, -1] : [1, 0];
+    const v = [-u[1], u[0]];
+    for (const lines of labelLines(room.name || "")) {
+      const chars = Math.max(...lines.map((l) => l.length), 1);
+      for (const p of cands) {
+        const hw = Math.min(rayDistance(p, u, pts), rayDistance(p, [-u[0], -u[1]], pts)) - margin;
+        const hh = Math.min(rayDistance(p, v, pts), rayDistance(p, [-v[0], -v[1]], pts)) - margin;
+        if (hw <= 0 || hh <= 0) continue;
+        let size = Math.min(max, 2 * hw / (chars * CHAR_W), 2 * hh / (lines.length * LINE_H));
+        while (size > min * 0.6 && !boxFits(p, u, size * chars * CHAR_W / 2 + margin * 0.5, size * lines.length * LINE_H / 2 + margin * 0.5, pts)) size *= 0.9;
+        const score = size * (angle ? 0.8 : 1) * (lines.length > 1 ? 0.85 : 1) - Math.hypot(p[0] - centre[0], p[1] - centre[1]) / diag * 3;
+        if (!best || score > best.score) best = { score, x: p[0], y: p[1], size, angle, lines };
+      }
+    }
+  }
+  if (!best) return { x: centre[0], y: centre[1], size: min, angle: 0, lines: [room.name || ""] };
+  return {
+    x: Math.round(best.x * 10) / 10,
+    y: Math.round(best.y * 10) / 10,
+    size: Math.round(Math.max(min, Math.min(max, best.size)) * 10) / 10,
+    angle: best.angle,
+    lines: best.lines
+  };
+}
+function wallHitsBox(w, [bx0, by0, bx1, by1]) {
+  const t = (w.thickness || 10) / 2;
+  const x0 = bx0 - t, y0 = by0 - t, x1 = bx1 + t, y1 = by1 + t;
+  let a = 0, b = 1;
+  const dx = w.x2 - w.x1, dy = w.y2 - w.y1;
+  for (const [p, q] of [[-dx, w.x1 - x0], [dx, x1 - w.x1], [-dy, w.y1 - y0], [dy, y1 - w.y1]]) {
+    if (p === 0) {
+      if (q < 0) return false;
+    } else {
+      const r = q / p;
+      if (p < 0) a = Math.max(a, r);
+      else b = Math.min(b, r);
+      if (a > b) return false;
+    }
+  }
+  return true;
+}
+function badgeLabelSide({ x, y, r, w, h, gap }, walls, bounds) {
+  const boxes = {
+    below: [x - w / 2, y + r + gap, x + w / 2, y + r + gap + h],
+    above: [x - w / 2, y - r - gap - h, x + w / 2, y - r - gap],
+    right: [x + r + gap, y - h / 2, x + r + gap + w, y + h / 2],
+    left: [x - r - gap - w, y - h / 2, x - r - gap, y + h / 2]
+  };
+  const inside = ([x0, y0, x1, y1]) => !bounds || x0 >= bounds.x && y0 >= bounds.y && x1 <= bounds.x + bounds.w && y1 <= bounds.y + bounds.h;
+  for (const side of Object.keys(boxes)) {
+    if (inside(boxes[side]) && !(walls || []).some((wall) => wallHitsBox(wall, boxes[side]))) return side;
+  }
+  return "below";
+}
+var CHAR_W, LINE_H;
+var init_labels = __esm({
+  "www/floorplan/labels.js"() {
+    CHAR_W = 0.6;
+    LINE_H = 1.2;
+  }
+});
+
 // www/floorplan/plan-render.js
 function viewBox(plan, padding = 30) {
   const b = plan.bounds;
@@ -44,7 +169,7 @@ function openingLine(o) {
   const dy = Math.sin(o.angle || 0) * o.width / 2;
   return `<line class="${o.kind === "window" ? "window" : "door"}" x1="${n(o.x - dx)}" y1="${n(o.y - dy)}" x2="${n(o.x + dx)}" y2="${n(o.y + dy)}"/>`;
 }
-function pointInPolygon(points, x, y) {
+function pointInPolygon2(points, x, y) {
   let inside = false;
   for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
     const [xi, yi] = points[i];
@@ -54,7 +179,7 @@ function pointInPolygon(points, x, y) {
   return inside;
 }
 function findRoom(plan, x, y) {
-  return plan.rooms.find((r) => pointInPolygon(r.points, x, y)) || null;
+  return plan.rooms.find((r) => pointInPolygon2(r.points, x, y)) || null;
 }
 function roomPath(r) {
   return "M" + r.points.map(([x, y]) => `${n(x)} ${n(y)}`).join(" L") + " Z";
@@ -90,14 +215,19 @@ function renderPlanSvg(plan, { padding = 30, glows = [] } = {}) {
   const furniture = (plan.furniture || []).map((f) => rotatedRect(f, "furniture")).join("");
   const walls = (plan.walls || []).map((w) => `<path class="wall" d="${wallPath(w)}" stroke-width="${n(w.thickness)}"/>`).join("");
   const openings = (plan.openings || []).map(openingLine).join("");
-  const labels = plan.rooms.filter((r) => r.name).map(
-    (r) => `<text class="room-label" x="${n(r.center[0])}" y="${n(r.center[1])}">${escapeHtml(r.name)}</text>`
-  ).join("");
+  const labels = plan.rooms.filter((r) => r.name).map((r) => {
+    const l = roomLabelLayout(r);
+    const rot = l.angle ? ` transform="rotate(${l.angle} ${n(l.x)} ${n(l.y)})"` : "";
+    const first = -((l.lines.length - 1) * 1.2) / 2;
+    const text = l.lines.length === 1 ? escapeHtml(l.lines[0]) : l.lines.map((line, i) => `<tspan x="${n(l.x)}" dy="${i ? 1.2 : first}em">${escapeHtml(line)}</tspan>`).join("");
+    return `<text class="room-label" data-room-id="${escapeHtml(r.id)}" x="${n(l.x)}" y="${n(l.y)}" style="font-size:${l.size}px"${rot}>${text}</text>`;
+  }).join("");
   return `<svg class="plan" xmlns="http://www.w3.org/2000/svg" viewBox="${n(vb.x)} ${n(vb.y)} ${n(vb.w)} ${n(vb.h)}" preserveAspectRatio="xMidYMid meet">` + (glow.defs ? `<defs>${glow.defs}</defs>` : "") + `<g class="rooms">${rooms}</g><g class="glows">${glow.circles}</g><g class="furniture">${furniture}</g><g class="walls">${walls}</g><g class="openings">${openings}</g><g class="labels">${labels}</g></svg>`;
 }
 var n, deg;
 var init_plan_render = __esm({
   "www/floorplan/plan-render.js"() {
+    init_labels();
     n = (v) => Math.round(v * 10) / 10;
     deg = (rad) => n(rad * 180 / Math.PI);
   }
@@ -1102,37 +1232,36 @@ function faceShade(normal, rotDeg) {
   const light = -3 * Math.PI / 4;
   return 0.55 + 0.4 * Math.max(0, Math.cos(screen - light));
 }
-function fitView({ W, H, points, rot = 0, tilt = 50, persp = 1800, margin = 0.9 }) {
-  const rz = rot * Math.PI / 180;
+function orbitFit({ W, H, points, tilt = 50, persp = 1800, margin = 0.9, step = 15 }) {
   const rx = tilt * Math.PI / 180;
   let s = 1;
-  let tx = 0;
   let ty = 0;
   for (let i = 0; i < 6; i++) {
-    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-    for (const [x, y, z] of points) {
-      const x1 = x * Math.cos(rz) - y * Math.sin(rz);
-      const y1 = x * Math.sin(rz) + y * Math.cos(rz);
-      const y2 = y1 * Math.cos(rx) - z * Math.sin(rx);
-      const z2 = y1 * Math.sin(rx) + z * Math.cos(rx);
-      const k = persp / (persp - z2 * s);
-      const X = (x1 * s + tx) * k;
-      const Y = (y2 * s + ty) * k;
-      minX = Math.min(minX, X);
-      maxX = Math.max(maxX, X);
-      minY = Math.min(minY, Y);
-      maxY = Math.max(maxY, Y);
+    let halfX = 0, minY = Infinity, maxY = -Infinity;
+    for (let rot = 0; rot < 360; rot += step) {
+      const rz = rot * Math.PI / 180;
+      for (const [x, y, z] of points) {
+        const x1 = x * Math.cos(rz) - y * Math.sin(rz);
+        const y1 = x * Math.sin(rz) + y * Math.cos(rz);
+        const y2 = y1 * Math.cos(rx) - z * Math.sin(rx);
+        const z2 = y1 * Math.sin(rx) + z * Math.cos(rx);
+        const k = persp / (persp - z2 * s);
+        halfX = Math.max(halfX, Math.abs(x1 * s * k));
+        const Y = (y2 * s + ty) * k;
+        minY = Math.min(minY, Y);
+        maxY = Math.max(maxY, Y);
+      }
     }
-    const f = Math.min(W * margin / (maxX - minX || 1), H * margin / (maxY - minY || 1));
+    const f = Math.min(W * margin / (2 * halfX || 1), H * margin / (maxY - minY || 1));
     s *= f;
-    tx = (tx - (minX + maxX) / 2) * f;
     ty = (ty - (minY + maxY) / 2) * f;
   }
-  return { s: Math.round(s * 1e3) / 1e3, tx: Math.round(tx), ty: Math.round(ty) };
+  return { s: Math.round(s * 1e3) / 1e3, tx: 0, ty: Math.round(ty) };
 }
 
 // www/floorplan/floorplan-card.js
 init_version();
+init_labels();
 
 // www/floorplan/cluster.js
 function clusterPoints(points, dist) {
@@ -2444,6 +2573,17 @@ var CARD_STYLE = `
   .badge .lbl { position:absolute; top:100%; left:50%; transform:translateX(-50%); margin-top:3px; padding:1px 6px;
                 border-radius:8px; background:rgba(20,24,30,.88); color:#e6e9ee; font:600 11px/1.4 system-ui, sans-serif;
                 white-space:nowrap; pointer-events:none; }
+  .badge.lbl-above .lbl { top:auto; bottom:100%; margin:0 0 3px; }
+  .badge.lbl-right .lbl { top:50%; left:100%; transform:translateY(-50%); margin:0 0 0 4px; }
+  .badge.lbl-left .lbl { top:50%; left:auto; right:100%; transform:translateY(-50%); margin:0 4px 0 0; }
+  .rlabel { display:none; }
+  .stage.is3d svg .labels { display:none; }
+  .stage.is3d .rlabel { display:block; position:absolute; transform-origin:0 0; pointer-events:none;
+                        transform: translateZ(var(--lab-lift,2px)) rotateZ(calc(-1 * var(--rot,0deg))) rotateX(calc(-1 * var(--tilt,50deg))) translate(-50%,-100%);
+                        padding:2px 8px; border-radius:9px; background:rgba(20,24,30,.72); color:rgba(255,255,255,.82);
+                        font:600 12px/1.4 system-ui, sans-serif; letter-spacing:.3px; white-space:nowrap; }
+  .stage.is3d .badge.lbl-above .lbl, .stage.is3d .badge.lbl-right .lbl, .stage.is3d .badge.lbl-left .lbl {
+                top:100%; bottom:auto; left:50%; right:auto; transform:translateX(-50%); margin:3px 0 0; }
   .badge.anim-spin ha-icon { animation: fp-spin 1.4s linear infinite; }
   .badge.anim-clean ha-icon { animation: fp-wiggle 1.1s ease-in-out infinite; }
   .badge.anim-clean::before { content:''; position:absolute; inset:-6px; border-radius:50%;
@@ -2496,9 +2636,7 @@ var CARD_STYLE = `
   .stage.is3d.dragging { cursor:grabbing; }
   @media (max-width: 600px) { .stage.is3d { aspect-ratio: 0.95; } }
   .stage.is3d .scene { position:absolute; left:0; top:var(--top,0); transform-style:preserve-3d; transform-origin:50% 50%;
-                       transform: translate(var(--tx,0), var(--ty,0)) scale(var(--s,1)) rotateX(var(--tilt,50deg)) rotateZ(var(--rot,0deg));
-                       transition: transform .45s ease; }
-  .stage.is3d.dragging .scene { transition:none; }
+                       transform: translate(var(--tx,0), var(--ty,0)) scale(var(--s,1)) rotateX(var(--tilt,50deg)) rotateZ(var(--rot,0deg)); }
   .stage.is3d svg.plan { background:transparent; overflow:visible; }
   .stage.is3d .walls3d { display:block; position:absolute; inset:0; transform-style:preserve-3d; pointer-events:none; }
   .face { position:absolute; transform-origin:0 0; }
@@ -2507,6 +2645,7 @@ var CARD_STYLE = `
   .face.glass { background: rgba(127,178,229,.32); border-top:1px solid rgba(190,220,255,.5); }
   /* backdrop-filter would flatten the whole 3D scene in Chromium */
   .stage.is3d .badge { margin:-38px 0 0 -19px; transform-origin:50% 100%; backdrop-filter:none; -webkit-backdrop-filter:none;
+                       transition: background .2s ease, color .2s ease;
                        transform: translateZ(var(--lift,30px)) rotateZ(calc(-1 * var(--rot,0deg))) rotateX(calc(-1 * var(--tilt,50deg))); }
   .stage.is3d .badge:hover { transform: translateZ(var(--lift,30px)) rotateZ(calc(-1 * var(--rot,0deg))) rotateX(calc(-1 * var(--tilt,50deg))) scale(1.08); }
   .empty { padding:24px 16px; text-align:center; color: var(--secondary-text-color, #9aa4b1); }
@@ -2643,6 +2782,16 @@ var FloorplanCard = class extends HTMLElement {
       return { circle, conf, stops: grad ? [...grad.querySelectorAll("stop")] : [], entity: circle.dataset.entity };
     });
     const vb = viewBox(this._plan);
+    this._fit = null;
+    for (const lbl of stage.querySelectorAll("svg .room-label")) {
+      const tag = document.createElement("div");
+      tag.className = "rlabel";
+      const room = this._plan.rooms.find((r) => r.id === lbl.dataset.roomId);
+      tag.textContent = room ? room.name : lbl.textContent;
+      tag.style.left = `${(Number(lbl.getAttribute("x")) - vb.x) / vb.w * 100}%`;
+      tag.style.top = `${(Number(lbl.getAttribute("y")) - vb.y) / vb.h * 100}%`;
+      scene.appendChild(tag);
+    }
     this._badges.clear();
     for (const conf of this._config.entities) {
       const btn = document.createElement("button");
@@ -2713,18 +2862,50 @@ var FloorplanCard = class extends HTMLElement {
       this._applyView();
     }));
     ctl.querySelectorAll(".v-rot").forEach((b) => b.addEventListener("click", () => {
-      this._viewState().rot += 45 * Number(b.dataset.dir);
-      this._saveView();
-      this._applyView();
+      const v = this._viewState();
+      const dir = Number(b.dataset.dir);
+      const from = this._rotTween ? this._rotTween.to : v.rot;
+      const to = dir > 0 ? Math.floor(from / 45 + 1e-6) * 45 + 45 : Math.ceil(from / 45 - 1e-6) * 45 - 45;
+      this._tweenRot(to);
     }));
     this._bindOrbit(stage);
     if (this._ro) this._ro.disconnect();
     if (typeof ResizeObserver !== "undefined") {
-      this._ro = new ResizeObserver(() => this._viewState().mode === "3d" ? this._applyView() : this._layoutGroups());
+      this._ro = new ResizeObserver(() => {
+        if (this._viewState().mode === "3d") this._applyView();
+        else this._layoutGroups();
+        this._updateBadges();
+      });
       this._ro.observe(stage);
     }
     this._wallsKey = null;
     this._applyView();
+  }
+  _tweenRot(to) {
+    const v = this._viewState();
+    const reduce = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (this._rotTween) cancelAnimationFrame(this._rotTween.raf);
+    if (reduce || typeof requestAnimationFrame !== "function") {
+      v.rot = to;
+      this._rotTween = null;
+      this._saveView();
+      this._applyView();
+      return;
+    }
+    const t = { from: v.rot, to, start: performance.now(), raf: 0 };
+    this._rotTween = t;
+    const ease = (x) => 1 - Math.pow(1 - x, 3);
+    const step = (now) => {
+      const x = Math.min(1, (now - t.start) / 420);
+      v.rot = t.from + (t.to - t.from) * ease(x);
+      this._applyView();
+      if (x < 1) t.raf = requestAnimationFrame(step);
+      else {
+        this._rotTween = null;
+        this._saveView();
+      }
+    };
+    t.raf = requestAnimationFrame(step);
   }
   // Drag on the plan (not on an icon) orbits the camera in 3D.
   _bindOrbit(stage) {
@@ -2732,6 +2913,10 @@ var FloorplanCard = class extends HTMLElement {
     stage.addEventListener("pointerdown", (e) => {
       if (this._viewState().mode !== "3d" || e.button > 0) return;
       if (e.target.closest(".badge, .view-ctl, .sel-toggle, .selbar")) return;
+      if (this._rotTween) {
+        cancelAnimationFrame(this._rotTween.raf);
+        this._rotTween = null;
+      }
       start = { x: e.clientX, y: e.clientY, rot: this._view.rot, tilt: this._view.tilt, moved: false, id: e.pointerId };
     });
     stage.addEventListener("pointermove", (e) => {
@@ -2744,7 +2929,7 @@ var FloorplanCard = class extends HTMLElement {
         stage.classList.add("dragging");
         stage.setPointerCapture(e.pointerId);
       }
-      this._view.rot = start.rot + dx * 0.4;
+      this._view.rot = start.rot - dx * 0.4;
       this._view.tilt = Math.max(15, Math.min(70, start.tilt - dy * 0.25));
       this._applyView();
     });
@@ -2781,16 +2966,21 @@ var FloorplanCard = class extends HTMLElement {
       this._wallsKey = key;
       this._buildWalls(stage.querySelector(".walls3d"), k, v.level);
     }
-    const zTop = (this._plan.wallHeight || 250) * (WALL_LEVELS[v.level] || 1) * k;
-    const points = [];
-    const at = (x, y) => [(x - this._vb.x) * k - W / 2, (y - this._vb.y) * k - sh / 2];
-    for (const w of this._plan.walls || []) {
-      for (const [x, y] of [at(w.x1, w.y1), at(w.x2, w.y2)]) points.push([x, y, 0], [x, y, zTop]);
-    }
-    for (const r of this._plan.rooms || []) for (const [x, y] of r.points) points.push([...at(x, y), 0]);
     const bar = 48;
-    const fit = fitView({ W, H: H - bar, points, rot: v.rot, tilt: v.tilt });
-    fit.ty += bar / 2;
+    const fitKey = `${key}|${Math.round(H)}|${v.tilt.toFixed(1)}`;
+    if (!this._fit || this._fit.key !== fitKey) {
+      const zTop = (this._plan.wallHeight || 250) * (WALL_LEVELS[v.level] || 1) * k;
+      const points = [];
+      const at = (x, y) => [(x - this._vb.x) * k - W / 2, (y - this._vb.y) * k - sh / 2];
+      for (const w of this._plan.walls || []) {
+        for (const [x, y] of [at(w.x1, w.y1), at(w.x2, w.y2)]) points.push([x, y, 0], [x, y, zTop]);
+      }
+      for (const r of this._plan.rooms || []) for (const [x, y] of r.points) points.push([...at(x, y), 0]);
+      const fit2 = orbitFit({ W, H: H - bar, points, tilt: v.tilt, margin: 0.95 });
+      fit2.ty += bar / 2;
+      this._fit = { key: fitKey, ...fit2 };
+    }
+    const fit = this._fit;
     const st = stage.style;
     st.setProperty("--top", `${Math.round((H - sh) / 2)}px`);
     st.setProperty("--rot", `${v.rot}deg`);
@@ -2798,6 +2988,7 @@ var FloorplanCard = class extends HTMLElement {
     st.setProperty("--s", fit.s);
     st.setProperty("--tx", `${fit.tx}px`);
     st.setProperty("--ty", `${fit.ty}px`);
+    st.setProperty("--lab-lift", `${Math.round((this._plan.wallHeight || 250) * WALL_LEVELS[v.level] * k) + 3}px`);
     st.setProperty("--lift", `${Math.round(Math.min(90, (this._plan.wallHeight || 250) * WALL_LEVELS[v.level]) * k)}px`);
     for (const f of this._faces || []) f.el.style.filter = `brightness(${faceShade(f.normal, v.rot).toFixed(2)})`;
   }
@@ -2890,6 +3081,7 @@ var FloorplanCard = class extends HTMLElement {
           btn.appendChild(lbl);
         }
         lbl.textContent = b.label;
+        this._placeLabel(btn, conf, b.label);
       } else if (lbl) lbl.remove();
       if (b.color) btn.style.setProperty("--on-color", b.color);
       else btn.style.removeProperty("--on-color");
@@ -2897,6 +3089,25 @@ var FloorplanCard = class extends HTMLElement {
       btn.title = stateObj ? `${name}: ${stateObj.state}` : `${conf.entity}: nie znaleziono`;
     }
     this._updateGroupBadges();
+  }
+  // Puts a badge's small label on a side where it does not cover a wall.
+  _placeLabel(btn, conf, text) {
+    const scene = this.shadowRoot.querySelector(".scene");
+    const W = scene && scene.clientWidth;
+    if (!W || !this._vb) return;
+    const key = `${String(text).length}|${W}`;
+    if (btn._lblKey === key) return;
+    btn._lblKey = key;
+    const c = this._vb.w / W;
+    const side = badgeLabelSide({
+      x: conf.x,
+      y: conf.y,
+      r: 19 * c,
+      gap: 3 * c,
+      w: (String(text).length * 6.6 + 12) * c,
+      h: 17 * c
+    }, this._plan.walls, this._vb);
+    for (const s of ["above", "right", "left"]) btn.classList.toggle(`lbl-${s}`, side === s);
   }
   // ---- grouping of nearby badges (2D): a liquid blob that splits into the members ----
   _layoutGroups(force = false) {

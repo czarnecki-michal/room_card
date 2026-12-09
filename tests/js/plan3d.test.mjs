@@ -48,3 +48,14 @@ test('fitView fills the box and centres the projection', () => {
   const tilted = fitView({ W: 400, H: 200, points: pts.map(([x, y]) => [x, y, 0]), rot: 30, tilt: 50 });
   assert.ok(tilted.s > 0.5 && tilted.s < 3);
 });
+
+test('orbitFit keeps the pivot centred and fits every rotation', async () => {
+  const { orbitFit } = await import('../../www/floorplan/plan3d.js');
+  const pts = [[-200, -50, 0], [200, -50, 0], [-200, 50, 0], [200, 50, 0], [-200, -50, 60], [200, 50, 60]];
+  const o = orbitFit({ W: 400, H: 300, points: pts, tilt: 50 });
+  assert.equal(o.tx, 0);
+  for (let rot = 0; rot < 360; rot += 30) {
+    const f = fitView({ W: 400, H: 300, points: pts, rot, tilt: 50 });
+    assert.ok(o.s <= f.s + 0.01, `rot ${rot}: ${o.s} > ${f.s}`);
+  }
+});
