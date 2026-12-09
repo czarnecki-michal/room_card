@@ -150,6 +150,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-vacuum-
       } catch (err) {
         console.info('floorplan-card: roborock.get_maps unavailable', err);
         this._segments = [];
+        this._segError = (err && (err.message || err.code)) || String(err);
       }
       this._key = null;
       this._render();
@@ -181,7 +182,13 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-vacuum-
     _roomsHtml() {
       const rooms = this._rooms();
       if (this._segments === null && !rooms.length) return '<div class="label">Sprzątaj pokoje</div><div class="msg">Ładowanie pokoi…</div>';
-      if (!rooms.length) return '';
+      if (!rooms.length) {
+        const why = this._segError
+          ? `Nie udało się pobrać pokoi z odkurzacza (roborock.get_maps: ${escapeHtml(this._segError)}).`
+          : 'Odkurzacz nie zwrócił żadnych pokoi – czy mapa w aplikacji Roborock ma podzielone pokoje?';
+        return `<div class="label">Sprzątaj pokoje</div><div class="msg rooms-msg">${why}
+          Możesz przypisać pokoje ręcznie w edytorze karty: wiersz odkurzacza → „Pokoje do sprzątania”.</div>`;
+      }
       const n = this._sel.size;
       return `<div class="label">Sprzątaj pokoje</div>
         <div class="hint">Kliknij pokoje tutaj albo na planie.</div>

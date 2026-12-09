@@ -439,6 +439,14 @@ try {
     await card(page, '.view-ctl .v-mode').click();
     assert.equal(await stage.evaluate((x) => x.classList.contains('is3d')), false);
   });
+  await check('vacuum without rooms explains why', async () => {
+    await page.evaluate(() => { window.__noMaps = true; });
+    await card(page, 'button.badge[data-entity="vacuum.robot"]').click();
+    await popup(page, '.rooms-msg').waitFor();
+    assert.match(await popup(page, '.rooms-msg').innerText(), /roborock\.get_maps: Service not found/);
+    await page.evaluate(() => { window.__noMaps = false; });
+    await page.keyboard.press('Escape');
+  });
   await check('debug click shows coordinates', async () => {
     await card(page, 'path.room').first().click({ force: true });
     assert.match(await card(page, '.debug').innerText(), /x: \d+, y: \d+/);

@@ -332,6 +332,7 @@ var init_vacuum = __esm({
           } catch (err) {
             console.info("floorplan-card: roborock.get_maps unavailable", err);
             this._segments = [];
+            this._segError = err && (err.message || err.code) || String(err);
           }
           this._key = null;
           this._render();
@@ -357,7 +358,11 @@ var init_vacuum = __esm({
         _roomsHtml() {
           const rooms = this._rooms();
           if (this._segments === null && !rooms.length) return '<div class="label">Sprz\u0105taj pokoje</div><div class="msg">\u0141adowanie pokoi\u2026</div>';
-          if (!rooms.length) return "";
+          if (!rooms.length) {
+            const why = this._segError ? `Nie uda\u0142o si\u0119 pobra\u0107 pokoi z odkurzacza (roborock.get_maps: ${escapeHtml(this._segError)}).` : "Odkurzacz nie zwr\xF3ci\u0142 \u017Cadnych pokoi \u2013 czy mapa w aplikacji Roborock ma podzielone pokoje?";
+            return `<div class="label">Sprz\u0105taj pokoje</div><div class="msg rooms-msg">${why}
+          Mo\u017Cesz przypisa\u0107 pokoje r\u0119cznie w edytorze karty: wiersz odkurzacza \u2192 \u201EPokoje do sprz\u0105tania\u201D.</div>`;
+          }
           const n2 = this._sel.size;
           return `<div class="label">Sprz\u0105taj pokoje</div>
         <div class="hint">Kliknij pokoje tutaj albo na planie.</div>
