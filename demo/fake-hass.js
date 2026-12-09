@@ -1,0 +1,77 @@
+// Fake Home Assistant `hass` object for the demo page and e2e tests.
+const params = new URLSearchParams(location.search);
+const broken = params.get('broken');
+
+window.__calls = [];
+window.__wsCalls = [];
+
+// Offline gradient "album covers".
+const cover = (a, b) =>
+  'data:image/svg+xml,' + encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">` +
+    `<stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs>` +
+    `<rect width="100" height="100" fill="url(#g)"/><circle cx="70" cy="34" r="18" fill="rgba(255,255,255,.18)"/></svg>`);
+
+const PLAYLISTS = [
+  ['Poranna kawa', cover('#f6a85b', '#c2410c')],
+  ['Deep Focus', cover('#38bdf8', '#1e3a8a')],
+  ['Sobotnie sprzątanie', cover('#f472b6', '#7c3aed')],
+  ['Lo-fi wieczór', null],
+  ['Polskie klasyki', cover('#facc15', '#b91c1c')],
+  ['Jazz na kolację', cover('#34d399', '#065f46')],
+].map(([name, image], i) => ({ media_type: 'playlist', uri: `library://playlist/${i + 1}`, name, image }));
+
+let states = {
+  'media_player.salon': {
+    entity_id: 'media_player.salon', state: 'playing',
+    attributes: { friendly_name: 'Głośnik salon', media_title: 'Strawberry Swing', media_artist: 'Coldplay',
+      entity_picture: cover('#a78bfa', '#be185d'), volume_level: 0.35 },
+  },
+  'media_player.satellite1': {
+    entity_id: 'media_player.satellite1', state: 'idle',
+    attributes: { friendly_name: 'Satellite1', volume_level: 0.5 },
+  },
+  'light.salon': { entity_id: 'light.salon', state: 'on', attributes: { friendly_name: 'Salon' } },
+  'vacuum.robot': { entity_id: 'vacuum.robot', state: 'docked', attributes: { friendly_name: 'Robot' } },
+};
+
+function makeHass() {
+  return {
+    states,
+    async callWS(msg) {
+      window.__wsCalls.push(msg);
+      await new Promise((r) => setTimeout(r, 150));
+      if (msg.type === 'config_entries/get') return [{ entry_id: 'ma1', state: 'loaded' }];
+      if (msg.type === 'call_service' && msg.service === 'get_library') {
+        if (broken === 'ma') throw new Error('Service not found');
+        return { context: {}, response: { items: PLAYLISTS.slice(0, msg.service_data.limit) } };
+      }
+      throw new Error('unknown ws ' + msg.type);
+    },
+    async callService(domain, service, data = {}, target = {}) {
+      window.__calls.push([domain, service, data, target]);
+      const id = target.entity_id || data.entity_id;
+      const s = states[id];
+      if (!s) return;
+      const next = { ...s, attributes: { ...s.attributes } };
+      if (domain === 'homeassistant' && service === 'toggle') next.state = s.state === 'on' ? 'off' : 'on';
+      if (domain === 'music_assistant' && service === 'play_media') {
+        const p = PLAYLISTS.find((x) => x.uri === data.media_id);
+        Object.assign(next.attributes, { media_title: `${p.name} – utwór 1`, media_artist: 'Music Assistant', entity_picture: p.image });
+        next.state = 'playing';
+      }
+      if (service === 'media_play_pause') next.state = s.state === 'playing' ? 'paused' : 'playing';
+      if (service === 'volume_set') next.attributes.volume_level = data.volume_level;
+      states = { ...states, [id]: next };
+      publish();
+    },
+  };
+}
+
+function publish() {
+  document.querySelectorAll('floorplan-card').forEach((c) => (c.hass = makeHass()));
+}
+
+// Simulates periodic state pushes from Home Assistant.
+window.__tick = publish;
+window.fakeHass = makeHass;

@@ -1,0 +1,123 @@
+// End-to-end check of the demo page (fake hass) with Playwright.
+// Usage: node tests/e2e/demo.spec.mjs [screenshotDir]
+import { createRequire } from 'node:module';
+import { spawn } from 'node:child_process';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const shots = process.argv[2] || null;
+const PORT = 8765;
+
+const server = spawn('python3', ['-m', 'http.server', String(PORT), '--bind', '127.0.0.1'], {
+  cwd: root, stdio: 'ignore',
+});
+const base = `http://127.0.0.1:${PORT}/demo/index.html`;
+const card = (page, sel) => page.locator(`floorplan-card ${sel}`);
+const popup = (page, sel) => page.locator(`.fp-popup-host ${sel}`);
+
+async function waitServer() {
+  for (let i = 0; i < 50; i++) {
+    try { await fetch(base); return; } catch { await new Promise((r) => setTimeout(r, 100)); }
+  }
+  throw new Error('server did not start');
+}
+
+let failed = 0;
+async function check(name, fn) {
+  try { await fn(); console.log(`ok - ${name}`); }
+  catch (e) { failed++; console.log(`not ok - ${name}\n  ${e.message.split('\n')[0]}`); }
+}
+
+try {
+  await waitServer();
+  const browser = await chromium.launch();
+  const _newPage = browser.newPage.bind(browser);
+  browser.newPage = async (o) => { const pg = await _newPage(o); pg.setDefaultTimeout(3000); return pg; };
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(base);
+  await card(page, 'svg.plan').waitFor({ timeout: 5000 }).catch(() => {});
+
+  await check('plan has 8 rooms', async () => assert.equal(await card(page, 'path.room').count(), 8));
+  await check('5 badges', async () => assert.equal(await card(page, 'button.badge').count(), 5));
+  await check('one pulsing badge', async () => assert.equal(await card(page, 'button.badge.pulse').count(), 1));
+  await check('one unavailable badge', async () => assert.equal(await card(page, 'button.badge.unavailable').count(), 1));
+  if (shots) await page.screenshot({ path: `${shots}/plan-desktop.png` });
+
+  await check('speaker opens popup with 6 tiles', async () => {
+    await card(page, 'button.badge[data-entity="media_player.salon"]').click();
+    await popup(page, '.tile').first().waitFor({ timeout: 3000 });
+    assert.equal(await popup(page, '.tile').count(), 6);
+  });
+  await check('hass updates do not refetch playlists', async () => {
+    const before = await page.evaluate(() => window.__wsCalls.filter((c) => c.service === 'get_library').length);
+    await page.evaluate(() => window.__tick());
+    await page.evaluate(() => window.__tick());
+    const after = await page.evaluate(() => window.__wsCalls.filter((c) => c.service === 'get_library').length);
+    assert.equal(after, before);
+    assert.equal(await popup(page, '.tile').count(), 6);
+  });
+  if (shots) await page.screenshot({ path: `${shots}/popup-desktop.png` });
+  await check('tile click plays playlist', async () => {
+    await popup(page, '.tile').nth(1).click();
+    const calls = await page.evaluate(() => window.__calls);
+    const play = calls.find((c) => c[0] === 'music_assistant' && c[1] === 'play_media');
+    assert.ok(play, 'play_media not called');
+    assert.equal(play[2].media_id, 'library://playlist/2');
+    assert.equal(play[3].entity_id, 'media_player.salon');
+  });
+  await check('Escape closes popup', async () => {
+    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('.fp-popup-host').count(), 0);
+  });
+  await check('light tap toggles', async () => {
+    const badge = card(page, 'button.badge[data-entity="light.salon"]');
+    const was = await badge.evaluate((b) => b.classList.contains('active'));
+    await badge.click();
+    await page.waitForTimeout(50);
+    assert.equal(await badge.evaluate((b) => b.classList.contains('active')), !was);
+  });
+  await check('debug click shows coordinates', async () => {
+    await card(page, 'path.room').first().click({ force: true });
+    assert.match(await card(page, '.debug').innerText(), /x: \d+, y: \d+/);
+  });
+  await check('no page errors', async () => assert.deepEqual(errors, []));
+
+  const mobile = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+  await mobile.goto(base);
+  await card(mobile, 'svg.plan').waitFor({ timeout: 5000 }).catch(() => {});
+  if (shots) await mobile.screenshot({ path: `${shots}/plan-mobile.png` });
+  await check('mobile popup is full screen', async () => {
+    await card(mobile, 'button.badge[data-entity="media_player.satellite1"]').click();
+    await popup(mobile, '.tile').first().waitFor({ timeout: 3000 });
+    const box = await popup(mobile, '.fp-dialog').boundingBox();
+    assert.ok(box.width >= 389, `width ${box.width}`);
+  });
+  if (shots) await mobile.screenshot({ path: `${shots}/popup-mobile.png` });
+
+  const brokenPlan = await browser.newPage();
+  await brokenPlan.goto(`${base}?broken=plan`);
+  await check('broken plan shows error', async () => {
+    await card(brokenPlan, '.error').waitFor({ timeout: 3000 });
+    assert.match(await card(brokenPlan, '.error').innerText(), /Nie udało się wczytać planu/);
+  });
+
+  const brokenMa = await browser.newPage();
+  await brokenMa.goto(`${base}?broken=ma`);
+  await check('broken MA shows message, controls still there', async () => {
+    await card(brokenMa, 'button.badge[data-entity="media_player.salon"]').click();
+    await popup(brokenMa, '.msg').filter({ hasText: 'Nie udało się pobrać playlist' }).waitFor({ timeout: 3000 });
+    assert.equal(await popup(brokenMa, '.playpause').count(), 1);
+  });
+
+  await browser.close();
+} finally {
+  server.kill();
+}
+console.log(failed ? `# fail ${failed}` : '# all passed');
+process.exit(failed ? 1 : 0);

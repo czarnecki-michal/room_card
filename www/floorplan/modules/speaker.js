@@ -58,7 +58,7 @@ const STYLE = `
   .controls button:hover { background: rgba(255,255,255,.08); }
   .controls input { flex:1; accent-color: var(--primary-color, #4fa3ff); }
   h3 { margin: 18px 0 10px; font-size:.8rem; text-transform:uppercase; letter-spacing:.08em; opacity:.6; font-weight:500; }
-  .grid { display:grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap:12px; }
+  .grid { display:grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap:12px; }
   .tile { background:none; border:0; padding:0; color:inherit; cursor:pointer; text-align:left; font:inherit; }
   .tile .cover { aspect-ratio:1; border-radius:12px; background:#2b333e center/cover no-repeat;
                  display:flex; align-items:center; justify-content:center; color:#7d8794;
