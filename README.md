@@ -46,7 +46,10 @@ python3 tools/sh3d_to_plan.py ~/model.sh3d -o www/floorplan/plan.json \
    - URL: `/local/floorplan/floorplan-card.js?v=1`
    - Typ: **Moduł JavaScript**
 3. Po każdej aktualizacji plików zwiększ `?v=` w adresie zasobu, żeby
-   przeglądarka nie trzymała starej wersji.
+   przeglądarka nie trzymała starej wersji. Karta składa się z kilku plików,
+   a `?v=` odświeża tylko główny. Jeśli nadal widzisz starą wersję, wyczyść
+   pamięć podręczną przeglądarki (w aplikacji mobilnej: Ustawienia aplikacji →
+   Debugowanie → Wyczyść pamięć podręczną).
 
 ## 3. Konfiguracja karty
 
