@@ -47,11 +47,17 @@ export function lightGlow(stateObj) {
   return {
     on,
     color: css(lightRgb(a)),
-    opacity: on ? Math.round((0.25 + (0.5 * brightness) / 255) * 1000) / 1000 : 0,
+    opacity: on ? Math.round((0.12 + (0.28 * brightness) / 255) * 1000) / 1000 : 0,
   };
 }
 
+// Power button for several lights: anything on → turn all off, otherwise turn all on.
+export function powerAction(states, entities) {
+  return entities.some((id) => states[id] && states[id].state === 'on') ? 'turn_off' : 'turn_on';
+}
+
 export const lightModule = {
+  glow: lightGlow,
   badge(stateObj, conf) {
     if (!stateObj) return { icon: 'mdi:help', active: false, pulse: false, unavailable: true };
     const on = stateObj.state === 'on';
@@ -121,20 +127,38 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-light-p
       this._update();
     }
 
+    get _ids() {
+      return this.entities && this.entities.length ? this.entities : [this.conf.entity];
+    }
+
+    // State shown in the popup: the first light that is on, else the first one.
     get _stateObj() {
-      return this._hass && this._hass.states[this.conf.entity];
+      if (!this._hass) return undefined;
+      const states = this._ids.map((id) => this._hass.states[id]).filter(Boolean);
+      return states.find((s) => s.state === 'on') || states[0];
     }
 
     _call(service, data = {}) {
+      const ids = this._ids;
       return Promise.resolve(
-        this._hass.callService('light', service, { entity_id: this.conf.entity, ...data }),
+        this._hass.callService('light', service, { entity_id: ids.length === 1 ? ids[0] : ids, ...data }),
       ).catch((err) => console.warn('floorplan-card: light call failed', err));
     }
 
     _renderShell() {
       const st = this._stateObj;
-      const caps = lightCaps(st);
-      const name = this.conf.name || (st && st.attributes.friendly_name) || this.conf.entity;
+      const all = this._ids.map((id) => lightCaps(this._hass.states[id]));
+      const caps = {
+        brightness: all.some((c) => c.brightness),
+        colorTemp: all.some((c) => c.colorTemp),
+        color: all.some((c) => c.color),
+        minK: Math.min(...all.map((c) => c.minK)),
+        maxK: Math.max(...all.map((c) => c.maxK)),
+      };
+      const multi = this._ids.length > 1;
+      const name = multi
+        ? `Zaznaczone światła (${this._ids.length})`
+        : this.conf.name || (st && st.attributes.friendly_name) || this.conf.entity;
       this.shadowRoot.innerHTML = `<style>${STYLE}</style>
         <div class="head"><h2>${escapeHtml(name)}<div class="sub"></div></h2><button class="power" aria-label="Włącz / wyłącz"></button></div>
         ${caps.brightness ? `<div class="row"><div class="label"><span>Jasność</span><span class="bri-val"></span></div>
@@ -145,10 +169,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-light-p
           ${PRESETS.map((c) => `<button class="sw" data-rgb="${c.join(',')}" style="background:${css(c)}" title="${css(c)}"></button>`).join('')}
           <label class="sw custom" title="Własny kolor"><input type="color" aria-label="Własny kolor"></label></div></div>` : ''}`;
       const $ = (s) => this.shadowRoot.querySelector(s);
-      $('.power').addEventListener('click', () => {
-        const on = this._stateObj && this._stateObj.state === 'on';
-        this._call(on ? 'turn_off' : 'turn_on');
-      });
+      $('.power').addEventListener('click', () => this._call(powerAction(this._hass.states, this._ids)));
       const slider = (sel, toData) => {
         const el = $(sel);
         if (!el) return;
@@ -182,13 +203,16 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-light-p
       const st = this._stateObj;
       if (!st) return;
       const a = st.attributes;
-      const on = st.state === 'on';
+      const on = this._ids.some((id) => this._hass.states[id] && this._hass.states[id].state === 'on');
       const glow = lightGlow(st);
       this.style.setProperty('--light-color', glow.color);
       const root = this.shadowRoot;
       root.querySelector('.power').classList.toggle('on', on);
       const pct = on && typeof a.brightness === 'number' ? Math.max(1, Math.round((a.brightness / 255) * 100)) : 0;
-      root.querySelector('.sub').textContent = on ? (pct ? `Włączone · ${pct}%` : 'Włączone') : 'Wyłączone';
+      const onCount = this._ids.filter((id) => this._hass.states[id] && this._hass.states[id].state === 'on').length;
+      root.querySelector('.sub').textContent = this._ids.length > 1
+        ? `Włączone: ${onCount} z ${this._ids.length}`
+        : on ? (pct ? `Włączone · ${pct}%` : 'Włączone') : 'Wyłączone';
       const bri = root.querySelector('.bri');
       if (bri && !this._busy.has('.bri') && root.activeElement !== bri) {
         bri.value = String(pct || 1);

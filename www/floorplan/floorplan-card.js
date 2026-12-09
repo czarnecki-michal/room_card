@@ -6,7 +6,9 @@ import { moduleFor } from './modules/registry.js';
 import { placePopover } from './popover.js';
 import { miniPlayerRows } from './mini-player.js';
 import './modules/speaker.js';
-import { lightGlow, lightModule } from './modules/light.js';
+import { lightModule } from './modules/light.js';
+import './modules/vacuum.js';
+import './modules/climate.js';
 
 const HOLD_MS = 500;
 
@@ -31,7 +33,33 @@ const CARD_STYLE = `
   .badge ha-icon { --mdc-icon-size:20px; pointer-events:none; }
   .badge.active { background: var(--primary-color, #4fa3ff); color:#fff; border-color: transparent; }
   .badge.active.colored { background: var(--on-color); color:#1b2027; box-shadow: 0 0 14px var(--on-color), 0 2px 8px rgba(0,0,0,.45); }
-  .glow { transition: opacity .6s ease; pointer-events:none; mix-blend-mode: screen; }
+  .glow { transition: opacity .6s ease; pointer-events:none; mix-blend-mode: screen; transform-box: fill-box; transform-origin: center; }
+  .glow.pulse { animation: fp-breathe 2.6s ease-in-out infinite; }
+  @keyframes fp-breathe { 0%,100% { transform: scale(.85); } 50% { transform: scale(1.05); } }
+  .badge .lbl { position:absolute; top:100%; left:50%; transform:translateX(-50%); margin-top:3px; padding:1px 6px;
+                border-radius:8px; background:rgba(20,24,30,.88); color:#e6e9ee; font:600 11px/1.4 system-ui, sans-serif;
+                white-space:nowrap; pointer-events:none; }
+  .badge.anim-clean ha-icon { animation: fp-wiggle 1.1s ease-in-out infinite; }
+  .badge.anim-clean::before { content:''; position:absolute; inset:-6px; border-radius:50%;
+                border:2px dashed var(--primary-color, #4fa3ff); animation: fp-spin 4s linear infinite; }
+  @keyframes fp-spin { to { transform: rotate(360deg); } }
+  @keyframes fp-wiggle { 0%,100% { transform: rotate(-10deg); } 50% { transform: rotate(10deg); } }
+  .badge.anim-heat::before { content:''; position:absolute; left:50%; bottom:100%; width:26px; height:18px; margin-left:-13px;
+                background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 16'%3E%3Cg fill='none' stroke='%23ff7a3c' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M5 15c-2-3 2-4 0-7s2-4 0-7'/%3E%3Cpath d='M12 15c-2-3 2-4 0-7s2-4 0-7'/%3E%3Cpath d='M19 15c-2-3 2-4 0-7s2-4 0-7'/%3E%3C/g%3E%3C/svg%3E") center/contain no-repeat; animation: fp-heat 1.8s ease-in infinite; pointer-events:none; }
+  @keyframes fp-heat { 0% { transform: translateY(6px); opacity:0; } 30% { opacity:1; } 100% { transform: translateY(-8px); opacity:0; } }
+  .badge.selected { outline:3px solid #ffd166; outline-offset:2px; }
+  .sel-toggle { position:absolute; top:8px; right:8px; width:36px; height:36px; border-radius:10px; cursor:pointer;
+                border:1px solid rgba(255,255,255,.14); background:rgba(32,39,48,.88); color:#aab4c0;
+                display:flex; align-items:center; justify-content:center; --mdc-icon-size:20px; }
+  .stage.selecting .sel-toggle { background: #ffd166; color:#1b2027; }
+  .selbar { position:absolute; left:8px; right:8px; bottom:8px; display:none; align-items:center; gap:6px; flex-wrap:wrap;
+            padding:8px 10px; border-radius:14px; background:rgba(24,29,36,.95); box-shadow:0 6px 20px rgba(0,0,0,.5);
+            color:#e6e9ee; font-size:.85rem; }
+  .stage.selecting .selbar { display:flex; }
+  .selbar .cnt { flex:1; min-width:100px; }
+  .selbar button { font:inherit; font-size:.8rem; color:inherit; border:0; border-radius:10px; padding:6px 10px; cursor:pointer;
+                   background:rgba(255,255,255,.1); }
+  .selbar button.primary { background: var(--primary-color, #4fa3ff); color:#fff; }
   .badge.unavailable { opacity:.45; filter:grayscale(1); }
   .badge.pulse::after { content:''; position:absolute; inset:-1px; border-radius:50%;
                         border:2px solid var(--primary-color, #4fa3ff); animation: fp-pulse 1.8s ease-out infinite; }
@@ -169,12 +197,13 @@ class FloorplanCard extends HTMLElement {
   _render() {
     const stage = this.shadowRoot.querySelector('.stage');
     const glows = this._config.entities
-      .filter((c) => moduleFor(c) === lightModule)
+      .filter((c) => typeof moduleFor(c).glow === 'function')
       .map((c) => ({ id: c.entity, x: c.x, y: c.y }));
     stage.innerHTML = renderPlanSvg(this._plan, { glows });
     this._glows = [...stage.querySelectorAll('circle.glow')].map((circle) => {
       const grad = stage.querySelector(circle.getAttribute('fill').replace(/^url\((.*)\)$/, '$1'));
-      return { circle, stops: grad ? [...grad.querySelectorAll('stop')] : [], entity: circle.dataset.entity };
+      const conf = this._config.entities.find((c) => c.entity === circle.dataset.entity);
+      return { circle, conf, stops: grad ? [...grad.querySelectorAll('stop')] : [], entity: circle.dataset.entity };
     });
     const vb = viewBox(this._plan);
     this._badges.clear();
@@ -191,6 +220,8 @@ class FloorplanCard extends HTMLElement {
       this._badges.set(conf.entity, { btn, conf });
     }
     if (this._config.debug) this._bindDebug(stage);
+    this._selected = this._selected || new Set();
+    this._bindSelection(stage);
     this._updateBadges();
   }
 
@@ -230,8 +261,9 @@ class FloorplanCard extends HTMLElement {
 
   _updateGlows() {
     for (const g of this._glows || []) {
-      const glow = lightGlow(this._hass.states[g.entity]);
+      const glow = moduleFor(g.conf).glow(this._hass.states[g.entity]);
       g.circle.setAttribute('opacity', String(glow.opacity));
+      g.circle.classList.toggle('pulse', !!glow.pulse);
       g.stops.forEach((stop) => stop.setAttribute('stop-color', glow.color));
     }
   }
@@ -249,6 +281,18 @@ class FloorplanCard extends HTMLElement {
       btn.classList.toggle('pulse', !!b.pulse);
       btn.classList.toggle('unavailable', !!b.unavailable);
       btn.classList.toggle('colored', !!(b.active && b.color));
+      btn.classList.toggle('anim-clean', b.anim === 'clean');
+      btn.classList.toggle('anim-heat', b.anim === 'heat');
+      btn.classList.toggle('selected', !!this._selected && this._selected.has(conf.entity));
+      let lbl = btn.querySelector('.lbl');
+      if (b.label) {
+        if (!lbl) {
+          lbl = document.createElement('span');
+          lbl.className = 'lbl';
+          btn.appendChild(lbl);
+        }
+        lbl.textContent = b.label;
+      } else if (lbl) lbl.remove();
       if (b.color) btn.style.setProperty('--on-color', b.color);
       else btn.style.removeProperty('--on-color');
       const name = conf.name || (stateObj && stateObj.attributes.friendly_name) || conf.entity;
@@ -276,9 +320,79 @@ class FloorplanCard extends HTMLElement {
       if (held) return;
       if (!this._hass) return;
       const stateObj = this._hass.states[conf.entity];
+      if (this._selecting && moduleFor(conf) === lightModule) return this._toggleSelected(conf.entity);
       if (!stateObj) return this.fireMoreInfo(conf.entity);
       moduleFor(conf).tap({ hass: this._hass, conf, stateObj, card: this, anchor: btn });
     });
+  }
+
+  _lightIds() {
+    return this._config.entities.filter((c) => moduleFor(c) === lightModule).map((c) => c.entity);
+  }
+
+  _bindSelection(stage) {
+    if (this._lightIds().length < 2) return;
+    const toggle = document.createElement('button');
+    toggle.className = 'sel-toggle';
+    toggle.title = 'Zaznacz kilka świateł';
+    toggle.innerHTML = '<ha-icon icon="mdi:checkbox-multiple-marked-outline"></ha-icon>';
+    toggle.addEventListener('click', () => this._setSelecting(!this._selecting));
+    const bar = document.createElement('div');
+    bar.className = 'selbar';
+    bar.innerHTML = `<span class="cnt"></span>
+      <button data-act="all">Wszystkie</button>
+      <button data-act="turn_on">Wł.</button>
+      <button data-act="turn_off">Wył.</button>
+      <button data-act="control" class="primary">Steruj…</button>
+      <button data-act="close" aria-label="Zakończ zaznaczanie">✕</button>`;
+    bar.querySelectorAll('button').forEach((b) =>
+      b.addEventListener('click', () => {
+        const act = b.dataset.act;
+        const ids = [...this._selected];
+        if (act === 'close') return this._setSelecting(false);
+        if (act === 'all') {
+          this._selected = new Set(this._lightIds());
+          return this._updateSelection();
+        }
+        if (!ids.length) return;
+        if (act === 'control') {
+          const el = document.createElement('floorplan-light-popup');
+          el.conf = { entity: ids[0] };
+          el.entities = ids;
+          el.hass = this._hass;
+          this.openPopup(el, b);
+          return;
+        }
+        Promise.resolve(this._hass.callService('light', act, { entity_id: ids })).catch((err) =>
+          console.warn('floorplan-card: light call failed', err));
+      }),
+    );
+    stage.append(toggle, bar);
+    this._updateSelection();
+  }
+
+  _setSelecting(on) {
+    this._selecting = on;
+    this._selected = new Set();
+    if (!on) this.closePopup();
+    this._updateSelection();
+  }
+
+  _toggleSelected(id) {
+    if (this._selected.has(id)) this._selected.delete(id);
+    else this._selected.add(id);
+    this._updateSelection();
+  }
+
+  _updateSelection() {
+    const stage = this.shadowRoot.querySelector('.stage');
+    if (!stage) return;
+    stage.classList.toggle('selecting', !!this._selecting);
+    const cnt = stage.querySelector('.selbar .cnt');
+    if (cnt) cnt.textContent = `Zaznaczono: ${this._selected ? this._selected.size : 0}`;
+    for (const { btn, conf } of this._badges.values()) {
+      btn.classList.toggle('selected', !!this._selected && this._selected.has(conf.entity));
+    }
   }
 
   _bindDebug(stage) {

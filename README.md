@@ -22,8 +22,18 @@ otwierają popup z paskiem „teraz gra” i ostatnio odtwarzanymi playlistami.
 - Klik w światło z regulacją jasności otwiera popup z włącznikiem, jasnością,
   barwą bieli i kolorami (gotowe próbki i własny kolor). Popup pokazuje tylko
   to, co dana lampa obsługuje. Włączone światło **rozświetla swój pokój na
-  planie** w swoim kolorze, z siłą zależną od jasności, a ikona przyjmuje jego
-  kolor.
+  planie** delikatną poświatą w swoim kolorze, z siłą zależną od jasności, a
+  ikona przyjmuje jego kolor.
+- **Wiele świateł naraz:** gdy na planie są co najmniej 2 światła, pojawia się
+  przycisk zaznaczania. Klikasz kolejne lampy, a pasek na dole pozwala je
+  włączyć, wyłączyć albo otworzyć wspólny popup jasności i koloru.
+- **Odkurzacz (np. Roborock):** ikona pokazuje poziom baterii i „sprząta”
+  (animacja) podczas pracy. Popup ma status, baterię, przyciski start/pauza,
+  stop, powrót do stacji i lokalizuj oraz wybór mocy ssania.
+- **Termostaty / głowice (`climate`):** ikona pokazuje aktualną temperaturę.
+  Gdy grzejnik grzeje (`hvac_action: heating`), nad ikoną unosi się ciepło, a
+  pokój pulsuje ciepłą poświatą. Popup ma temperaturę zadaną −/+, tryby
+  (wył./grzanie/auto) i presety.
 - Klik w zwykłe światło wł./wył., przełącznik, wiatrak, nawilżacz albo
   `input_boolean` włącza lub wyłącza encję.
 - Głośność w popupie głośnika: pojedynczy głośnik ma jeden suwak. Głośnik w

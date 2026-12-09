@@ -51,7 +51,20 @@ try {
   await card(page, 'svg.plan').waitFor({ timeout: 5000 }).catch(() => {});
 
   await check('plan has 8 rooms', async () => assert.equal(await card(page, 'path.room').count(), 8));
-  await check('6 badges', async () => assert.equal(await card(page, 'button.badge').count(), 6));
+  await check('8 badges', async () => assert.equal(await card(page, 'button.badge').count(), 8));
+  await check('glow is soft', async () => {
+    const op = Number(await card(page, 'circle.glow[data-entity="light.salon"]').getAttribute('opacity'));
+    assert.ok(op > 0.1 && op <= 0.4, `opacity ${op}`);
+  });
+  await check('heating thermostat: temperature label, heat animation, pulsing glow', async () => {
+    const b = card(page, 'button.badge[data-entity="climate.salon"]');
+    assert.equal(await b.locator('.lbl').innerText(), '20.4°');
+    assert.ok(await b.evaluate((x) => x.classList.contains('anim-heat')));
+    assert.ok(await card(page, 'circle.glow[data-entity="climate.salon"]').evaluate((c) => c.classList.contains('pulse')));
+    const idle = card(page, 'button.badge[data-entity="climate.sypialnia"]');
+    assert.equal(await idle.evaluate((x) => x.classList.contains('anim-heat')), false);
+    assert.equal(await card(page, 'circle.glow[data-entity="climate.sypialnia"]').getAttribute('opacity'), '0');
+  });
   await check('lights glow on the plan in their color', async () => {
     const op = await card(page, 'circle.glow[data-entity="light.salon"]').getAttribute('opacity');
     assert.ok(Number(op) > 0.3, `opacity ${op}`);
@@ -220,6 +233,60 @@ try {
     assert.equal(await badge.evaluate((b) => b.style.getPropertyValue('--on-color')), 'rgb(0,200,255)');
     if (shots) await page.screenshot({ path: `${shots}/light-popup.png` });
     await page.keyboard.press('Escape');
+  });
+  await check('vacuum popup controls and cleaning animation', async () => {
+    const b = card(page, 'button.badge[data-entity="vacuum.robot"]');
+    assert.equal(await b.locator('.lbl').innerText(), '87%');
+    await b.click();
+    await popup(page, 'button[data-svc="start"]').click();
+    let calls = await page.evaluate(() => window.__calls);
+    assert.deepEqual(calls.at(-1).slice(0, 3), ['vacuum', 'start', { entity_id: 'vacuum.robot' }]);
+    assert.ok(await b.evaluate((x) => x.classList.contains('anim-clean')));
+    assert.match(await popup(page, '.status').innerText(), /Sprząta/);
+    await popup(page, 'button[data-fan="turbo"]').click();
+    calls = await page.evaluate(() => window.__calls);
+    assert.deepEqual(calls.at(-1)[2], { entity_id: 'vacuum.robot', fan_speed: 'turbo' });
+    if (shots) await page.screenshot({ path: `${shots}/vacuum-popup.png` });
+    await popup(page, 'button[data-svc="return_to_base"]').click();
+    assert.equal(await b.evaluate((x) => x.classList.contains('anim-clean')), false);
+    await page.keyboard.press('Escape');
+  });
+  await check('thermostat popup: +/- (debounced), mode', async () => {
+    await card(page, 'button.badge[data-entity="climate.salon"]').click();
+    await popup(page, '.plus').click();
+    await popup(page, '.plus').click();
+    assert.equal(await popup(page, '.target').innerText(), '23°');
+    await page.waitForTimeout(900);
+    let calls = await page.evaluate(() => window.__calls);
+    assert.deepEqual(calls.at(-1)[2], { entity_id: 'climate.salon', temperature: 23 });
+    assert.equal(calls.filter((c) => c[1] === 'set_temperature').length, 1);
+    if (shots) await page.screenshot({ path: `${shots}/climate-popup.png` });
+    await popup(page, 'button[data-mode="off"]').click();
+    calls = await page.evaluate(() => window.__calls);
+    assert.deepEqual(calls.at(-1)[2], { entity_id: 'climate.salon', hvac_mode: 'off' });
+    assert.equal(await card(page, 'button.badge[data-entity="climate.salon"]').evaluate((x) => x.classList.contains('anim-heat')), false);
+    await page.keyboard.press('Escape');
+  });
+  await check('select several lights and control them together', async () => {
+    await card(page, '.sel-toggle').click();
+    await card(page, 'button.badge[data-entity="light.salon"]').click();
+    await card(page, 'button.badge[data-entity="light.sypialnia"]').click();
+    assert.equal(await page.locator('.fp-popup-host').count(), 0, 'no popup in selection mode');
+    assert.equal(await card(page, 'button.badge.selected').count(), 2);
+    assert.match(await card(page, '.selbar .cnt').innerText(), /Zaznaczono: 2/);
+    await card(page, '.selbar button[data-act="turn_off"]').click();
+    let calls = await page.evaluate(() => window.__calls);
+    assert.deepEqual(calls.at(-1).slice(0, 3), ['light', 'turn_off', { entity_id: ['light.salon', 'light.sypialnia'] }]);
+    assert.equal(await card(page, 'circle.glow[data-entity="light.sypialnia"]').getAttribute('opacity'), '0');
+    await card(page, '.selbar button[data-act="control"]').click();
+    assert.match(await popup(page, 'h2').innerText(), /Zaznaczone światła \(2\)/);
+    await popup(page, '.bri').evaluate((el) => { el.value = '30'; el.dispatchEvent(new Event('change')); });
+    calls = await page.evaluate(() => window.__calls);
+    assert.deepEqual(calls.at(-1).slice(0, 3), ['light', 'turn_on', { entity_id: ['light.salon', 'light.sypialnia'], brightness_pct: 30 }]);
+    if (shots) await page.screenshot({ path: `${shots}/multi-select.png` });
+    await page.keyboard.press('Escape');
+    await card(page, '.selbar button[data-act="close"]').click();
+    assert.equal(await card(page, 'button.badge.selected').count(), 0);
   });
   await check('debug click shows coordinates', async () => {
     await card(page, 'path.room').first().click({ force: true });

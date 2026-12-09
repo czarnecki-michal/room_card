@@ -155,7 +155,7 @@ var init_registry = __esm({
   "www/floorplan/modules/registry.js"() {
     init_default();
     modules = /* @__PURE__ */ new Map([["default", defaultModule]]);
-    DOMAIN_MODULES = { media_player: "speaker", light: "light" };
+    DOMAIN_MODULES = { media_player: "speaker", light: "light", vacuum: "vacuum", climate: "climate" };
   }
 });
 
@@ -408,14 +408,14 @@ function plural(n2, [one, few, many]) {
   const dd = n2 % 100;
   return `${n2} ${d >= 2 && d <= 4 && (dd < 12 || dd > 14) ? few : many}`;
 }
-var clone, STYLE3;
+var clone, STYLE5;
 var init_floorplan_card_editor = __esm({
   "www/floorplan/floorplan-card-editor.js"() {
     init_plan_render();
     init_sh3d();
     init_registry();
     clone = (config) => ({ ...config, entities: [...config.entities || []] });
-    STYLE3 = `
+    STYLE5 = `
   :host { display:block; color: var(--primary-text-color, #e6e9ee); }
   .bar { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:12px; }
   .upload { display:inline-flex; align-items:center; gap:8px; padding:8px 14px; border-radius:20px; cursor:pointer;
@@ -491,7 +491,7 @@ var init_floorplan_card_editor = __esm({
           const rooms = plan ? plan.rooms : [];
           const summary = plan ? `${plural(rooms.length, ["pok\xF3j", "pokoje", "pokoi"])} \xB7 ${plural((plan.furniture || []).length, ["mebel", "meble", "mebli"])}` : cfg.plan ? `Plan z pliku: ${cfg.plan}` : "Brak planu \u2014 wczytaj plik .sh3d";
           this.shadowRoot.innerHTML = `
-        <style>${STYLE3}</style>
+        <style>${STYLE5}</style>
         <div class="bar">
           <label class="upload"><input type="file" accept=".sh3d,application/zip">\u{1F4C1} ${plan ? "Wczytaj nowy plik .sh3d" : "Wczytaj plik .sh3d"}</label>
           <span class="status">${escapeHtml(this._status || summary)}</span>
@@ -1233,10 +1233,14 @@ function lightGlow(stateObj) {
   return {
     on,
     color: css(lightRgb(a)),
-    opacity: on ? Math.round((0.25 + 0.5 * brightness / 255) * 1e3) / 1e3 : 0
+    opacity: on ? Math.round((0.12 + 0.28 * brightness / 255) * 1e3) / 1e3 : 0
   };
 }
+function powerAction(states, entities) {
+  return entities.some((id) => states[id] && states[id].state === "on") ? "turn_off" : "turn_on";
+}
 var lightModule = {
+  glow: lightGlow,
   badge(stateObj, conf) {
     if (!stateObj) return { icon: "mdi:help", active: false, pulse: false, unavailable: true };
     const on = stateObj.state === "on";
@@ -1301,18 +1305,33 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-light-p
       if (!this.shadowRoot.firstChild) this._renderShell();
       this._update();
     }
+    get _ids() {
+      return this.entities && this.entities.length ? this.entities : [this.conf.entity];
+    }
+    // State shown in the popup: the first light that is on, else the first one.
     get _stateObj() {
-      return this._hass && this._hass.states[this.conf.entity];
+      if (!this._hass) return void 0;
+      const states = this._ids.map((id) => this._hass.states[id]).filter(Boolean);
+      return states.find((s) => s.state === "on") || states[0];
     }
     _call(service, data = {}) {
+      const ids = this._ids;
       return Promise.resolve(
-        this._hass.callService("light", service, { entity_id: this.conf.entity, ...data })
+        this._hass.callService("light", service, { entity_id: ids.length === 1 ? ids[0] : ids, ...data })
       ).catch((err) => console.warn("floorplan-card: light call failed", err));
     }
     _renderShell() {
       const st = this._stateObj;
-      const caps = lightCaps(st);
-      const name = this.conf.name || st && st.attributes.friendly_name || this.conf.entity;
+      const all = this._ids.map((id) => lightCaps(this._hass.states[id]));
+      const caps = {
+        brightness: all.some((c) => c.brightness),
+        colorTemp: all.some((c) => c.colorTemp),
+        color: all.some((c) => c.color),
+        minK: Math.min(...all.map((c) => c.minK)),
+        maxK: Math.max(...all.map((c) => c.maxK))
+      };
+      const multi = this._ids.length > 1;
+      const name = multi ? `Zaznaczone \u015Bwiat\u0142a (${this._ids.length})` : this.conf.name || st && st.attributes.friendly_name || this.conf.entity;
       this.shadowRoot.innerHTML = `<style>${STYLE2}</style>
         <div class="head"><h2>${escapeHtml(name)}<div class="sub"></div></h2><button class="power" aria-label="W\u0142\u0105cz / wy\u0142\u0105cz"></button></div>
         ${caps.brightness ? `<div class="row"><div class="label"><span>Jasno\u015B\u0107</span><span class="bri-val"></span></div>
@@ -1323,10 +1342,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-light-p
           ${PRESETS.map((c) => `<button class="sw" data-rgb="${c.join(",")}" style="background:${css(c)}" title="${css(c)}"></button>`).join("")}
           <label class="sw custom" title="W\u0142asny kolor"><input type="color" aria-label="W\u0142asny kolor"></label></div></div>` : ""}`;
       const $ = (s) => this.shadowRoot.querySelector(s);
-      $(".power").addEventListener("click", () => {
-        const on = this._stateObj && this._stateObj.state === "on";
-        this._call(on ? "turn_off" : "turn_on");
-      });
+      $(".power").addEventListener("click", () => this._call(powerAction(this._hass.states, this._ids)));
       const slider = (sel, toData) => {
         const el = $(sel);
         if (!el) return;
@@ -1357,13 +1373,14 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-light-p
       const st = this._stateObj;
       if (!st) return;
       const a = st.attributes;
-      const on = st.state === "on";
+      const on = this._ids.some((id) => this._hass.states[id] && this._hass.states[id].state === "on");
       const glow = lightGlow(st);
       this.style.setProperty("--light-color", glow.color);
       const root = this.shadowRoot;
       root.querySelector(".power").classList.toggle("on", on);
       const pct = on && typeof a.brightness === "number" ? Math.max(1, Math.round(a.brightness / 255 * 100)) : 0;
-      root.querySelector(".sub").textContent = on ? pct ? `W\u0142\u0105czone \xB7 ${pct}%` : "W\u0142\u0105czone" : "Wy\u0142\u0105czone";
+      const onCount = this._ids.filter((id) => this._hass.states[id] && this._hass.states[id].state === "on").length;
+      root.querySelector(".sub").textContent = this._ids.length > 1 ? `W\u0142\u0105czone: ${onCount} z ${this._ids.length}` : on ? pct ? `W\u0142\u0105czone \xB7 ${pct}%` : "W\u0142\u0105czone" : "Wy\u0142\u0105czone";
       const bri = root.querySelector(".bri");
       if (bri && !this._busy.has(".bri") && root.activeElement !== bri) {
         bri.value = String(pct || 1);
@@ -1377,6 +1394,239 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-light-p
     }
   }
   customElements.define("floorplan-light-popup", FloorplanLightPopup);
+}
+
+// www/floorplan/modules/vacuum.js
+init_registry();
+init_plan_render();
+
+// www/floorplan/modules/popup-style.js
+var BASE_STYLE = `
+  :host { display:block; color: var(--primary-text-color, #e6e9ee); }
+  .head { display:flex; align-items:center; gap:10px; margin-right:36px; }
+  .head h2 { flex:1; margin:0; font-size:1rem; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .sub { font-size:.8rem; opacity:.65; font-weight:400; }
+  .label { font-size:.72rem; text-transform:uppercase; letter-spacing:.08em; opacity:.6; margin:14px 0 6px; }
+  .btns { display:grid; grid-template-columns: repeat(auto-fit, minmax(68px, 1fr)); gap:8px; }
+  .btns button, .chips button { font:inherit; color:inherit; border:0; cursor:pointer; border-radius:12px;
+         background: rgba(255,255,255,.07); padding:10px 4px 8px; display:flex; flex-direction:column; align-items:center;
+         gap:4px; font-size:.75rem; }
+  .btns button:hover, .chips button:hover { background: rgba(255,255,255,.12); }
+  .btns button.primary { background: var(--primary-color, #4fa3ff); color:#fff; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; }
+  .chips button { flex-direction:row; padding:6px 12px; border-radius:16px; font-size:.8rem; }
+  .chips button.on { background: var(--accent, var(--primary-color, #4fa3ff)); color:#fff; }
+`;
+
+// www/floorplan/modules/vacuum.js
+var STATUS = {
+  cleaning: "Sprz\u0105ta",
+  docked: "W stacji",
+  returning: "Wraca do stacji",
+  paused: "Pauza",
+  idle: "Bezczynny",
+  error: "B\u0142\u0105d",
+  unavailable: "Niedost\u0119pny"
+};
+function vacuumInfo(stateObj) {
+  const a = stateObj && stateObj.attributes || {};
+  const state = stateObj ? stateObj.state : "unavailable";
+  return {
+    status: STATUS[state] || state,
+    battery: typeof a.battery_level === "number" ? a.battery_level : null,
+    cleaning: state === "cleaning",
+    docked: state === "docked",
+    fanSpeed: a.fan_speed || null,
+    fanSpeeds: a.fan_speed_list || []
+  };
+}
+var vacuumModule = {
+  badge(stateObj, conf) {
+    if (!stateObj) return { icon: "mdi:help", active: false, pulse: false, unavailable: true };
+    const info = vacuumInfo(stateObj);
+    return {
+      icon: conf.icon || "mdi:robot-vacuum",
+      active: info.cleaning || stateObj.state === "returning",
+      pulse: false,
+      unavailable: stateObj.state === "unavailable",
+      anim: info.cleaning ? "clean" : null,
+      label: info.battery === null ? null : `${info.battery}%`
+    };
+  },
+  tap(ctx) {
+    const el = document.createElement("floorplan-vacuum-popup");
+    el.conf = ctx.conf;
+    el.hass = ctx.hass;
+    ctx.card.openPopup(el, ctx.anchor);
+  }
+};
+registerModule("vacuum", vacuumModule);
+var STYLE3 = BASE_STYLE + `
+  .bat { display:flex; align-items:center; gap:6px; font-size:.8rem; opacity:.8; }
+  .bat .bar { width:28px; height:12px; border:1.5px solid currentColor; border-radius:3px; position:relative; }
+  .bat .bar i { position:absolute; left:1px; top:1px; bottom:1px; background:#4ade80; border-radius:1px; }
+  .bat .bar.low i { background:#f87171; }
+`;
+if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-vacuum-popup")) {
+  class FloorplanVacuumPopup extends HTMLElement {
+    constructor() {
+      super();
+      this.attachShadow({ mode: "open" });
+    }
+    set hass(hass) {
+      this._hass = hass;
+      this._render();
+    }
+    _call(service, data = {}) {
+      Promise.resolve(this._hass.callService("vacuum", service, { entity_id: this.conf.entity, ...data })).catch((err) => console.warn("floorplan-card: vacuum call failed", err));
+    }
+    _render() {
+      const st = this._hass.states[this.conf.entity];
+      const info = vacuumInfo(st);
+      const key = JSON.stringify(info);
+      if (key === this._key) return;
+      this._key = key;
+      const name = this.conf.name || st && st.attributes.friendly_name || this.conf.entity;
+      const b = (svc, icon, label, primary = false) => `<button data-svc="${svc}" class="${primary ? "primary" : ""}"><ha-icon icon="${icon}"></ha-icon>${label}</button>`;
+      this.shadowRoot.innerHTML = `<style>${STYLE3}</style>
+        <div class="head"><h2>${escapeHtml(name)}<div class="sub status">${escapeHtml(info.status)}</div></h2>
+          ${info.battery === null ? "" : `<span class="bat"><span class="bar ${info.battery < 20 ? "low" : ""}"><i style="width:${Math.max(2, info.battery * 0.24)}px"></i></span>${info.battery}%</span>`}
+        </div>
+        <div class="label">Sterowanie</div>
+        <div class="btns">
+          ${info.cleaning ? b("pause", "mdi:pause", "Pauza", true) : b("start", "mdi:play", "Start", true)}
+          ${b("stop", "mdi:stop", "Stop")}
+          ${b("return_to_base", "mdi:home-import-outline", "Do stacji")}
+          ${b("locate", "mdi:map-marker-radius", "Zlokalizuj")}
+        </div>
+        ${info.fanSpeeds.length ? `<div class="label">Moc ssania</div><div class="chips">${info.fanSpeeds.map((f) => `<button data-fan="${escapeHtml(f)}" class="${f === info.fanSpeed ? "on" : ""}">${escapeHtml(f)}</button>`).join("")}</div>` : ""}`;
+      this.shadowRoot.querySelectorAll("button[data-svc]").forEach((btn) => btn.addEventListener("click", () => this._call(btn.dataset.svc)));
+      this.shadowRoot.querySelectorAll("button[data-fan]").forEach((btn) => btn.addEventListener("click", () => this._call("set_fan_speed", { fan_speed: btn.dataset.fan })));
+    }
+  }
+  customElements.define("floorplan-vacuum-popup", FloorplanVacuumPopup);
+}
+
+// www/floorplan/modules/climate.js
+init_registry();
+init_plan_render();
+var MODE_NAMES = { off: "Wy\u0142.", heat: "Grzanie", auto: "Auto", heat_cool: "Auto", cool: "Ch\u0142odzenie", dry: "Osuszanie", fan_only: "Wentylator" };
+var PRESET_NAMES = { eco: "Eco", comfort: "Komfort", away: "Poza domem", home: "W domu", sleep: "Sen", boost: "Boost", none: "Brak" };
+function climateInfo(stateObj) {
+  const a = stateObj && stateObj.attributes || {};
+  return {
+    current: typeof a.current_temperature === "number" ? a.current_temperature : null,
+    target: typeof a.temperature === "number" ? a.temperature : null,
+    heating: a.hvac_action === "heating",
+    mode: stateObj ? stateObj.state : "unavailable",
+    modes: a.hvac_modes || [],
+    step: a.target_temp_step || 0.5,
+    min: typeof a.min_temp === "number" ? a.min_temp : 5,
+    max: typeof a.max_temp === "number" ? a.max_temp : 30,
+    presets: a.preset_modes || [],
+    preset: a.preset_mode || null
+  };
+}
+function stepTarget(info, target, dir) {
+  const next = Math.round((target + dir * info.step) / info.step) * info.step;
+  return Math.round(Math.min(info.max, Math.max(info.min, next)) * 10) / 10;
+}
+var fmt = (t) => t === null ? "\u2013" : `${Math.round(t * 10) / 10}\xB0`;
+var climateModule = {
+  badge(stateObj, conf) {
+    if (!stateObj) return { icon: "mdi:help", active: false, pulse: false, unavailable: true };
+    const info = climateInfo(stateObj);
+    return {
+      icon: conf.icon || "mdi:radiator",
+      active: info.heating,
+      pulse: false,
+      unavailable: stateObj.state === "unavailable",
+      anim: info.heating ? "heat" : null,
+      label: info.current === null ? null : fmt(info.current),
+      color: info.heating ? "rgb(255,120,60)" : null
+    };
+  },
+  glow(stateObj) {
+    const heating = climateInfo(stateObj).heating && !!stateObj;
+    return { on: heating, color: "rgb(255,110,50)", opacity: heating ? 0.3 : 0, pulse: heating };
+  },
+  tap(ctx) {
+    const el = document.createElement("floorplan-climate-popup");
+    el.conf = ctx.conf;
+    el.hass = ctx.hass;
+    ctx.card.openPopup(el, ctx.anchor);
+  }
+};
+registerModule("climate", climateModule);
+var STYLE4 = BASE_STYLE + `
+  :host { --accent: rgb(255,120,60); }
+  .temps { display:flex; align-items:center; justify-content:space-between; margin-top:14px; gap:10px; }
+  .cur { font-size:.8rem; opacity:.7; }
+  .cur b { display:block; font-size:1.4rem; font-weight:500; opacity:1; }
+  .set { display:flex; align-items:center; gap:10px; }
+  .set button { width:40px; height:40px; border-radius:50%; border:0; cursor:pointer; color:inherit; font-size:1.3rem;
+                background: rgba(255,255,255,.08); }
+  .set button:hover { background: rgba(255,255,255,.14); }
+  .target { font-size:2rem; font-weight:300; min-width:3.2ch; text-align:center; }
+  .heating { color: var(--accent); }
+  .action { font-size:.8rem; margin-top:2px; }
+`;
+if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-climate-popup")) {
+  class FloorplanClimatePopup extends HTMLElement {
+    constructor() {
+      super();
+      this.attachShadow({ mode: "open" });
+      this._pending = null;
+    }
+    set hass(hass) {
+      this._hass = hass;
+      this._render();
+    }
+    _call(service, data = {}) {
+      Promise.resolve(this._hass.callService("climate", service, { entity_id: this.conf.entity, ...data })).catch((err) => console.warn("floorplan-card: climate call failed", err));
+    }
+    _render() {
+      const st = this._hass.states[this.conf.entity];
+      const info = climateInfo(st);
+      const shown = this._pending !== null ? this._pending : info.target;
+      const key = JSON.stringify([info, shown]);
+      if (key === this._key) return;
+      this._key = key;
+      const name = this.conf.name || st && st.attributes.friendly_name || this.conf.entity;
+      this.shadowRoot.innerHTML = `<style>${STYLE4}</style>
+        <div class="head"><h2>${escapeHtml(name)}
+          <div class="sub action ${info.heating ? "heating" : ""}">${info.heating ? "\u{1F525} Grzeje" : info.mode === "off" ? "Wy\u0142\u0105czony" : "Nie grzeje"}</div></h2></div>
+        <div class="temps">
+          <div class="cur">Teraz<b>${fmt(info.current)}</b></div>
+          ${info.target === null ? "" : `<div class="set">
+            <button class="minus" aria-label="Zmniejsz">\u2212</button>
+            <span class="target">${fmt(shown)}</span>
+            <button class="plus" aria-label="Zwi\u0119ksz">+</button></div>`}
+        </div>
+        ${info.modes.length ? `<div class="label">Tryb</div><div class="chips">${info.modes.map((m) => `<button data-mode="${escapeHtml(m)}" class="${m === info.mode ? "on" : ""}">${escapeHtml(MODE_NAMES[m] || m)}</button>`).join("")}</div>` : ""}
+        ${info.presets.length ? `<div class="label">Preset</div><div class="chips">${info.presets.map((p) => `<button data-preset="${escapeHtml(p)}" class="${p === info.preset ? "on" : ""}">${escapeHtml(PRESET_NAMES[p] || p)}</button>`).join("")}</div>` : ""}`;
+      const root = this.shadowRoot;
+      const bump = (dir) => {
+        const base = this._pending !== null ? this._pending : info.target;
+        this._pending = stepTarget(info, base, dir);
+        this._render();
+        clearTimeout(this._timer);
+        this._timer = setTimeout(() => {
+          const t = this._pending;
+          this._pending = null;
+          this._call("set_temperature", { temperature: t });
+        }, 700);
+      };
+      const minus = root.querySelector(".minus");
+      if (minus) {
+        minus.addEventListener("click", () => bump(-1));
+        root.querySelector(".plus").addEventListener("click", () => bump(1));
+      }
+      root.querySelectorAll("button[data-mode]").forEach((b) => b.addEventListener("click", () => this._call("set_hvac_mode", { hvac_mode: b.dataset.mode })));
+      root.querySelectorAll("button[data-preset]").forEach((b) => b.addEventListener("click", () => this._call("set_preset_mode", { preset_mode: b.dataset.preset })));
+    }
+  }
+  customElements.define("floorplan-climate-popup", FloorplanClimatePopup);
 }
 
 // www/floorplan/floorplan-card.js
@@ -1402,7 +1652,33 @@ var CARD_STYLE = `
   .badge ha-icon { --mdc-icon-size:20px; pointer-events:none; }
   .badge.active { background: var(--primary-color, #4fa3ff); color:#fff; border-color: transparent; }
   .badge.active.colored { background: var(--on-color); color:#1b2027; box-shadow: 0 0 14px var(--on-color), 0 2px 8px rgba(0,0,0,.45); }
-  .glow { transition: opacity .6s ease; pointer-events:none; mix-blend-mode: screen; }
+  .glow { transition: opacity .6s ease; pointer-events:none; mix-blend-mode: screen; transform-box: fill-box; transform-origin: center; }
+  .glow.pulse { animation: fp-breathe 2.6s ease-in-out infinite; }
+  @keyframes fp-breathe { 0%,100% { transform: scale(.85); } 50% { transform: scale(1.05); } }
+  .badge .lbl { position:absolute; top:100%; left:50%; transform:translateX(-50%); margin-top:3px; padding:1px 6px;
+                border-radius:8px; background:rgba(20,24,30,.88); color:#e6e9ee; font:600 11px/1.4 system-ui, sans-serif;
+                white-space:nowrap; pointer-events:none; }
+  .badge.anim-clean ha-icon { animation: fp-wiggle 1.1s ease-in-out infinite; }
+  .badge.anim-clean::before { content:''; position:absolute; inset:-6px; border-radius:50%;
+                border:2px dashed var(--primary-color, #4fa3ff); animation: fp-spin 4s linear infinite; }
+  @keyframes fp-spin { to { transform: rotate(360deg); } }
+  @keyframes fp-wiggle { 0%,100% { transform: rotate(-10deg); } 50% { transform: rotate(10deg); } }
+  .badge.anim-heat::before { content:''; position:absolute; left:50%; bottom:100%; width:26px; height:18px; margin-left:-13px;
+                background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 16'%3E%3Cg fill='none' stroke='%23ff7a3c' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M5 15c-2-3 2-4 0-7s2-4 0-7'/%3E%3Cpath d='M12 15c-2-3 2-4 0-7s2-4 0-7'/%3E%3Cpath d='M19 15c-2-3 2-4 0-7s2-4 0-7'/%3E%3C/g%3E%3C/svg%3E") center/contain no-repeat; animation: fp-heat 1.8s ease-in infinite; pointer-events:none; }
+  @keyframes fp-heat { 0% { transform: translateY(6px); opacity:0; } 30% { opacity:1; } 100% { transform: translateY(-8px); opacity:0; } }
+  .badge.selected { outline:3px solid #ffd166; outline-offset:2px; }
+  .sel-toggle { position:absolute; top:8px; right:8px; width:36px; height:36px; border-radius:10px; cursor:pointer;
+                border:1px solid rgba(255,255,255,.14); background:rgba(32,39,48,.88); color:#aab4c0;
+                display:flex; align-items:center; justify-content:center; --mdc-icon-size:20px; }
+  .stage.selecting .sel-toggle { background: #ffd166; color:#1b2027; }
+  .selbar { position:absolute; left:8px; right:8px; bottom:8px; display:none; align-items:center; gap:6px; flex-wrap:wrap;
+            padding:8px 10px; border-radius:14px; background:rgba(24,29,36,.95); box-shadow:0 6px 20px rgba(0,0,0,.5);
+            color:#e6e9ee; font-size:.85rem; }
+  .stage.selecting .selbar { display:flex; }
+  .selbar .cnt { flex:1; min-width:100px; }
+  .selbar button { font:inherit; font-size:.8rem; color:inherit; border:0; border-radius:10px; padding:6px 10px; cursor:pointer;
+                   background:rgba(255,255,255,.1); }
+  .selbar button.primary { background: var(--primary-color, #4fa3ff); color:#fff; }
   .badge.unavailable { opacity:.45; filter:grayscale(1); }
   .badge.pulse::after { content:''; position:absolute; inset:-1px; border-radius:50%;
                         border:2px solid var(--primary-color, #4fa3ff); animation: fp-pulse 1.8s ease-out infinite; }
@@ -1529,11 +1805,12 @@ var FloorplanCard = class extends HTMLElement {
   }
   _render() {
     const stage = this.shadowRoot.querySelector(".stage");
-    const glows = this._config.entities.filter((c) => moduleFor(c) === lightModule).map((c) => ({ id: c.entity, x: c.x, y: c.y }));
+    const glows = this._config.entities.filter((c) => typeof moduleFor(c).glow === "function").map((c) => ({ id: c.entity, x: c.x, y: c.y }));
     stage.innerHTML = renderPlanSvg(this._plan, { glows });
     this._glows = [...stage.querySelectorAll("circle.glow")].map((circle) => {
       const grad = stage.querySelector(circle.getAttribute("fill").replace(/^url\((.*)\)$/, "$1"));
-      return { circle, stops: grad ? [...grad.querySelectorAll("stop")] : [], entity: circle.dataset.entity };
+      const conf = this._config.entities.find((c) => c.entity === circle.dataset.entity);
+      return { circle, conf, stops: grad ? [...grad.querySelectorAll("stop")] : [], entity: circle.dataset.entity };
     });
     const vb = viewBox(this._plan);
     this._badges.clear();
@@ -1550,6 +1827,8 @@ var FloorplanCard = class extends HTMLElement {
       this._badges.set(conf.entity, { btn, conf });
     }
     if (this._config.debug) this._bindDebug(stage);
+    this._selected = this._selected || /* @__PURE__ */ new Set();
+    this._bindSelection(stage);
     this._updateBadges();
   }
   _updateMini() {
@@ -1585,8 +1864,9 @@ var FloorplanCard = class extends HTMLElement {
   }
   _updateGlows() {
     for (const g of this._glows || []) {
-      const glow = lightGlow(this._hass.states[g.entity]);
+      const glow = moduleFor(g.conf).glow(this._hass.states[g.entity]);
       g.circle.setAttribute("opacity", String(glow.opacity));
+      g.circle.classList.toggle("pulse", !!glow.pulse);
       g.stops.forEach((stop) => stop.setAttribute("stop-color", glow.color));
     }
   }
@@ -1603,6 +1883,18 @@ var FloorplanCard = class extends HTMLElement {
       btn.classList.toggle("pulse", !!b.pulse);
       btn.classList.toggle("unavailable", !!b.unavailable);
       btn.classList.toggle("colored", !!(b.active && b.color));
+      btn.classList.toggle("anim-clean", b.anim === "clean");
+      btn.classList.toggle("anim-heat", b.anim === "heat");
+      btn.classList.toggle("selected", !!this._selected && this._selected.has(conf.entity));
+      let lbl = btn.querySelector(".lbl");
+      if (b.label) {
+        if (!lbl) {
+          lbl = document.createElement("span");
+          lbl.className = "lbl";
+          btn.appendChild(lbl);
+        }
+        lbl.textContent = b.label;
+      } else if (lbl) lbl.remove();
       if (b.color) btn.style.setProperty("--on-color", b.color);
       else btn.style.removeProperty("--on-color");
       const name = conf.name || stateObj && stateObj.attributes.friendly_name || conf.entity;
@@ -1629,9 +1921,73 @@ var FloorplanCard = class extends HTMLElement {
       if (held) return;
       if (!this._hass) return;
       const stateObj = this._hass.states[conf.entity];
+      if (this._selecting && moduleFor(conf) === lightModule) return this._toggleSelected(conf.entity);
       if (!stateObj) return this.fireMoreInfo(conf.entity);
       moduleFor(conf).tap({ hass: this._hass, conf, stateObj, card: this, anchor: btn });
     });
+  }
+  _lightIds() {
+    return this._config.entities.filter((c) => moduleFor(c) === lightModule).map((c) => c.entity);
+  }
+  _bindSelection(stage) {
+    if (this._lightIds().length < 2) return;
+    const toggle = document.createElement("button");
+    toggle.className = "sel-toggle";
+    toggle.title = "Zaznacz kilka \u015Bwiate\u0142";
+    toggle.innerHTML = '<ha-icon icon="mdi:checkbox-multiple-marked-outline"></ha-icon>';
+    toggle.addEventListener("click", () => this._setSelecting(!this._selecting));
+    const bar = document.createElement("div");
+    bar.className = "selbar";
+    bar.innerHTML = `<span class="cnt"></span>
+      <button data-act="all">Wszystkie</button>
+      <button data-act="turn_on">W\u0142.</button>
+      <button data-act="turn_off">Wy\u0142.</button>
+      <button data-act="control" class="primary">Steruj\u2026</button>
+      <button data-act="close" aria-label="Zako\u0144cz zaznaczanie">\u2715</button>`;
+    bar.querySelectorAll("button").forEach(
+      (b) => b.addEventListener("click", () => {
+        const act = b.dataset.act;
+        const ids = [...this._selected];
+        if (act === "close") return this._setSelecting(false);
+        if (act === "all") {
+          this._selected = new Set(this._lightIds());
+          return this._updateSelection();
+        }
+        if (!ids.length) return;
+        if (act === "control") {
+          const el = document.createElement("floorplan-light-popup");
+          el.conf = { entity: ids[0] };
+          el.entities = ids;
+          el.hass = this._hass;
+          this.openPopup(el, b);
+          return;
+        }
+        Promise.resolve(this._hass.callService("light", act, { entity_id: ids })).catch((err) => console.warn("floorplan-card: light call failed", err));
+      })
+    );
+    stage.append(toggle, bar);
+    this._updateSelection();
+  }
+  _setSelecting(on) {
+    this._selecting = on;
+    this._selected = /* @__PURE__ */ new Set();
+    if (!on) this.closePopup();
+    this._updateSelection();
+  }
+  _toggleSelected(id) {
+    if (this._selected.has(id)) this._selected.delete(id);
+    else this._selected.add(id);
+    this._updateSelection();
+  }
+  _updateSelection() {
+    const stage = this.shadowRoot.querySelector(".stage");
+    if (!stage) return;
+    stage.classList.toggle("selecting", !!this._selecting);
+    const cnt = stage.querySelector(".selbar .cnt");
+    if (cnt) cnt.textContent = `Zaznaczono: ${this._selected ? this._selected.size : 0}`;
+    for (const { btn, conf } of this._badges.values()) {
+      btn.classList.toggle("selected", !!this._selected && this._selected.has(conf.entity));
+    }
   }
   _bindDebug(stage) {
     const svg = stage.querySelector("svg");

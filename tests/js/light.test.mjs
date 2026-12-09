@@ -16,8 +16,8 @@ test('lightCaps from supported_color_modes', () => {
 test('lightGlow color and opacity', () => {
   assert.deepEqual(lightGlow(st('off', { brightness: 255 })), { on: false, color: 'rgb(255,196,107)', opacity: 0 });
   const g = lightGlow(st('on', { brightness: 255, rgb_color: [255, 0, 0] }));
-  assert.deepEqual(g, { on: true, color: 'rgb(255,0,0)', opacity: 0.75 });
-  assert.equal(lightGlow(st('on', { brightness: 0 })).opacity, 0.25);
+  assert.deepEqual(g, { on: true, color: 'rgb(255,0,0)', opacity: 0.4 });
+  assert.equal(lightGlow(st('on', { brightness: 0 })).opacity, 0.12);
   assert.equal(lightGlow(st('on', {})).color, 'rgb(255,196,107)');
   assert.equal(lightGlow(undefined).on, false);
 });
@@ -48,4 +48,12 @@ test('onoff light tap toggles, dimmable opens popup', () => {
   lightModule.tap({ hass, card, conf: { entity: 'light.a' }, stateObj: st('on', { supported_color_modes: ['brightness'] }) });
   delete globalThis.document;
   assert.equal(opened[0].tag, 'floorplan-light-popup');
+});
+
+test('light module exposes glow; multi-entity power logic', async () => {
+  const { powerAction } = await import('../../www/floorplan/modules/light.js');
+  assert.equal(typeof lightModule.glow, 'function');
+  const states = { 'light.a': st('off'), 'light.b': st('on') };
+  assert.equal(powerAction(states, ['light.a', 'light.b']), 'turn_off');
+  assert.equal(powerAction(states, ['light.a']), 'turn_on');
 });

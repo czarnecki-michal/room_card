@@ -36,7 +36,13 @@ let states = {
     min_color_temp_kelvin: 2200, max_color_temp_kelvin: 6500 } },
   'light.sypialnia': { entity_id: 'light.sypialnia', state: 'on', attributes: { friendly_name: 'Sypialnia',
     supported_color_modes: ['hs'], color_mode: 'hs', brightness: 140, rgb_color: [150, 80, 255] } },
-  'vacuum.robot': { entity_id: 'vacuum.robot', state: 'docked', attributes: { friendly_name: 'Robot' } },
+  'vacuum.robot': { entity_id: 'vacuum.robot', state: 'docked', attributes: { friendly_name: 'Roborock',
+    battery_level: 87, fan_speed: 'balanced', fan_speed_list: ['quiet', 'balanced', 'turbo', 'max'] } },
+  'climate.salon': { entity_id: 'climate.salon', state: 'heat', attributes: { friendly_name: 'Grzejnik salon',
+    current_temperature: 20.4, temperature: 22, hvac_action: 'heating', hvac_modes: ['off', 'heat', 'auto'],
+    min_temp: 5, max_temp: 30, target_temp_step: 0.5, preset_modes: ['eco', 'comfort'], preset_mode: 'comfort' } },
+  'climate.sypialnia': { entity_id: 'climate.sypialnia', state: 'heat', attributes: { friendly_name: 'Grzejnik sypialnia',
+    current_temperature: 19.8, temperature: 19, hvac_action: 'idle', hvac_modes: ['off', 'heat'], target_temp_step: 0.5 } },
 };
 
 function makeHass() {
@@ -55,6 +61,11 @@ function makeHass() {
     async callService(domain, service, data = {}, target = {}) {
       window.__calls.push([domain, service, data, target]);
       const id = target.entity_id || data.entity_id;
+      if (Array.isArray(id)) {
+        for (const one of id) await this.callService(domain, service, { ...data, entity_id: one });
+        window.__calls.splice(window.__calls.length - id.length, id.length);
+        return;
+      }
       const s = states[id];
       if (!s) return;
       const grouped = (a, b) => (states[a].attributes.group_members || []).includes(b);
@@ -94,6 +105,16 @@ function makeHass() {
         next.state = 'playing';
       }
       if (service === 'media_stop') next.state = 'idle';
+      if (domain === 'vacuum') {
+        next.state = { start: 'cleaning', pause: 'paused', stop: 'idle', return_to_base: 'returning' }[service] || s.state;
+        if (service === 'set_fan_speed') { next.state = s.state; next.attributes.fan_speed = data.fan_speed; }
+      }
+      if (domain === 'climate') {
+        if (service === 'set_temperature') next.attributes.temperature = data.temperature;
+        if (service === 'set_hvac_mode') next.state = data.hvac_mode;
+        if (service === 'set_preset_mode') next.attributes.preset_mode = data.preset_mode;
+        next.attributes.hvac_action = next.state !== 'off' && next.attributes.temperature > next.attributes.current_temperature ? 'heating' : next.state === 'off' ? 'off' : 'idle';
+      }
       if (domain === 'light' && service === 'turn_off') next.state = 'off';
       if (domain === 'light' && service === 'turn_on') {
         next.state = 'on';

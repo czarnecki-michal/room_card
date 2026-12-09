@@ -1,0 +1,17 @@
+// Shared look for compact popups (vacuum, climate).
+export const BASE_STYLE = `
+  :host { display:block; color: var(--primary-text-color, #e6e9ee); }
+  .head { display:flex; align-items:center; gap:10px; margin-right:36px; }
+  .head h2 { flex:1; margin:0; font-size:1rem; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .sub { font-size:.8rem; opacity:.65; font-weight:400; }
+  .label { font-size:.72rem; text-transform:uppercase; letter-spacing:.08em; opacity:.6; margin:14px 0 6px; }
+  .btns { display:grid; grid-template-columns: repeat(auto-fit, minmax(68px, 1fr)); gap:8px; }
+  .btns button, .chips button { font:inherit; color:inherit; border:0; cursor:pointer; border-radius:12px;
+         background: rgba(255,255,255,.07); padding:10px 4px 8px; display:flex; flex-direction:column; align-items:center;
+         gap:4px; font-size:.75rem; }
+  .btns button:hover, .chips button:hover { background: rgba(255,255,255,.12); }
+  .btns button.primary { background: var(--primary-color, #4fa3ff); color:#fff; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; }
+  .chips button { flex-direction:row; padding:6px 12px; border-radius:16px; font-size:.8rem; }
+  .chips button.on { background: var(--accent, var(--primary-color, #4fa3ff)); color:#fff; }
+`;
