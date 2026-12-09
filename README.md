@@ -36,10 +36,43 @@ otwierają popup z paskiem „teraz gra” i ostatnio odtwarzanymi playlistami.
   wł./wył., temperaturę zadaną −/+, tryby (wył./grzanie/auto) i presety.
 - Klik w zwykłe światło wł./wył., przełącznik, wiatrak, nawilżacz albo
   `input_boolean` włącza lub wyłącza encję.
-- Popup głośnika: u góry nazwa, stan i przełącznik wł./wył. (jeśli odtwarzacz
-  go obsługuje), pod spodem karta „teraz gra” z play/pauza i następnym, jeden
+- Popup głośnika: u góry nazwa, stan i przełącznik wł./wył., pod spodem karta „teraz gra” z play/pauza i następnym, jeden
   suwak głośności (zawsze tylko dla klikniętego głośnika, także w grupie),
-  playlisty i zwijana sekcja **Graj też na**, gdzie dołączasz inne głośniki.
+  playlisty i **Graj też na**: kafelki innych głośników, klik dołącza albo
+  odłącza (✓ = gra razem, „fala” = ten głośnik gra teraz coś innego).
+
+### Przełącznik głośnika i blokada na noc
+
+Przełącznik w popupie działa w jednym z trzech trybów, zależnie od tego, co
+jest dostępne:
+
+1. **Blokada (`power_entity`)** – najpewniejsza. Ustaw przy głośniku encję
+   `input_boolean.…` albo `switch.…` (pole „Blokada / zasilanie” w edytorze).
+   Wyłączenie zatrzymuje muzykę i wyłącza tę encję, a ikona na planie robi się
+   przekreślona. Próba grania z karty pyta „Włącz i graj?”.
+2. **Wł./wył. odtwarzacza** – gdy odtwarzacz obsługuje `media_player.turn_off`.
+3. **Graj / stop** – gdy nie ma żadnej z powyższych opcji.
+
+Sama karta nie powstrzyma głośnika, który uruchomi coś innego (automatyzacja,
+Spotify Connect, telefon). Do tego jest blueprint
+[`blueprints/automation/speaker_guard.yaml`](blueprints/automation/speaker_guard.yaml):
+gdy blokada jest wyłączona, każde rozpoczęcie odtwarzania jest od razu
+zatrzymywane (opcjonalnie także wyciszane do 0).
+
+Zalecana konfiguracja:
+
+1. **Pomocnicy → Utwórz → Przełącznik** (`input_boolean`), np.
+   „Głośnik sypialnia może grać”.
+2. Zaimportuj blueprint (Ustawienia → Automatyzacje → Blueprinty → Importuj,
+   link do pliku z GitHuba) i utwórz automatyzację: głośnik + ten przełącznik.
+3. W karcie ustaw ten przełącznik jako `power_entity` głośnika.
+4. Opcjonalnie: automatyzacja, która wyłącza przełącznik o 23:00, i (jeśli
+   chcesz) włącza o 7:00.
+
+Jeśli wzmacniacz głośnika ma osobne zasilanie na inteligentnym gniazdku, możesz
+podać to gniazdko (`switch.…`) jako `power_entity` – to fizyczne odcięcie
+dźwięku. Nie odcinaj w ten sposób zasilania Raspberry Pi (ryzyko uszkodzenia
+karty SD) – dla RPi używaj przełącznika pomocnika i blueprintu.
 - Klik w pozostałe encje oraz przytrzymanie (0,5 s) dowolnej ikony otwiera
   standardowe okno „więcej informacji”.
 
@@ -115,6 +148,7 @@ entities:
 | `entities[].name` | nazwa w popupie (domyślnie `friendly_name`) |
 | `entities[].icon` | własna ikona, np. `mdi:speaker-wireless` |
 | `entities[].type` | wymuszenie modułu: `speaker` albo `default` |
+| `entities[].power_entity` | głośniki: `input_boolean` lub `switch` blokady albo zasilania (patrz „Przełącznik głośnika i blokada na noc”) |
 | `ma_config_entry_id` | id wpisu Music Assistant (domyślnie wykrywany automatycznie) |
 | `mini_player` | `false` ukrywa mini player pod planem (domyślnie włączony) |
 | `debug` | pokazuje współrzędne kliknięcia, przydatne do ustawiania ikon |

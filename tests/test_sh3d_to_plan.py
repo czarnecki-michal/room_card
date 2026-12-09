@@ -91,3 +91,19 @@ def test_real_model():
     assert len(plan["rooms"]) == 8
     assert len(plan["walls"]) == 29
     assert len(plan["openings"]) == 10
+
+
+def test_speaker_guard_blueprint_is_valid_yaml():
+    import pathlib
+    import yaml
+
+    class Loader(yaml.SafeLoader):
+        pass
+
+    Loader.add_constructor('!input', lambda loader, node: ('input', loader.construct_scalar(node)))
+    path = pathlib.Path(__file__).resolve().parents[1] / 'blueprints/automation/speaker_guard.yaml'
+    bp = yaml.load(path.read_text(encoding='utf-8'), Loader=Loader)
+    assert bp['blueprint']['domain'] == 'automation'
+    assert set(bp['blueprint']['input']) == {'speaker', 'lock', 'mute'}
+    assert bp['condition'][0]['entity_id'] == ('input', 'lock')
+    assert bp['action'][0]['service'] == 'media_player.media_stop'

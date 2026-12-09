@@ -182,23 +182,24 @@ try {
     assert.equal(await popup(page, '.alert').count(), 0);
   });
   await check('join and unjoin another speaker', async () => {
-    await popup(page, 'details.spk summary').click();
-    const box = popup(page, '.group input[type=checkbox][data-entity="media_player.salon"]');
+    const box = popup(page, '.pills .pill[data-entity="media_player.salon"]');
+    const pressed = async () => (await box.getAttribute('aria-pressed')) === 'true';
     assert.equal(await popup(page, '.vol-host .volume').count(), 1);
-    await box.check();
+    assert.equal(await pressed(), false);
+    await box.click();
     let calls = await page.evaluate(() => window.__calls);
     assert.deepEqual(calls.at(-1), ['media_player', 'join', { group_members: ['media_player.salon'] }, { entity_id: 'media_player.satellite1' }]);
-    assert.equal(await box.isChecked(), true);
+    assert.equal(await pressed(), true);
     assert.match(await popup(page, '.head .state').innerText(), /grupa 2/);
     assert.equal(await popup(page, 'input[type=range]').count(), 1, 'only the clicked speaker has a volume slider');
     if (shots) await page.screenshot({ path: `${shots}/group-volume.png` });
     await popup(page, '.vol-host .volume').evaluate((el) => { el.value = '0.8'; el.dispatchEvent(new Event('change')); });
     calls = (await page.evaluate(() => window.__calls)).filter((c) => c[1] === 'volume_set');
     assert.deepEqual(calls.at(-1), ['media_player', 'volume_set', { volume_level: 0.8 }, { entity_id: 'media_player.satellite1' }]);
-    await box.uncheck();
+    await box.click();
     calls = await page.evaluate(() => window.__calls);
     assert.deepEqual(calls.at(-1), ['media_player', 'unjoin', {}, { entity_id: 'media_player.salon' }]);
-    assert.equal(await box.isChecked(), false);
+    assert.equal(await pressed(), false);
     await page.keyboard.press('Escape');
   });
   await check('speaker power toggle', async () => {
@@ -208,11 +209,11 @@ try {
     assert.equal(await pw.evaluate((x) => x.classList.contains('on')), true);
     await pw.click();
     let calls = await page.evaluate(() => window.__calls);
-    assert.deepEqual(calls.at(-1).slice(0, 3), ['media_player', 'turn_off', { entity_id: 'media_player.satellite1' }]);
+    assert.deepEqual(calls.at(-1), ['media_player', 'turn_off', {}, { entity_id: 'media_player.satellite1' }]);
     assert.match(await popup(page, '.head .state').innerText(), /Wyłączony/);
     await pw.click();
     calls = await page.evaluate(() => window.__calls);
-    assert.deepEqual(calls.at(-1).slice(0, 3), ['media_player', 'turn_on', { entity_id: 'media_player.satellite1' }]);
+    assert.deepEqual(calls.at(-1), ['media_player', 'turn_on', {}, { entity_id: 'media_player.satellite1' }]);
     if (shots) await page.screenshot({ path: `${shots}/speaker-popup.png` });
     await page.keyboard.press('Escape');
   });
@@ -299,6 +300,30 @@ try {
     await page.keyboard.press('Escape');
     await card(page, '.selbar button[data-act="close"]').click();
     assert.equal(await card(page, 'button.badge.selected').count(), 0);
+  });
+  await check('speaker lock: switch off stops and locks, playing asks to unlock', async () => {
+    const b = card(page, 'button.badge[data-entity="media_player.salon"]');
+    await b.click();
+    const pw = popup(page, '.head .power');
+    assert.equal(await pw.evaluate((x) => x.classList.contains('on')), true);
+    const n = (await page.evaluate(() => window.__calls)).length;
+    await pw.click();
+    await page.waitForTimeout(50);
+    const calls = (await page.evaluate(() => window.__calls)).slice(n).map((c) => c.slice(0, 2).concat([c[3] || c[2]]));
+    assert.deepEqual(calls, [
+      ['media_player', 'media_stop', { entity_id: 'media_player.salon' }],
+      ['homeassistant', 'turn_off', { entity_id: 'input_boolean.glosnik_salon' }],
+    ]);
+    assert.match(await popup(page, '.head .state').innerText(), /blokada/);
+    assert.ok(await b.evaluate((x) => x.classList.contains('muted')));
+    if (shots) await page.screenshot({ path: `${shots}/speaker-locked.png` });
+    await popup(page, '.tile').first().click();
+    await popup(page, '.alert button[data-action="unlock"]').click();
+    await page.waitForTimeout(50);
+    const last = (await page.evaluate(() => window.__calls)).find((c) => c[1] === 'turn_on' && (c[3] || {}).entity_id === 'input_boolean.glosnik_salon');
+    assert.ok(last, 'lock turned back on');
+    assert.equal(await b.evaluate((x) => x.classList.contains('muted')), false);
+    await page.keyboard.press('Escape');
   });
   await check('debug click shows coordinates', async () => {
     await card(page, 'path.room').first().click({ force: true });

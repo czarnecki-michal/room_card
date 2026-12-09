@@ -61,6 +61,7 @@ const CARD_STYLE = `
                    background:rgba(255,255,255,.1); }
   .selbar button.primary { background: var(--primary-color, #4fa3ff); color:#fff; }
   .badge.unavailable { opacity:.45; filter:grayscale(1); }
+  .badge.muted { opacity:.6; box-shadow: inset 0 0 0 2px rgba(255,107,107,.7); }
   .badge.pulse::after { content:''; position:absolute; inset:-1px; border-radius:50%;
                         border:2px solid var(--primary-color, #4fa3ff); animation: fp-pulse 1.8s ease-out infinite; }
   @keyframes fp-pulse { from { transform:scale(1); opacity:.9; } to { transform:scale(1.9); opacity:0; } }
@@ -274,12 +275,13 @@ class FloorplanCard extends HTMLElement {
     this._updateGlows();
     for (const { btn, conf } of this._badges.values()) {
       const stateObj = this._hass.states[conf.entity];
-      const b = moduleFor(conf).badge(stateObj, conf);
+      const b = moduleFor(conf).badge(stateObj, conf, this._hass);
       const icon = btn.firstChild;
       if (icon.getAttribute('icon') !== b.icon) icon.setAttribute('icon', b.icon);
       btn.classList.toggle('active', !!b.active);
       btn.classList.toggle('pulse', !!b.pulse);
       btn.classList.toggle('unavailable', !!b.unavailable);
+      btn.classList.toggle('muted', !!b.muted);
       btn.classList.toggle('colored', !!(b.active && b.color));
       btn.classList.toggle('anim-clean', b.anim === 'clean');
       btn.classList.toggle('anim-heat', b.anim === 'heat');

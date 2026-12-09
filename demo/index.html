@@ -15,7 +15,7 @@
     // Minimal stand-in for Home Assistant's <ha-card> and <ha-icon> (no network needed).
     const GLYPHS = { 'mdi:speaker': '🔊', 'mdi:lightbulb': '💡', 'mdi:robot-vacuum': '🧹', 'mdi:help': '?',
       'mdi:play': '▶', 'mdi:pause': '⏸', 'mdi:skip-next': '⏭', 'mdi:music': '♪', 'mdi:playlist-music': '♫',
-      'mdi:volume-medium': '🔉', 'mdi:close': '✕', 'mdi:radiator': '♨', 'mdi:stop': '⏹',
+      'mdi:volume-medium': '🔉', 'mdi:close': '✕', 'mdi:radiator': '♨', 'mdi:speaker-off': '🔇', 'mdi:stop': '⏹',
       'mdi:home-import-outline': '⌂', 'mdi:map-marker-radius': '📍' };
     customElements.define('ha-card', class extends HTMLElement {});
     customElements.define('ha-icon', class extends HTMLElement {
@@ -42,7 +42,7 @@
       ...planSource,
       debug: true,
       entities: [
-        { entity: 'media_player.salon', x: 1420, y: 1380, name: 'Salon' },
+        { entity: 'media_player.salon', x: 1420, y: 1380, name: 'Salon', power_entity: 'input_boolean.glosnik_salon' },
         { entity: 'media_player.satellite1', x: 1455, y: 560 },
         { entity: 'light.salon', x: 1560, y: 1150 },
         { entity: 'light.sypialnia', x: 1250, y: 620 },

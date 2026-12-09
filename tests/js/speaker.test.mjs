@@ -95,3 +95,34 @@ test('volumeTargets single vs group', () => {
   assert.deepEqual(g.members.map((m) => m.name), ['Salon', 'B']);
 });
 
+
+import { speakerPower, powerCalls } from '../../www/floorplan/modules/speaker.js';
+
+test('speakerPower prefers the lock entity, then native on/off, then play/stop', () => {
+  const hass = { states: {
+    'media_player.a': { state: 'idle', attributes: { supported_features: 384 } },
+    'media_player.b': { state: 'playing', attributes: { supported_features: 0 } },
+    'input_boolean.lock': { state: 'off', attributes: {} },
+  } };
+  assert.deepEqual(speakerPower(hass, { entity: 'media_player.a', power_entity: 'input_boolean.lock' }),
+    { mode: 'lock', entity: 'input_boolean.lock', on: false, missing: false });
+  assert.deepEqual(speakerPower(hass, { entity: 'media_player.a' }), { mode: 'native', on: true });
+  assert.deepEqual(speakerPower(hass, { entity: 'media_player.b' }), { mode: 'playback', on: true });
+});
+
+test('powerCalls: locking stops playback first, then turns the lock off', () => {
+  const me = { entity_id: 'media_player.a' };
+  assert.deepEqual(powerCalls({ mode: 'lock', entity: 'switch.plug', on: true }, 'media_player.a'),
+    [['media_player', 'media_stop', {}, me], ['homeassistant', 'turn_off', {}, { entity_id: 'switch.plug' }]]);
+  assert.deepEqual(powerCalls({ mode: 'lock', entity: 'switch.plug', on: false }, 'media_player.a'),
+    [['homeassistant', 'turn_on', {}, { entity_id: 'switch.plug' }]]);
+  assert.deepEqual(powerCalls({ mode: 'native', on: false }, 'media_player.a'), [['media_player', 'turn_on', {}, me]]);
+  assert.deepEqual(powerCalls({ mode: 'playback', on: true }, 'media_player.a'), [['media_player', 'media_stop', {}, me]]);
+});
+
+test('locked speaker badge shows speaker-off', () => {
+  const hass = { states: { 'media_player.a': { state: 'idle', attributes: {} }, 'switch.p': { state: 'off', attributes: {} } } };
+  const b = speakerModule.badge(hass.states['media_player.a'], { entity: 'media_player.a', power_entity: 'switch.p' }, hass);
+  assert.equal(b.icon, 'mdi:speaker-off');
+  assert.equal(b.muted, true);
+});

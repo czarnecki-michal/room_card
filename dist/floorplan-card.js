@@ -456,6 +456,7 @@ var init_floorplan_card_editor = __esm({
   .add button { padding:7px 14px; border-radius:8px; border:0; cursor:pointer; font:inherit;
                 background: rgba(255,255,255,.1); color:inherit; }
   .add ha-form { flex:1; }
+  .ent .ent-power { grid-column: 2 / -1; }
   @media (max-width: 500px) { .ent { grid-template-columns: 28px minmax(0,1fr) minmax(0,1fr) 32px; } .ent .ent-icon { display:none; } }
 `;
     if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-card-editor")) {
@@ -508,13 +509,15 @@ var init_floorplan_card_editor = __esm({
               <input type="text" class="ent-name" placeholder="Nazwa" value="${escapeHtml(e.name || "")}">
               <input type="text" class="ent-icon" placeholder="Ikona (mdi:\u2026)" value="${escapeHtml(e.icon || "")}">
               <button class="remove" title="Usu\u0144">\u2715</button>
+              ${e.entity.startsWith("media_player.") ? `<input type="text" class="ent-power" value="${escapeHtml(e.power_entity || "")}"
+                placeholder="Blokada / zasilanie: input_boolean.\u2026 albo switch.\u2026 (opcjonalnie)">` : ""}
             </div>`).join("")}</div>
         <div class="add"></div>`;
           this._bind();
         }
         _iconFor(conf) {
           const stateObj = this._hass && this._hass.states[conf.entity];
-          return moduleFor(conf).badge(stateObj, conf).icon;
+          return moduleFor(conf).badge(stateObj, conf, this._hass).icon;
         }
         _bind() {
           const root = this.shadowRoot;
@@ -535,6 +538,11 @@ var init_floorplan_card_editor = __esm({
             row.querySelector(".ent-icon").addEventListener("change", (e) => {
               this._fire(updateEntity(this._config, i, { icon: e.target.value.trim() }), false);
               row.querySelector("ha-icon").setAttribute("icon", this._iconFor(this._config.entities[i]));
+              this._refreshPreview();
+            });
+            const power = row.querySelector(".ent-power");
+            if (power) power.addEventListener("change", (e) => {
+              this._fire(updateEntity(this._config, i, { power_entity: e.target.value.trim() }), false);
               this._refreshPreview();
             });
             row.querySelector(".remove").addEventListener("click", () => this._fire(removeEntity(this._config, i)));
@@ -850,10 +858,32 @@ function volumeTargets(hass, selfId, entityConfs = []) {
 function playbackConflicts(hass, selfId, entityConfs) {
   return groupCandidates(hass, selfId, entityConfs).filter((c) => c.playing && !c.joined);
 }
+var TURN_ON_OFF = 128 | 256;
+function speakerPower(hass, conf) {
+  const st = hass && hass.states[conf.entity];
+  if (conf.power_entity) {
+    const lock = hass && hass.states[conf.power_entity];
+    return { mode: "lock", entity: conf.power_entity, on: !!lock && lock.state === "on", missing: !lock };
+  }
+  if (st && st.attributes.supported_features & TURN_ON_OFF) {
+    return { mode: "native", on: !["off", "unavailable"].includes(st.state) };
+  }
+  return { mode: "playback", on: !!st && st.state === "playing" };
+}
+function powerCalls(power, entity) {
+  const me = { entity_id: entity };
+  if (power.mode === "lock") {
+    return power.on ? [["media_player", "media_stop", {}, me], ["homeassistant", "turn_off", {}, { entity_id: power.entity }]] : [["homeassistant", "turn_on", {}, { entity_id: power.entity }]];
+  }
+  if (power.mode === "native") return [["media_player", power.on ? "turn_off" : "turn_on", {}, me]];
+  return [["media_player", power.on ? "media_stop" : "media_play", {}, me]];
+}
 var speakerModule = {
-  badge(stateObj, conf) {
+  badge(stateObj, conf, hass) {
     if (!stateObj) return { icon: "mdi:help", active: false, pulse: false, unavailable: true };
     const playing = stateObj.state === "playing";
+    const locked = !!(conf.power_entity && hass && !speakerPower(hass, conf).on);
+    if (locked) return { icon: "mdi:speaker-off", active: false, pulse: false, unavailable: false, muted: true };
     return {
       icon: conf.icon || "mdi:speaker",
       active: playing,
@@ -912,23 +942,25 @@ var STYLE = BASE_STYLE + `
   .alert-head { display:flex; gap:8px; align-items:flex-start; }
   .alert-head span { flex:1; }
   .alert .x { padding:0 6px; background:none; opacity:.7; }
-  details.spk { margin-top:14px; border-top:1px solid rgba(255,255,255,.08); padding-top:10px; }
-  details.spk summary { cursor:pointer; list-style:none; display:flex; align-items:center; gap:6px;
-                        font-size:.72rem; text-transform:uppercase; letter-spacing:.08em; }
-  details.spk summary::-webkit-details-marker { display:none; }
-  details.spk summary .t { opacity:.6; }
-  details.spk summary .n { opacity:.9; text-transform:none; letter-spacing:0; font-size:.78rem; margin-left:auto;
-                           color: var(--primary-color, #4fa3ff); }
-  details.spk summary::after { content:'\u25BE'; opacity:.6; transition: transform .2s; }
-  details.spk[open] summary::after { transform: rotate(180deg); }
-  .group { display:flex; flex-direction:column; gap:4px; margin-top:8px; }
-  .spk-row { padding:6px 8px; border-radius:10px; background: rgba(255,255,255,.04); }
-  .spk-row label { display:flex; align-items:center; gap:10px; cursor:pointer; font-size:.86rem; }
-  .spk-row.disabled label { opacity:.45; cursor:not-allowed; }
-  .spk-row input[type=checkbox] { accent-color: var(--primary-color, #4fa3ff); width:16px; height:16px; margin:0; }
-  .spk-row .who { flex:1; min-width:0; }
-  .spk-row .sub { display:block; font-size:.72rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .spk-row .vol { margin:6px 0 0 26px; }
+  .label .n { text-transform:none; letter-spacing:0; color: var(--primary-color, #4fa3ff); opacity:1; }
+  .group-host { margin-top:2px; }
+  .pills { display:flex; flex-wrap:wrap; gap:8px; }
+  .pill { font:inherit; font-size:.84rem; color:inherit; cursor:pointer; display:flex; align-items:center; gap:8px;
+          padding:6px 14px 6px 6px; border-radius:20px; border:1px solid rgba(255,255,255,.12);
+          background: rgba(255,255,255,.04); transition: background .15s, border-color .15s; }
+  .pill:hover { background: rgba(255,255,255,.09); }
+  .pill .mark { width:24px; height:24px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+                background: rgba(255,255,255,.1); font-size:.85rem; flex:none; }
+  .pill.on { background: color-mix(in srgb, var(--primary-color, #4fa3ff) 22%, transparent);
+             border-color: var(--primary-color, #4fa3ff); }
+  .pill.on .mark { background: var(--primary-color, #4fa3ff); color:#fff; }
+  .pill.busy { opacity:.6; pointer-events:none; }
+  .pill:disabled { opacity:.4; cursor:not-allowed; }
+  .pill .who { display:flex; align-items:center; gap:6px; }
+  .eq { display:inline-flex; align-items:flex-end; gap:2px; height:10px; }
+  .eq i { width:2px; background: var(--primary-color, #4fa3ff); animation: eq 1s ease-in-out infinite; }
+  .eq i:nth-child(2) { animation-delay: -.3s; } .eq i:nth-child(3) { animation-delay: -.6s; }
+  @keyframes eq { 0%,100% { height:3px; } 50% { height:10px; } }
 `;
 if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-speaker-popup")) {
   class FloorplanSpeakerPopup extends HTMLElement {
@@ -971,7 +1003,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-speaker
       this.shadowRoot.innerHTML = `
         <style>${STYLE}</style>
         <div class="head"><h2>${escapeHtml(name)}<div class="sub state"></div></h2>
-          <button class="power" aria-label="W\u0142\u0105cz / wy\u0142\u0105cz" hidden></button></div>
+          <button class="power" aria-label="W\u0142\u0105cz / wy\u0142\u0105cz"></button></div>
         <div class="np">
           <div class="art"><ha-icon icon="mdi:music"></ha-icon></div>
           <div class="meta"><div class="title"></div><div class="artist"></div></div>
@@ -994,7 +1026,11 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-speaker
         else this._startPlayback(run, { resume: true });
       });
       $(".next").addEventListener("click", () => call("media_next_track"));
-      $(".power").addEventListener("click", () => call(this._stateObj && this._stateObj.state === "off" ? "turn_on" : "turn_off"));
+      $(".power").addEventListener("click", async () => {
+        for (const [d, svc, data, target] of powerCalls(speakerPower(this._hass, this.conf), this.conf.entity)) {
+          if (!await this._call(d, svc, data, target)) break;
+        }
+      });
       this._renderList();
     }
     // Calls a service; failures become an inline alert instead of an unhandled rejection.
@@ -1012,6 +1048,11 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-speaker
     // Starts playback via `run` (an async fn returning true/false), asking first when
     // another speaker on the card is already playing (Spotify allows one stream).
     _startPlayback(run, { resume = false } = {}) {
+      const power = speakerPower(this._hass, this.conf);
+      if (power.mode === "lock" && !power.on) {
+        this._setAlert({ kind: "locked", text: "G\u0142o\u015Bnik jest wy\u0142\u0105czony (blokada). W\u0142\u0105czy\u0107 i zagra\u0107?", retry: run });
+        return Promise.resolve(false);
+      }
       const conflicts = playbackConflicts(this._hass, this.conf.entity, this.speakers || []);
       if (!conflicts.length) return run();
       const names = conflicts.map((c) => c.name).join(", ");
@@ -1050,7 +1091,8 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-speaker
         ...others.map((o) => a.retry ? btn("stop-play", o, `Zatrzymaj ${o.name} i graj tutaj`, true) : ""),
         ...others.map((o) => !a.retry || a.resume ? btn("transfer", o, `Przenie\u015B z: ${o.name}`, !a.retry) : ""),
         ...others.map((o) => o.canGroup ? btn("join", o, `Graj razem z: ${o.name}`) : ""),
-        a.kind === "conflict" ? btn("force", null, "Graj mimo to") : ""
+        a.kind === "conflict" ? btn("force", null, "Graj mimo to") : "",
+        a.kind === "locked" ? btn("unlock", null, "W\u0142\u0105cz i graj", true) : ""
       ].join("");
       const key = a.text + actions;
       if (key === this._alertKey) return;
@@ -1072,6 +1114,9 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-speaker
           } else if (action === "stop-play") {
             this._setAlert(null);
             this._stopOthersAndRun([source], retry);
+          } else if (action === "unlock") {
+            this._setAlert(null);
+            this._call("homeassistant", "turn_on", {}, { entity_id: this.conf.power_entity }).then((ok) => ok && this._startPlayback(retry));
           } else if (action === "force") {
             this._setAlert(null);
             retry();
@@ -1122,21 +1167,19 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-speaker
       if (key === this._groupKey) return;
       this._groupKey = key;
       const joined = list.filter((c) => c.joined);
-      const rows = [
-        ...list.map((c) => `<div class="spk-row ${c.canGroup ? "" : "disabled"}" title="${c.canGroup ? "" : "Ten odtwarzacz nie obs\u0142uguje grupowania"}">
-            <label><input type="checkbox" data-entity="${escapeHtml(c.entity)}" ${c.joined ? "checked" : ""} ${c.canGroup ? "" : "disabled"}>
-            <span class="who">${escapeHtml(c.name)}<span class="sub">${c.joined ? "gra razem" : c.playing ? `gra: ${escapeHtml(c.title || "\u2026")}` : "nie gra"}</span></span></label>
-          </div>`)
-      ].join("");
-      const open = this._groupOpen !== void 0 ? this._groupOpen : false;
-      host.innerHTML = `<details class="spk" ${open ? "open" : ""}>
-          <summary><span class="t">Graj te\u017C na</span><span class="n">${joined.length ? `razem: ${joined.length + 1}` : ""}</span></summary>
-          <div class="group">${rows}</div></details>`;
-      host.querySelector("details").addEventListener("toggle", (e) => this._groupOpen = e.target.open);
-      host.querySelectorAll("input[type=checkbox][data-entity]").forEach(
-        (box) => box.addEventListener("change", async () => {
-          const other = box.dataset.entity;
-          const ok = box.checked ? await this._call("media_player", "join", { group_members: [other] }, { entity_id: this.conf.entity }) : await this._call("media_player", "unjoin", {}, { entity_id: other });
+      host.innerHTML = `<div class="label">Graj te\u017C na${joined.length ? ` <span class="n">\xB7 razem ${joined.length + 1}</span>` : ""}</div>
+        <div class="pills">${list.map((c) => `<button class="pill ${c.joined ? "on" : ""}" data-entity="${escapeHtml(c.entity)}" aria-pressed="${c.joined}"
+              ${c.canGroup ? "" : 'disabled title="Ten odtwarzacz nie obs\u0142uguje grupowania"'}>
+              <span class="mark">${c.joined ? "\u2713" : "+"}</span>
+              <span class="who">${escapeHtml(c.name)}${!c.joined && c.playing ? '<span class="eq" title="Gra"><i></i><i></i><i></i></span>' : ""}</span>
+            </button>`).join("")}</div>`;
+      host.querySelectorAll(".pill[data-entity]").forEach(
+        (pill) => pill.addEventListener("click", async () => {
+          const other = pill.dataset.entity;
+          const join = !pill.classList.contains("on");
+          pill.classList.add("busy");
+          const ok = join ? await this._call("media_player", "join", { group_members: [other] }, { entity_id: this.conf.entity }) : await this._call("media_player", "unjoin", {}, { entity_id: other });
+          pill.classList.remove("busy");
           if (!ok) {
             this._groupKey = null;
             this._renderGroup();
@@ -1155,14 +1198,16 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-speaker
       art.querySelector("ha-icon").style.display = np.picture ? "none" : "";
       root.querySelector(".playpause ha-icon").setAttribute("icon", np.playing ? "mdi:pause" : "mdi:play");
       const st = this._stateObj;
-      const off = !!st && st.state === "off";
+      const power = speakerPower(this._hass, this.conf);
+      const off = power.mode !== "playback" && !power.on;
       this.toggleAttribute("data-off", off);
-      const power = root.querySelector(".power");
-      power.hidden = !(st && st.attributes.supported_features & 384);
-      power.classList.toggle("on", !!st && !off && st.state !== "unavailable");
+      const pw = root.querySelector(".power");
+      pw.classList.toggle("on", power.on);
+      pw.title = power.mode === "lock" ? "Blokada: wy\u0142\u0105czony nie zagra, nawet je\u015Bli co\u015B go uruchomi" : power.mode === "native" ? "W\u0142\u0105cz / wy\u0142\u0105cz" : "Graj / zatrzymaj";
       const group = volumeTargets(this._hass, this.conf.entity, this.speakers || []);
       const label = { playing: "Gra", paused: "Wstrzymany", idle: "Bezczynny", off: "Wy\u0142\u0105czony", unavailable: "Niedost\u0119pny" };
-      root.querySelector(".state").textContent = (label[st ? st.state : "unavailable"] || st && st.state || "") + (group.grouped ? ` \xB7 grupa ${group.members.length}` : "");
+      const text = power.mode === "lock" && !power.on ? "\u{1F512} Wy\u0142\u0105czony (blokada)" : label[st ? st.state : "unavailable"] || st && st.state || "";
+      root.querySelector(".state").textContent = text + (group.grouped ? ` \xB7 grupa ${group.members.length}` : "");
       this._renderGroup();
       this._renderVolume();
       if (this._alert && this._alert.kind === "stream_limit") this._renderAlert();
@@ -1208,7 +1253,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-speaker
               return ok;
             });
             this._startPlayback(run).then((started) => {
-              if (started === false && this._alert && this._alert.kind === "conflict") {
+              if (started === false && this._alert && ["conflict", "locked"].includes(this._alert.kind)) {
                 tile.classList.remove("starting");
                 this._starting = null;
               }
@@ -1699,6 +1744,7 @@ var CARD_STYLE = `
                    background:rgba(255,255,255,.1); }
   .selbar button.primary { background: var(--primary-color, #4fa3ff); color:#fff; }
   .badge.unavailable { opacity:.45; filter:grayscale(1); }
+  .badge.muted { opacity:.6; box-shadow: inset 0 0 0 2px rgba(255,107,107,.7); }
   .badge.pulse::after { content:''; position:absolute; inset:-1px; border-radius:50%;
                         border:2px solid var(--primary-color, #4fa3ff); animation: fp-pulse 1.8s ease-out infinite; }
   @keyframes fp-pulse { from { transform:scale(1); opacity:.9; } to { transform:scale(1.9); opacity:0; } }
@@ -1895,12 +1941,13 @@ var FloorplanCard = class extends HTMLElement {
     this._updateGlows();
     for (const { btn, conf } of this._badges.values()) {
       const stateObj = this._hass.states[conf.entity];
-      const b = moduleFor(conf).badge(stateObj, conf);
+      const b = moduleFor(conf).badge(stateObj, conf, this._hass);
       const icon = btn.firstChild;
       if (icon.getAttribute("icon") !== b.icon) icon.setAttribute("icon", b.icon);
       btn.classList.toggle("active", !!b.active);
       btn.classList.toggle("pulse", !!b.pulse);
       btn.classList.toggle("unavailable", !!b.unavailable);
+      btn.classList.toggle("muted", !!b.muted);
       btn.classList.toggle("colored", !!(b.active && b.color));
       btn.classList.toggle("anim-clean", b.anim === "clean");
       btn.classList.toggle("anim-heat", b.anim === "heat");

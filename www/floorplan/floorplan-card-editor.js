@@ -118,6 +118,7 @@ const STYLE = `
   .add button { padding:7px 14px; border-radius:8px; border:0; cursor:pointer; font:inherit;
                 background: rgba(255,255,255,.1); color:inherit; }
   .add ha-form { flex:1; }
+  .ent .ent-power { grid-column: 2 / -1; }
   @media (max-width: 500px) { .ent { grid-template-columns: 28px minmax(0,1fr) minmax(0,1fr) 32px; } .ent .ent-icon { display:none; } }
 `;
 
@@ -182,6 +183,8 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-card-ed
               <input type="text" class="ent-name" placeholder="Nazwa" value="${escapeHtml(e.name || '')}">
               <input type="text" class="ent-icon" placeholder="Ikona (mdi:…)" value="${escapeHtml(e.icon || '')}">
               <button class="remove" title="Usuń">✕</button>
+              ${e.entity.startsWith('media_player.') ? `<input type="text" class="ent-power" value="${escapeHtml(e.power_entity || '')}"
+                placeholder="Blokada / zasilanie: input_boolean.… albo switch.… (opcjonalnie)">` : ''}
             </div>`)
           .join('')}</div>
         <div class="add"></div>`;
@@ -190,7 +193,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-card-ed
 
     _iconFor(conf) {
       const stateObj = this._hass && this._hass.states[conf.entity];
-      return moduleFor(conf).badge(stateObj, conf).icon;
+      return moduleFor(conf).badge(stateObj, conf, this._hass).icon;
     }
 
     _bind() {
@@ -212,6 +215,11 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-card-ed
         row.querySelector('.ent-icon').addEventListener('change', (e) => {
           this._fire(updateEntity(this._config, i, { icon: e.target.value.trim() }), false);
           row.querySelector('ha-icon').setAttribute('icon', this._iconFor(this._config.entities[i]));
+          this._refreshPreview();
+        });
+        const power = row.querySelector('.ent-power');
+        if (power) power.addEventListener('change', (e) => {
+          this._fire(updateEntity(this._config, i, { power_entity: e.target.value.trim() }), false);
           this._refreshPreview();
         });
         row.querySelector('.remove').addEventListener('click', () => this._fire(removeEntity(this._config, i)));

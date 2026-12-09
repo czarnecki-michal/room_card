@@ -24,7 +24,7 @@ const PLAYLISTS = [
 let states = {
   'media_player.salon': {
     entity_id: 'media_player.salon', state: 'playing',
-    attributes: { friendly_name: 'Głośnik salon', supported_features: 524288 | 4096 | 384, group_members: ['media_player.salon'], media_title: 'Strawberry Swing', media_artist: 'Coldplay',
+    attributes: { friendly_name: 'Głośnik salon', supported_features: 524288 | 4096, group_members: ['media_player.salon'], media_title: 'Strawberry Swing', media_artist: 'Coldplay',
       entity_picture: cover('#a78bfa', '#be185d'), volume_level: 0.35 },
   },
   'media_player.satellite1': {
@@ -38,6 +38,7 @@ let states = {
     supported_color_modes: ['hs'], color_mode: 'hs', brightness: 140, rgb_color: [150, 80, 255] } },
   'vacuum.robot': { entity_id: 'vacuum.robot', state: 'docked', attributes: { friendly_name: 'Roborock',
     battery_level: 87, fan_speed: 'balanced', fan_speed_list: ['quiet', 'balanced', 'turbo', 'max'] } },
+  'input_boolean.glosnik_salon': { entity_id: 'input_boolean.glosnik_salon', state: 'on', attributes: { friendly_name: 'Głośnik salon może grać' } },
   'climate.salon': { entity_id: 'climate.salon', state: 'heat', attributes: { friendly_name: 'Grzejnik salon',
     current_temperature: 20.4, temperature: 22, hvac_action: 'heating', hvac_modes: ['off', 'heat', 'auto'],
     min_temp: 5, max_temp: 30, target_temp_step: 0.5, preset_modes: ['eco', 'comfort'], preset_mode: 'comfort' } },
@@ -99,6 +100,8 @@ function makeHass() {
       }
       const next = { ...s, attributes: { ...s.attributes } };
       if (domain === 'homeassistant' && service === 'toggle') next.state = s.state === 'on' ? 'off' : 'on';
+      if (domain === 'homeassistant' && service === 'turn_on') next.state = 'on';
+      if (domain === 'homeassistant' && service === 'turn_off') next.state = 'off';
       if (domain === 'music_assistant' && service === 'play_media') {
         const p = PLAYLISTS.find((x) => x.uri === data.media_id);
         Object.assign(next.attributes, { media_title: `${p.name} – utwór 1`, media_artist: 'Music Assistant', entity_picture: p.image });

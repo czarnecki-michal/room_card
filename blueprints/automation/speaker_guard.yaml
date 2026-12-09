@@ -1,0 +1,61 @@
+blueprint:
+  name: Blokada głośnika (Floorplan Card)
+  description: >-
+    Gdy blokada jest wyłączona, głośnik nie może grać: każde uruchomienie
+    odtwarzania (automatyzacja, Music Assistant, Spotify Connect, ktoś z
+    telefonu) jest od razu zatrzymywane. Wyłączenie blokady zatrzymuje też to,
+    co właśnie gra. Ustaw tę samą encję jako "power_entity" głośnika w karcie,
+    a przełącznik w popupie będzie nią sterował.
+  domain: automation
+  input:
+    speaker:
+      name: Głośnik
+      selector:
+        entity:
+          domain: media_player
+    lock:
+      name: Blokada (włączona = może grać)
+      description: input_boolean albo switch (np. gniazdko wzmacniacza).
+      selector:
+        entity:
+          domain:
+            - input_boolean
+            - switch
+    mute:
+      name: Dodatkowo wycisz
+      description: Po zatrzymaniu ustaw głośność na 0 (gdy coś wznowi odtwarzanie, i tak będzie cicho).
+      default: false
+      selector:
+        boolean: {}
+mode: queued
+max: 10
+variables:
+  mute: !input mute
+trigger:
+  - platform: state
+    entity_id: !input speaker
+    to: playing
+  - platform: state
+    entity_id: !input lock
+    to: "off"
+  - platform: homeassistant
+    event: start
+condition:
+  - condition: state
+    entity_id: !input lock
+    state: "off"
+action:
+  - service: media_player.media_stop
+    target:
+      entity_id: !input speaker
+    continue_on_error: true
+  - if:
+      - condition: template
+        value_template: "{{ mute }}"
+    then:
+      - service: media_player.volume_set
+        target:
+          entity_id: !input speaker
+        data:
+          volume_level: 0
+        continue_on_error: true
