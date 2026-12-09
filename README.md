@@ -12,7 +12,21 @@ otwierają popup z paskiem „teraz gra” i ostatnio odtwarzanymi playlistami.
 - Klik w pozostałe encje oraz przytrzymanie (0,5 s) dowolnej ikony otwiera
   standardowe okno „więcej informacji”.
 
-## 1. Wygeneruj plan z Sweet Home 3D
+## Najprościej: edytor wizualny
+
+1. Zainstaluj kartę (punkt 2 niżej).
+2. Na dashboardzie wybierz **Dodaj kartę → Floorplan Card**.
+3. W edytorze kliknij **Wczytaj plik .sh3d** i wskaż swój model z Sweet Home 3D.
+   Plik jest przetwarzany w przeglądarce, a plan zapisuje się w konfiguracji
+   karty (`plan_data`). Nie trzeba niczego kopiować na serwer.
+4. Nadaj nazwy pokojom. Kliknięcie pokoju na podglądzie przenosi do jego pola.
+5. Dodaj encje i przeciągnij ich ikony w miejsca, gdzie stoją. Opcjonalnie
+   ustaw nazwę i ikonę.
+6. Zapisz kartę.
+
+Ponowne wczytanie zmienionego modelu zachowuje encje oraz nazwy pokoi.
+
+## 1. (Alternatywa) Wygeneruj plan skryptem
 
 ```bash
 python3 tools/sh3d_to_plan.py ~/model.sh3d -o www/floorplan/plan.json \
@@ -56,7 +70,8 @@ entities:
 
 | Opcja | Opis |
 |---|---|
-| `plan` | URL do `plan.json` (wymagane) |
+| `plan_data` | plan zapisany w konfiguracji (ustawia go edytor) |
+| `plan` | URL do `plan.json`, gdy nie ma `plan_data` |
 | `entities[].entity` | id encji (wymagane) |
 | `entities[].x`, `y` | pozycja w cm, w układzie modelu Sweet Home (wymagane) |
 | `entities[].name` | nazwa w popupie (domyślnie `friendly_name`) |
@@ -75,8 +90,8 @@ tej integracji.
 ```bash
 npm test                                  # testy jednostkowe JS (node --test)
 python3 -m pytest -q                      # testy konwertera
-node tests/e2e/demo.spec.mjs /tmp/shots   # demo w Chromium + zrzuty ekranu
-python3 -m http.server                    # potem otwórz http://localhost:8000/demo/
+npm run e2e                               # demo karty i edytora w Chromium
+python3 -m http.server                    # potem http://localhost:8000/demo/ i /demo/editor.html
 ```
 
 Strona `demo/` działa bez Home Assistanta, na udawanym obiekcie `hass`.

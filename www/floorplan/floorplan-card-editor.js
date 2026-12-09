@@ -1,0 +1,361 @@
+// Visual editor for floorplan-card: load .sh3d, name rooms, add and drag entities.
+import { renderPlanSvg, viewBox, toPercent, escapeHtml } from './plan-render.js';
+import { sh3dToPlan } from './sh3d.js';
+import { moduleFor } from './modules/registry.js';
+
+// ---- pure config helpers (never mutate their input) ----
+
+const clone = (config) => ({ ...config, entities: [...(config.entities || [])] });
+
+export function applyPlan(config, plan) {
+  const oldNames = new Map(
+    ((config.plan_data && config.plan_data.rooms) || []).filter((r) => r.name).map((r) => [r.id, r.name]),
+  );
+  const rooms = plan.rooms.map((r) => ({ ...r, name: oldNames.get(r.id) || r.name || null }));
+  const next = clone(config);
+  delete next.plan;
+  next.plan_data = { ...plan, rooms };
+  return next;
+}
+
+export function renameRoom(config, roomId, name) {
+  const next = clone(config);
+  next.plan_data = {
+    ...config.plan_data,
+    rooms: config.plan_data.rooms.map((r) => (r.id === roomId ? { ...r, name: name.trim() || null } : r)),
+  };
+  return next;
+}
+
+export function addEntity(config, entityId) {
+  if ((config.entities || []).some((e) => e.entity === entityId)) return config;
+  const b = config.plan_data ? config.plan_data.bounds : { minX: 0, minY: 0, maxX: 0, maxY: 0 };
+  const next = clone(config);
+  next.entities.push({
+    entity: entityId,
+    x: Math.round((b.minX + b.maxX) / 2),
+    y: Math.round((b.minY + b.maxY) / 2),
+  });
+  return next;
+}
+
+export function moveEntity(config, index, x, y) {
+  const b = config.plan_data.bounds;
+  const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
+  const next = clone(config);
+  next.entities[index] = {
+    ...next.entities[index],
+    x: Math.round(clamp(x, b.minX, b.maxX)),
+    y: Math.round(clamp(y, b.minY, b.maxY)),
+  };
+  return next;
+}
+
+export function updateEntity(config, index, patch) {
+  const next = clone(config);
+  const ent = { ...next.entities[index] };
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === '' || value === null || value === undefined) delete ent[key];
+    else ent[key] = value;
+  }
+  next.entities[index] = ent;
+  return next;
+}
+
+export function removeEntity(config, index) {
+  const next = clone(config);
+  next.entities.splice(index, 1);
+  return next;
+}
+
+export function plural(n, [one, few, many]) {
+  if (n === 1) return `${n} ${one}`;
+  const d = n % 10;
+  const dd = n % 100;
+  return `${n} ${d >= 2 && d <= 4 && (dd < 12 || dd > 14) ? few : many}`;
+}
+
+// ---- element ----
+
+const STYLE = `
+  :host { display:block; color: var(--primary-text-color, #e6e9ee); }
+  .bar { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:12px; }
+  .upload { display:inline-flex; align-items:center; gap:8px; padding:8px 14px; border-radius:20px; cursor:pointer;
+            background: var(--primary-color, #4fa3ff); color:#fff; font-weight:500; font-size:.9rem; }
+  .upload input { display:none; }
+  .status { opacity:.7; font-size:.9rem; }
+  .error { color: var(--error-color, #ff6b6b); font-size:.9rem; }
+  .preview { position:relative; border-radius:12px; overflow:hidden; background:#1b2027; touch-action:none; }
+  .preview svg { display:block; width:100%; height:auto; }
+  .room { fill:#232a33; stroke:#2c343f; stroke-width:2; cursor:pointer; }
+  .room:hover { fill:#28313b; }
+  .room.selected { fill:#2e3b4c; stroke: var(--primary-color, #4fa3ff); stroke-width:4; }
+  .furniture { fill:none; stroke:rgba(255,255,255,.1); stroke-width:1.5; pointer-events:none; }
+  .wall { fill:none; stroke:#c9d1d9; pointer-events:none; }
+  .window { stroke:#7fb2e5; stroke-width:6; }
+  .door { stroke:#1b2027; stroke-width:9; }
+  .room-label { fill:rgba(255,255,255,.5); font:500 26px system-ui, sans-serif; text-anchor:middle;
+                dominant-baseline:middle; pointer-events:none; }
+  .drag-badge { position:absolute; transform:translate(-50%,-50%); width:36px; height:36px; border-radius:50%;
+                display:flex; align-items:center; justify-content:center; cursor:grab; user-select:none;
+                background: var(--primary-color, #4fa3ff); color:#fff; box-shadow:0 2px 8px rgba(0,0,0,.5);
+                border:2px solid rgba(255,255,255,.85); touch-action:none; }
+  .drag-badge.dragging { cursor:grabbing; transform:translate(-50%,-50%) scale(1.15); z-index:2; }
+  .drag-badge.hl { outline:3px solid #ffd166; }
+  .hint { font-size:.8rem; opacity:.6; margin:6px 2px 0; }
+  h4 { margin:18px 0 8px; font-size:.8rem; text-transform:uppercase; letter-spacing:.08em; opacity:.65; font-weight:500; }
+  .rooms { display:grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap:8px; }
+  .rooms label { display:flex; align-items:center; gap:6px; font-size:.85rem; }
+  .rooms label span { opacity:.6; width:1.5em; text-align:right; }
+  input[type=text] { flex:1; min-width:0; box-sizing:border-box; padding:7px 9px; border-radius:8px; font:inherit;
+                     border:1px solid rgba(255,255,255,.15); background: rgba(255,255,255,.04); color:inherit; }
+  input[type=text]:focus { outline:none; border-color: var(--primary-color, #4fa3ff); }
+  .ent { display:grid; grid-template-columns: 28px 1fr 1fr 1fr 32px; gap:6px; align-items:center; margin-bottom:6px; }
+  .ent .id { font-size:.8rem; opacity:.75; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .ent button.remove { background:none; border:0; color:inherit; cursor:pointer; opacity:.6; border-radius:50%; height:32px; }
+  .ent button.remove:hover { opacity:1; background:rgba(255,255,255,.08); }
+  .add { display:flex; gap:8px; margin-top:8px; align-items:center; }
+  .add button { padding:7px 14px; border-radius:8px; border:0; cursor:pointer; font:inherit;
+                background: rgba(255,255,255,.1); color:inherit; }
+  .add ha-form { flex:1; }
+  @media (max-width: 500px) { .ent { grid-template-columns: 28px minmax(0,1fr) minmax(0,1fr) 32px; } .ent .ent-icon { display:none; } }
+`;
+
+if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-card-editor')) {
+  class FloorplanCardEditor extends HTMLElement {
+    constructor() {
+      super();
+      this.attachShadow({ mode: 'open' });
+      this._config = { entities: [] };
+      this._status = '';
+      this._error = '';
+      this._selectedRoom = null;
+    }
+
+    setConfig(config) {
+      if (config === this._lastFired) return; // echo of our own change
+      this._config = { ...config, entities: config.entities || [] };
+      this._render();
+    }
+
+    set hass(hass) {
+      const first = !this._hass;
+      this._hass = hass;
+      if (this._form) this._form.hass = hass;
+      if (first) this._render();
+    }
+
+    _fire(config, rerender = true) {
+      this._config = config;
+      this._lastFired = config;
+      this.dispatchEvent(new CustomEvent('config-changed', { detail: { config }, bubbles: true, composed: true }));
+      if (rerender) this._render();
+    }
+
+    _render() {
+      const cfg = this._config;
+      const plan = cfg.plan_data;
+      const rooms = plan ? plan.rooms : [];
+      const summary = plan
+        ? `${plural(rooms.length, ['pokój', 'pokoje', 'pokoi'])} · ${plural((plan.furniture || []).length, ['mebel', 'meble', 'mebli'])}`
+        : cfg.plan
+          ? `Plan z pliku: ${cfg.plan}`
+          : 'Brak planu — wczytaj plik .sh3d';
+      this.shadowRoot.innerHTML = `
+        <style>${STYLE}</style>
+        <div class="bar">
+          <label class="upload"><input type="file" accept=".sh3d,application/zip">📁 ${plan ? 'Wczytaj nowy plik .sh3d' : 'Wczytaj plik .sh3d'}</label>
+          <span class="status">${escapeHtml(this._status || summary)}</span>
+          ${this._error ? `<span class="error">${escapeHtml(this._error)}</span>` : ''}
+        </div>
+        ${plan ? `<div class="preview">${renderPlanSvg(plan)}</div>
+          <p class="hint">Przeciągnij ikony w miejsca, gdzie stoją urządzenia. Kliknij pokój, aby zmienić jego nazwę.</p>` : ''}
+        ${plan ? `<h4>Pokoje</h4><div class="rooms">${rooms
+          .map((r) => `<label><span>${r.index}</span><input type="text" class="room-name" data-room-id="${escapeHtml(r.id)}"
+              value="${escapeHtml(r.name || '')}" placeholder="Pokój ${r.index}"></label>`)
+          .join('')}</div>` : ''}
+        <h4>Encje</h4>
+        <div class="ents">${cfg.entities
+          .map((e, i) => `<div class="ent" data-i="${i}">
+              <ha-icon icon="${escapeHtml(this._iconFor(e))}"></ha-icon>
+              <span class="id" title="${escapeHtml(e.entity)}">${escapeHtml(e.entity)}</span>
+              <input type="text" class="ent-name" placeholder="Nazwa" value="${escapeHtml(e.name || '')}">
+              <input type="text" class="ent-icon" placeholder="Ikona (mdi:…)" value="${escapeHtml(e.icon || '')}">
+              <button class="remove" title="Usuń">✕</button>
+            </div>`)
+          .join('')}</div>
+        <div class="add"></div>`;
+      this._bind();
+    }
+
+    _iconFor(conf) {
+      const stateObj = this._hass && this._hass.states[conf.entity];
+      return moduleFor(conf).badge(stateObj, conf).icon;
+    }
+
+    _bind() {
+      const root = this.shadowRoot;
+      root.querySelector('input[type=file]').addEventListener('change', (e) => this._onFile(e.target.files[0]));
+      root.querySelectorAll('.room-name').forEach((input) => {
+        input.addEventListener('change', () => {
+          this._fire(renameRoom(this._config, input.dataset.roomId, input.value), false);
+          this._refreshPreview();
+        });
+        input.addEventListener('focus', () => this._selectRoom(input.dataset.roomId, false));
+      });
+      root.querySelectorAll('.ent').forEach((row) => {
+        const i = Number(row.dataset.i);
+        row.querySelector('.ent-name').addEventListener('change', (e) => {
+          this._fire(updateEntity(this._config, i, { name: e.target.value.trim() }), false);
+          this._refreshPreview();
+        });
+        row.querySelector('.ent-icon').addEventListener('change', (e) => {
+          this._fire(updateEntity(this._config, i, { icon: e.target.value.trim() }), false);
+          row.querySelector('ha-icon').setAttribute('icon', this._iconFor(this._config.entities[i]));
+          this._refreshPreview();
+        });
+        row.querySelector('.remove').addEventListener('click', () => this._fire(removeEntity(this._config, i)));
+        row.addEventListener('mouseenter', () => this._highlight(i, true));
+        row.addEventListener('mouseleave', () => this._highlight(i, false));
+      });
+      if (this._config.plan_data) this._bindPreview();
+      this._renderAdd();
+    }
+
+    _bindPreview() {
+      const preview = this.shadowRoot.querySelector('.preview');
+      const svg = preview.querySelector('svg');
+      const plan = this._config.plan_data;
+      const vb = viewBox(plan);
+      svg.querySelectorAll('path.room').forEach((p) =>
+        p.addEventListener('click', () => this._selectRoom(p.dataset.roomId, true)));
+      if (this._selectedRoom) this._selectRoom(this._selectedRoom, false);
+
+      this._config.entities.forEach((conf, i) => {
+        const badge = document.createElement('div');
+        badge.className = 'drag-badge';
+        badge.dataset.i = String(i);
+        badge.dataset.entity = conf.entity;
+        badge.title = conf.name || conf.entity;
+        badge.innerHTML = `<ha-icon icon="${escapeHtml(this._iconFor(conf))}"></ha-icon>`;
+        const place = (x, y) => {
+          const { left, top } = toPercent(vb, x, y);
+          badge.style.left = `${left}%`;
+          badge.style.top = `${top}%`;
+        };
+        place(conf.x, conf.y);
+        let pos = null;
+        const toModel = (e) => {
+          const pt = svg.createSVGPoint();
+          pt.x = e.clientX;
+          pt.y = e.clientY;
+          const p = pt.matrixTransform(svg.getScreenCTM().inverse());
+          const b = plan.bounds;
+          return {
+            x: Math.min(Math.max(p.x, b.minX), b.maxX),
+            y: Math.min(Math.max(p.y, b.minY), b.maxY),
+          };
+        };
+        badge.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          badge.setPointerCapture(e.pointerId);
+          badge.classList.add('dragging');
+          pos = { x: conf.x, y: conf.y };
+        });
+        badge.addEventListener('pointermove', (e) => {
+          if (!pos) return;
+          pos = toModel(e);
+          place(pos.x, pos.y);
+        });
+        const end = () => {
+          if (!pos) return;
+          badge.classList.remove('dragging');
+          const { x, y } = pos;
+          pos = null;
+          if (Math.round(x) !== conf.x || Math.round(y) !== conf.y) {
+            this._fire(moveEntity(this._config, i, x, y), false);
+            conf = this._config.entities[i];
+          }
+        };
+        badge.addEventListener('pointerup', end);
+        badge.addEventListener('pointercancel', end);
+        preview.appendChild(badge);
+      });
+    }
+
+    _refreshPreview() {
+      const preview = this.shadowRoot.querySelector('.preview');
+      if (!preview || !this._config.plan_data) return;
+      preview.innerHTML = renderPlanSvg(this._config.plan_data);
+      this._bindPreview();
+    }
+
+    _selectRoom(roomId, focus) {
+      this._selectedRoom = roomId;
+      const root = this.shadowRoot;
+      root.querySelectorAll('path.room').forEach((p) => p.classList.toggle('selected', p.dataset.roomId === roomId));
+      if (focus) {
+        const input = root.querySelector(`.room-name[data-room-id="${CSS.escape(roomId)}"]`);
+        if (input) input.focus();
+      }
+    }
+
+    _highlight(i, on) {
+      const badge = this.shadowRoot.querySelector(`.drag-badge[data-i="${i}"]`);
+      if (badge) badge.classList.toggle('hl', on);
+    }
+
+    _renderAdd() {
+      const host = this.shadowRoot.querySelector('.add');
+      const add = (entityId) => {
+        const id = (entityId || '').trim();
+        if (!id) return;
+        if (this._hass && !this._hass.states[id]) {
+          this._error = `Nie znaleziono encji ${id}`;
+          this._render();
+          return;
+        }
+        this._error = '';
+        this._fire(addEntity(this._config, id));
+      };
+      if (customElements.get('ha-form')) {
+        const form = document.createElement('ha-form');
+        form.hass = this._hass;
+        form.schema = [{ name: 'entity', selector: { entity: {} } }];
+        form.data = {};
+        form.computeLabel = () => 'Dodaj encję';
+        form.addEventListener('value-changed', (e) => add(e.detail.value && e.detail.value.entity));
+        this._form = form;
+        host.appendChild(form);
+        return;
+      }
+      this._form = null;
+      const ids = this._hass ? Object.keys(this._hass.states).sort() : [];
+      host.innerHTML = `<input type="text" class="add-entity" list="fp-entities" placeholder="Dodaj encję, np. light.salon">
+        <datalist id="fp-entities">${ids.map((id) => `<option value="${escapeHtml(id)}">`).join('')}</datalist>
+        <button class="add-btn">Dodaj</button>`;
+      const input = host.querySelector('.add-entity');
+      host.querySelector('.add-btn').addEventListener('click', () => add(input.value));
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') add(input.value);
+      });
+    }
+
+    async _onFile(file) {
+      if (!file) return;
+      this._status = 'Wczytywanie…';
+      this._error = '';
+      this._render();
+      try {
+        const plan = await sh3dToPlan(await file.arrayBuffer());
+        this._status = '';
+        this._fire(applyPlan(this._config, plan));
+      } catch (err) {
+        this._status = '';
+        this._error = err.message;
+        this._render();
+      }
+    }
+  }
+  customElements.define('floorplan-card-editor', FloorplanCardEditor);
+}
