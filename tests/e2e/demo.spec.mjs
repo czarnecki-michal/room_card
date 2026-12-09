@@ -56,13 +56,15 @@ try {
     const op = Number(await card(page, 'circle.glow[data-entity="light.salon"]').getAttribute('opacity'));
     assert.ok(op > 0.1 && op <= 0.4, `opacity ${op}`);
   });
-  await check('heating thermostat: temperature label and heat animation only (no room glow)', async () => {
+  await check('heating thermostat: temperature label and orange color only', async () => {
     const b = card(page, 'button.badge[data-entity="climate.salon"]');
     assert.equal(await b.locator('.lbl').innerText(), '20.4°');
-    assert.ok(await b.evaluate((x) => x.classList.contains('anim-heat')));
+    assert.ok(await b.evaluate((x) => x.classList.contains('colored') && x.classList.contains('flat')));
+    assert.equal(await b.evaluate((x) => getComputedStyle(x, '::before').content), 'none');
+    assert.equal(await b.evaluate((x) => getComputedStyle(x).boxShadow.split('rgb').length), 2, 'only the drop shadow, no glow');
     assert.equal(await card(page, 'circle.glow[data-entity^="climate."]').count(), 0);
     const idle = card(page, 'button.badge[data-entity="climate.sypialnia"]');
-    assert.equal(await idle.evaluate((x) => x.classList.contains('anim-heat')), false);
+    assert.equal(await idle.evaluate((x) => x.classList.contains('colored')), false);
   });
   await check('lights glow on the plan in their color', async () => {
     const op = await card(page, 'circle.glow[data-entity="light.salon"]').getAttribute('opacity');
@@ -277,7 +279,7 @@ try {
     await popup(page, '.power').click();
     calls = await page.evaluate(() => window.__calls);
     assert.deepEqual(calls.at(-1).slice(0, 3), ['climate', 'turn_off', { entity_id: 'climate.salon' }]);
-    assert.equal(await card(page, 'button.badge[data-entity="climate.salon"]').evaluate((x) => x.classList.contains('anim-heat')), false);
+    assert.equal(await card(page, 'button.badge[data-entity="climate.salon"]').evaluate((x) => x.classList.contains('colored')), false);
     await page.keyboard.press('Escape');
   });
   await check('select several lights and control them together', async () => {

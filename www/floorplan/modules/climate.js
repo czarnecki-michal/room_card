@@ -1,4 +1,4 @@
-// Climate module (thermostats / radiator valves): temperature on the badge, heat animation, popup.
+// Climate module (thermostats / radiator valves): temperature on the badge (orange while heating), popup.
 import { registerModule } from './registry.js';
 import { escapeHtml } from '../plan-render.js';
 import { BASE_STYLE } from './popup-style.js';
@@ -38,7 +38,7 @@ export const climateModule = {
       active: info.heating,
       pulse: false,
       unavailable: stateObj.state === 'unavailable',
-      anim: info.heating ? 'heat' : null,
+      flat: true,
       label: info.current === null ? null : fmt(info.current),
       color: info.heating ? 'rgb(255,120,60)' : null,
     };

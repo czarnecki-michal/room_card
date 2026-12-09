@@ -42,11 +42,10 @@ test('stepTarget rounds to step and clamps', () => {
   assert.equal(stepTarget({ ...info, step: 1 }, 20.4, +1), 21);
 });
 
-test('climate badge shows temperature, heats with icon animation only (no room glow)', () => {
+test('climate badge shows temperature, is orange while heating, no animation or glow', () => {
   const b = climateModule.badge(trv('heating'), { entity: 'climate.s' });
-  assert.deepEqual(b, { icon: 'mdi:radiator', active: true, pulse: false, unavailable: false, anim: 'heat', label: '20.4°', color: 'rgb(255,120,60)' });
+  assert.deepEqual(b, { icon: 'mdi:radiator', active: true, pulse: false, unavailable: false, flat: true, label: '20.4°', color: 'rgb(255,120,60)' });
   const idle = climateModule.badge(trv('idle'), { entity: 'climate.s' });
-  assert.equal(idle.anim, null);
   assert.equal(idle.active, false);
   assert.equal(climateModule.glow, undefined);
   assert.equal(moduleFor({ entity: 'climate.s' }), climateModule);

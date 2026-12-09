@@ -31,8 +31,8 @@ otwierają popup z paskiem „teraz gra” i ostatnio odtwarzanymi playlistami.
   (animacja) podczas pracy. Popup ma status, baterię, przyciski start/pauza,
   stop, powrót do stacji i lokalizuj oraz wybór mocy ssania.
 - **Termostaty / głowice (`climate`):** ikona pokazuje aktualną temperaturę.
-  Gdy grzejnik grzeje (`hvac_action: heating`), ikona robi się pomarańczowa i
-  unosi się nad nią ciepło (bez poświaty na planie). Popup ma przełącznik
+  Gdy grzejnik grzeje (`hvac_action: heating`), ikona robi się pomarańczowa
+  (bez animacji i poświaty). Popup ma przełącznik
   wł./wył., temperaturę zadaną −/+, tryby (wył./grzanie/auto) i presety.
 - Klik w zwykłe światło wł./wył., przełącznik, wiatrak, nawilżacz albo
   `input_boolean` włącza lub wyłącza encję.

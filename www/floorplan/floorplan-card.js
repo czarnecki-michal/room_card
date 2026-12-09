@@ -33,6 +33,7 @@ const CARD_STYLE = `
   .badge ha-icon { --mdc-icon-size:20px; pointer-events:none; }
   .badge.active { background: var(--primary-color, #4fa3ff); color:#fff; border-color: transparent; }
   .badge.active.colored { background: var(--on-color); color:#1b2027; box-shadow: 0 0 14px var(--on-color), 0 2px 8px rgba(0,0,0,.45); }
+  .badge.active.colored.flat { box-shadow: 0 2px 8px rgba(0,0,0,.45); }
   .glow { transition: opacity .6s ease; pointer-events:none; mix-blend-mode: screen; transform-box: fill-box; transform-origin: center; }
   .glow.pulse { animation: fp-breathe 2.6s ease-in-out infinite; }
   @keyframes fp-breathe { 0%,100% { transform: scale(.85); } 50% { transform: scale(1.05); } }
@@ -44,9 +45,6 @@ const CARD_STYLE = `
                 border:2px dashed var(--primary-color, #4fa3ff); animation: fp-spin 4s linear infinite; }
   @keyframes fp-spin { to { transform: rotate(360deg); } }
   @keyframes fp-wiggle { 0%,100% { transform: rotate(-10deg); } 50% { transform: rotate(10deg); } }
-  .badge.anim-heat::before { content:''; position:absolute; left:50%; bottom:100%; width:26px; height:18px; margin-left:-13px;
-                background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 16'%3E%3Cg fill='none' stroke='%23ff7a3c' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M5 15c-2-3 2-4 0-7s2-4 0-7'/%3E%3Cpath d='M12 15c-2-3 2-4 0-7s2-4 0-7'/%3E%3Cpath d='M19 15c-2-3 2-4 0-7s2-4 0-7'/%3E%3C/g%3E%3C/svg%3E") center/contain no-repeat; animation: fp-heat 1.8s ease-in infinite; pointer-events:none; }
-  @keyframes fp-heat { 0% { transform: translateY(6px); opacity:0; } 30% { opacity:1; } 100% { transform: translateY(-8px); opacity:0; } }
   .badge.selected { outline:3px solid #ffd166; outline-offset:2px; }
   .sel-toggle { position:absolute; top:8px; right:8px; width:36px; height:36px; border-radius:10px; cursor:pointer;
                 border:1px solid rgba(255,255,255,.14); background:rgba(32,39,48,.88); color:#aab4c0;
@@ -284,7 +282,7 @@ class FloorplanCard extends HTMLElement {
       btn.classList.toggle('muted', !!b.muted);
       btn.classList.toggle('colored', !!(b.active && b.color));
       btn.classList.toggle('anim-clean', b.anim === 'clean');
-      btn.classList.toggle('anim-heat', b.anim === 'heat');
+      btn.classList.toggle('flat', !!b.flat);
       btn.classList.toggle('selected', !!this._selected && this._selected.has(conf.entity));
       let lbl = btn.querySelector('.lbl');
       if (b.label) {
