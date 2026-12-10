@@ -635,6 +635,57 @@ try {
     assert.deepEqual(twinErrors, []);
   });
 
+  await check('3D light: day from sun.sun, the slider overrides it, Auto goes back', async () => {
+    const info = () => twin.evaluate(() => document.querySelector('floorplan-card')._twin.api.info());
+    await card(twin, '.v-mode').click(); // back to 3D
+    await twin.waitForTimeout(300);
+    assert.equal((await info()).daylight, 1, 'sun 35° up: day');
+    assert.ok(await card(twin, '.v-light-auto.on').count() === 1);
+    await card(twin, '.v-light-range').fill('10');
+    assert.equal((await info()).daylight, 0.1);
+    assert.equal(await card(twin, '.v-light-auto.on').count(), 0);
+    await card(twin, '.v-light-auto').click();
+    assert.equal((await info()).daylight, 1);
+    // At night (sun below the horizon) it is dark and the sun is off; lamps that are on still shine.
+    const night = await browser.newPage({ viewport: { width: 900, height: 800 } });
+    await night.route((u) => new URL(u).pathname === '/local/twin-test.sh3d', (r) => r.fulfill({ path: twinFile }));
+    if (DIST) {
+      const twinDist = (await import('node:fs')).readFileSync(path.join(root, 'dist/floorplan-twin.js'), 'utf8');
+      await night.route('**/www/floorplan/floorplan-twin.js*', (r) => r.fulfill({ body: twinDist, contentType: 'text/javascript' }));
+      await useDist(night);
+    }
+    await night.goto(`${base}?model=twin-test.sh3d&sun=-15`);
+    await card(night, '.v-mode').click();
+    await night.waitForFunction(() => {
+      const t = document.querySelector('floorplan-card')._twin;
+      return t && t.api && t.api.info().pieces === 6;
+    }, null, { timeout: 30000 });
+    const n = await night.evaluate(() => document.querySelector('floorplan-card')._twin.api.info());
+    assert.ok(n.daylight < 0.15, String(n.daylight));
+    assert.equal(n.sun, 0);
+    assert.ok(n.lights >= 1);
+    if (shots) await night.screenshot({ path: path.join(shots, 'twin-night.png') });
+    await night.close();
+  });
+  await check('full screen: the card covers the screen and comes back', async () => {
+    const vp = twin.viewportSize();
+    await card(twin, '.fs-btn').click();
+    await twin.waitForTimeout(300);
+    const box = await card(twin, 'ha-card').boundingBox();
+    assert.ok(box.width >= vp.width - 1 && box.height >= vp.height - 1, JSON.stringify(box));
+    const st = await card(twin, '.stage').boundingBox();
+    assert.ok(st.height > vp.height * 0.7, 'the view takes the screen');
+    // 2D in full screen: the plan fits the screen, badges stay on it.
+    await card(twin, '.v-mode').click();
+    const svg = await card(twin, 'svg.plan').boundingBox();
+    assert.ok(svg.height <= st.height + 1 && svg.width <= st.width + 1, JSON.stringify({ svg, st }));
+    await card(twin, '.fs-btn').click();
+    await twin.waitForTimeout(300);
+    assert.equal(await card(twin, 'ha-card.fs').count(), 0);
+    assert.notEqual(await card(twin, 'ha-card').evaluate((c) => getComputedStyle(c).position), 'fixed');
+    assert.equal(await card(twin, '.fs-btn').getAttribute('title'), 'Pełny ekran');
+  });
+
   const missing = await browser.newPage();
   await missing.goto(`${base}?model=brak.sh3d`);
   await check('a missing model file says where to put it', async () => {

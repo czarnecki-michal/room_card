@@ -10,6 +10,7 @@ import { clusterPoints, ringPositions, ringRadius, springStep } from './cluster.
 import { placePopover } from './popover.js';
 import { roomAt, temperatureText } from './rooms.js';
 import { loadModel, modelUrl, configModel, withRoomNames } from './model-loader.js';
+import { daylightFromSun } from './daylight.js';
 import { miniPlayerRows } from './mini-player.js';
 import './modules/speaker.js';
 import { lightModule } from './modules/light.js';
@@ -135,6 +136,18 @@ const CARD_STYLE = `
   .view-ctl .v3d button { border:0; background:none; padding:5px 8px; border-radius:9px; }
   .view-ctl .v3d button.on { background: var(--primary-color, #4fa3ff); color:#fff; }
   .view-ctl .v-mode { min-width:40px; }
+  .v-light { display:none; align-items:center; gap:4px; padding:0 4px; color:#cfd6de; font:600 12px system-ui, sans-serif; }
+  .stage.istwin .v-light { display:inline-flex; }
+  .v-light input { width:80px; accent-color: var(--primary-color, #4fa3ff); }
+  .v-light .v-light-auto.on { background: var(--primary-color, #4fa3ff); color:#fff; }
+  /* Full screen: the card fills the screen (native fullscreen where the browser allows it). */
+  .fs-btn { position:absolute; top:8px; right:52px; width:36px; height:36px; border-radius:10px; cursor:pointer; z-index:2;
+            border:1px solid rgba(255,255,255,.14); background:rgba(32,39,48,.88); color:#cfd6de; padding:0;
+            display:flex; align-items:center; justify-content:center; font-size:17px; line-height:1; }
+  ha-card.fs { position:fixed; inset:0; z-index:8; border-radius:0; display:flex; flex-direction:column; margin:0; }
+  ha-card.fs .stage { flex:1; min-height:0; aspect-ratio:auto; overflow:hidden; container-type:size; }
+  ha-card.fs .stage:not(.istwin) .scene { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
+                                          width:min(100cqw, calc(100cqh * var(--plan-ar, 1))); }
   .empty { padding:24px 16px; text-align:center; color: var(--secondary-text-color, #9aa4b1); }
   .mini { display:flex; flex-direction:column; gap:6px; padding:8px; }
   .mini:empty { display:none; }
@@ -251,6 +264,7 @@ class FloorplanCard extends HTMLElement {
     this.shadowRoot.innerHTML = `<style>${CARD_STYLE}</style><ha-card><div class="stage"></div><div class="mini"></div></ha-card>`;
     this._miniKey = null;
     const card = this.shadowRoot.querySelector('ha-card');
+    card.classList.toggle('fs', !!this._fs);
     const fail = (msg) => {
       if (this._sourceKey(this._config) !== key) return;
       card.innerHTML = `<div class="error">${escapeHtml(msg)}</div>`;
@@ -369,6 +383,7 @@ class FloorplanCard extends HTMLElement {
       this._view = {
         mode: mode === '3d' || mode === 'twin' ? '3d' : '2d',
         level: saved.level || (WALL_LEVELS[c.walls] ? c.walls : 'medium'),
+        light: typeof saved.light === 'number' ? saved.light : null,
       };
     }
     if (this._view.mode === '3d' && !this._model) this._view.mode = '2d';
@@ -383,6 +398,12 @@ class FloorplanCard extends HTMLElement {
     this._vb = vb;
     // The 3D view gets at least a 5:4 frame.
     stage.style.setProperty('--ar', `${Math.max(vb.w / vb.h, 1.25).toFixed(3)}`);
+    stage.style.setProperty('--plan-ar', `${(vb.w / vb.h).toFixed(4)}`);
+    const fsBtn = document.createElement('button');
+    fsBtn.className = 'fs-btn';
+    stage.appendChild(fsBtn);
+    fsBtn.addEventListener('click', () => this._setFullscreen(!this._fs));
+    this._syncFullscreenButton();
     const ctl = document.createElement('div');
     ctl.className = 'view-ctl';
     // 3D is the twin built from the Sweet Home file; without the file there is only the plan.
@@ -390,7 +411,9 @@ class FloorplanCard extends HTMLElement {
       <span class="v3d">${Object.keys(WALL_LEVELS)
         .map((l) => `<button class="v-level" data-level="${l}" title="Ściany: ${LEVEL_NAMES[l].toLowerCase()}">${LEVEL_NAMES[l]}</button>`)
         .join('')}
-        <button class="v-rot" data-dir="-1" title="Obróć w lewo">⟲</button><button class="v-rot" data-dir="1" title="Obróć w prawo">⟳</button></span>
+        <button class="v-rot" data-dir="-1" title="Obróć w lewo">⟲</button><button class="v-rot" data-dir="1" title="Obróć w prawo">⟳</button>
+        <span class="v-light" title="Jasność dzienna (Auto: według słońca)">☀<input type="range" class="v-light-range" min="0" max="100" step="1">
+          <button class="v-light-auto">Auto</button></span></span>
         <button class="v-back" title="Pokaż całe mieszkanie">← Mieszkanie</button>` : '';
     stage.appendChild(ctl);
     if (this._model) {
@@ -410,6 +433,17 @@ class FloorplanCard extends HTMLElement {
       ctl.querySelectorAll('.v-rot').forEach((b) => b.addEventListener('click', () => {
         if (this._twin && this._twin.api) this._twin.api.rotate(Number(b.dataset.dir) * 45);
       }));
+      // Brightness slider (for trying the night look): moving it overrides the sun, Auto follows it again.
+      ctl.querySelector('.v-light-range').addEventListener('input', (e) => {
+        this._viewState().light = Number(e.target.value) / 100;
+        this._saveView();
+        this._updateDaylight();
+      });
+      ctl.querySelector('.v-light-auto').addEventListener('click', () => {
+        this._viewState().light = null;
+        this._saveView();
+        this._updateDaylight();
+      });
     }
     if (this._ro) this._ro.disconnect();
     if (typeof ResizeObserver !== 'undefined') {
@@ -490,6 +524,7 @@ class FloorplanCard extends HTMLElement {
         });
         t.api.setLevel(this._viewState().level);
         this._updateTwinLights();
+        this._updateDaylight();
         t.api.resize();
       }).catch((err) => {
         status.textContent = `Nie udało się wczytać ${script.split('?')[0].split('/').pop()}: ${err.message}`;
@@ -575,6 +610,64 @@ class FloorplanCard extends HTMLElement {
     }
   }
 
+  // Outdoor light in the twin: from sun.sun (dim at night, so lamps that are on light the rooms),
+  // or the brightness slider. `daylight: false` keeps it always day.
+  _updateDaylight() {
+    const v = this._viewState();
+    const sunState = this._hass && this._hass.states['sun.sun'];
+    const auto = this._config.daylight === false ? { level: 1, azimuth: null, elevation: null } : daylightFromSun(sunState);
+    const d = typeof v.light === 'number' ? { ...auto, level: v.light } : auto;
+    const range = this.shadowRoot.querySelector('.v-light-range');
+    if (range && this.shadowRoot.activeElement !== range) range.value = String(Math.round(d.level * 100));
+    const autoBtn = this.shadowRoot.querySelector('.v-light-auto');
+    if (autoBtn) autoBtn.classList.toggle('on', typeof v.light !== 'number');
+    const t = this._twin;
+    if (!t || !t.api || !t.api.setDaylight) return;
+    const key = `${d.level}|${d.azimuth}|${d.elevation}`;
+    if (t.daylightKey === key) return;
+    t.daylightKey = key;
+    t.api.setDaylight(d);
+  }
+
+  // Full screen: native where the browser allows it, otherwise the card covers the window.
+  _setFullscreen(on) {
+    const card = this.shadowRoot.querySelector('ha-card');
+    if (!card) return;
+    this._fs = on;
+    card.classList.toggle('fs', on);
+    const doc = document;
+    if (on) {
+      if (!this._fsBound) {
+        this._fsBound = true;
+        doc.addEventListener('fullscreenchange', () => {
+          if (this._fs && this._fsNative && doc.fullscreenElement !== this) {
+            this._fsNative = false;
+            this._setFullscreen(false);
+          }
+        });
+        doc.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && this._fs && !this._fsNative && !this._popup) this._setFullscreen(false);
+        });
+      }
+      if (typeof this.requestFullscreen === 'function' && !doc.fullscreenElement) {
+        this.requestFullscreen().then(() => { this._fsNative = true; }).catch(() => { this._fsNative = false; });
+      }
+    } else if (this._fsNative && doc.fullscreenElement === this) {
+      this._fsNative = false;
+      doc.exitFullscreen().catch(() => {});
+    }
+    this._syncFullscreenButton();
+    this._groupKey = null;
+    if (this._twin && this._twin.api) this._twin.api.resize();
+  }
+
+  _syncFullscreenButton() {
+    const b = this.shadowRoot.querySelector('.fs-btn');
+    if (!b) return;
+    b.textContent = this._fs ? '✕' : '⛶';
+    b.title = this._fs ? 'Zamknij pełny ekran' : 'Pełny ekran';
+  }
+
   // Lights that are on in Home Assistant light up the twin around their badge.
   _updateTwinLights() {
     const t = this._twin;
@@ -650,6 +743,7 @@ class FloorplanCard extends HTMLElement {
     this._updateMini();
     this._updateGlows();
     this._updateTwinLights();
+    this._updateDaylight();
     this._updateRoomTemps();
     for (const { btn, conf } of this._badges.values()) {
       const stateObj = this._hass.states[conf.entity];
@@ -1095,7 +1189,8 @@ class FloorplanCard extends HTMLElement {
     window.addEventListener('resize', place);
     window.addEventListener('scroll', place, true);
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(place) : null;
-    document.body.appendChild(host);
+    // In native full screen only the card is drawn: the popup goes inside it.
+    (this._fs ? this.shadowRoot : document.body).appendChild(host);
     place();
     if (ro) ro.observe(dialog);
     this._popup = { host, content, anchor, onKey, onDown, place, ro };

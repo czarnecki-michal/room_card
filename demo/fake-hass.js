@@ -39,6 +39,9 @@ let states = {
   'vacuum.robot': { entity_id: 'vacuum.robot', state: 'docked', attributes: { friendly_name: 'Roborock',
     battery_level: 87, fan_speed: 'balanced', fan_speed_list: ['quiet', 'balanced', 'turbo', 'max'] } },
   'input_boolean.glosnik_salon': { entity_id: 'input_boolean.glosnik_salon', state: 'on', attributes: { friendly_name: 'Głośnik salon może grać' } },
+  // ?sun=-15 for a night scene in the 3D view.
+  'sun.sun': { entity_id: 'sun.sun', state: Number(params.get('sun') ?? 35) > 0 ? 'above_horizon' : 'below_horizon',
+    attributes: { friendly_name: 'Sun', elevation: Number(params.get('sun') ?? 35), azimuth: 200 } },
   'climate.salon': { entity_id: 'climate.salon', state: 'heat', attributes: { friendly_name: 'Grzejnik salon',
     current_temperature: 20.4, temperature: 22, hvac_action: 'heating', hvac_modes: ['off', 'heat', 'auto'],
     min_temp: 5, max_temp: 30, target_temp_step: 0.5, preset_modes: ['eco', 'comfort'], preset_mode: 'comfort' } },

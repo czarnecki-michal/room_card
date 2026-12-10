@@ -86,6 +86,7 @@ export function twinData(xml) {
   const walls = [];
   const pieces = [];
   let camera = null;
+  let north = 0;
   const xs = [];
   const ys = [];
   const walk = (node) => {
@@ -126,6 +127,8 @@ export function twinData(xml) {
       } else if (c.tag === 'furnitureGroup') {
         // Grouped pieces keep absolute coordinates: just flatten the group.
         if (a.visible !== 'false') walk(c);
+      } else if (c.tag === 'compass') {
+        north = num(a, 'northDirection', 0);
       } else if (c.tag === 'camera' && a.attribute === 'topCamera') {
         camera = { x: num(a, 'x'), y: num(a, 'y'), z: num(a, 'z'), yaw: num(a, 'yaw'), pitch: num(a, 'pitch') };
       }
@@ -143,7 +146,7 @@ export function twinData(xml) {
   const bounds = xs.length
     ? { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) }
     : { minX: 0, minY: 0, maxX: 0, maxY: 0 };
-  return { wallHeight, rooms, walls, openings, pieces, camera, bounds };
+  return { wallHeight, rooms, walls, openings, pieces, camera, bounds, north };
 }
 
 // Texture coordinates of a floor point for a Sweet Home texture (size in cm, scale, angle).

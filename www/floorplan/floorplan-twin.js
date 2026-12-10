@@ -77,6 +77,20 @@ async function managerFor(archive, dir) {
   return manager;
 }
 
+// Sweet Home draws only surfaces: edge lines and points some models carry would show as
+// unlit white wires (and lie about the model's size).
+function withoutLines(root) {
+  const drop = [];
+  root.traverse((o) => {
+    if (o.isLine || o.isLineSegments || o.isPoints) drop.push(o);
+  });
+  for (const o of drop) {
+    if (o.geometry) o.geometry.dispose();
+    o.removeFromParent();
+  }
+  return root;
+}
+
 async function loadModel(archive, name) {
   const text = await archive.text(name);
   if (!text) return null;
@@ -84,7 +98,7 @@ async function loadModel(archive, name) {
   if (/^\s*<\?xml|<COLLADA/i.test(text.slice(0, 400))) {
     const manager = await managerFor(archive, dir);
     const dae = new ColladaLoader(manager).parse(text, '');
-    return dae && dae.scene;
+    return dae && withoutLines(dae.scene);
   }
   const loader = new OBJLoader();
   const lib = text.match(/^\s*mtllib\s+(.+?)\s*$/m);
@@ -97,7 +111,7 @@ async function loadModel(archive, name) {
       loader.setMaterials(materials);
     }
   }
-  const obj = loader.parse(text);
+  const obj = withoutLines(loader.parse(text));
   // Sweet Home's built-in material names (OBJ files without their .mtl).
   obj.traverse((o) => {
     if (!o.isMesh) return;
@@ -326,6 +340,8 @@ export function createTwin(host, { url, buffer: given, level = 'medium', shadows
     for (const o of highObjects) o.obj.visible = full || o.elevation < cut;
   }
 
+  const shadowOnly = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+
   function buildWalls() {
     applyCut();
     for (const m of wallsGroup.children) m.geometry.dispose();
@@ -360,6 +376,22 @@ export function createTwin(host, { url, buffer: given, level = 'medium', shadows
         mesh.castShadow = true;
         mesh.receiveShadow = true;
         wallsGroup.add(mesh);
+      }
+      // Cut walls still stop light: an invisible full-height copy casts the shadows, so a lamp
+      // (or the sun) does not shine over a low wall into the next room.
+      const full = w.height || data.wallHeight;
+      if (h < full - 1) {
+        for (const prof of wallProfiles(len, full, ops, w.joinStart ? -ext : 0, w.joinEnd ? len + ext : len)) {
+          const shape = new THREE.Shape(prof.outline.map(([x, y]) => new THREE.Vector2(x, y)));
+          shape.holes = prof.holes.map((hole) => new THREE.Path(hole.map(([x, y]) => new THREE.Vector2(x, y))));
+          const geo = new THREE.ExtrudeGeometry(shape, { depth: t, bevelEnabled: false, steps: 1 });
+          geo.translate(0, 0, -t / 2);
+          const ghost = new THREE.Mesh(geo, shadowOnly);
+          ghost.position.set(w.x1, 0, w.y1);
+          ghost.rotation.y = -Math.atan2(w.y2 - w.y1, w.x2 - w.x1);
+          ghost.castShadow = true;
+          wallsGroup.add(ghost);
+        }
       }
     }
   }
@@ -484,6 +516,40 @@ export function createTwin(host, { url, buffer: given, level = 'medium', shadows
   }
 
   let homeView = null;
+  let homeRadius = 500;
+  // Daylight: level 0 (night) .. 1 (day); the sun where Home Assistant's sun.sun says it is.
+  const daylight = { level: 1, azimuth: null, elevation: null };
+  const DAY_SKY = new THREE.Color(0xf4f6ff);
+  const NIGHT_SKY = new THREE.Color(0x5a6a9a);
+  const DAY_GROUND = new THREE.Color(0x6a6058);
+  const NIGHT_GROUND = new THREE.Color(0x1c1e26);
+
+  function placeSun() {
+    const r = homeRadius;
+    let dir = new THREE.Vector3(-0.8, 2.2, -0.6).normalize(); // upper left of the plan
+    const { azimuth, elevation } = daylight;
+    if (typeof azimuth === 'number' && typeof elevation === 'number' && elevation > 0) {
+      // Azimuth from north, clockwise; Sweet Home's compass turns north on the plan.
+      const th = (data ? data.north || 0 : 0) + (azimuth * Math.PI) / 180;
+      const el = (Math.max(elevation, 4) * Math.PI) / 180;
+      dir = new THREE.Vector3(Math.sin(th) * Math.cos(el), Math.sin(el), -Math.cos(th) * Math.cos(el));
+    }
+    sun.position.copy(center).addScaledVector(dir, r * 2.5);
+    sun.target.position.copy(center);
+  }
+
+  function applyDaylight() {
+    const l = Math.min(1, Math.max(0, daylight.level));
+    hemi.intensity = 0.3 + 1.6 * l;
+    hemi.color.copy(NIGHT_SKY).lerp(DAY_SKY, l);
+    hemi.groundColor.copy(NIGHT_GROUND).lerp(DAY_GROUND, l);
+    const up = typeof daylight.elevation !== 'number' || daylight.elevation > 0;
+    sun.intensity = up ? 1.9 * l : 0;
+    sun.visible = sun.intensity > 0.01;
+    renderer.toneMappingExposure = 0.8 + 0.25 * l;
+    placeSun();
+    request();
+  }
   let focused = null;
   function frameCamera() {
     const keep = focused ? { pos: camera.position.clone(), target: controls.target.clone() } : null;
@@ -532,9 +598,8 @@ export function createTwin(host, { url, buffer: given, level = 'medium', shadows
     controls.maxDistance = dist * 3;
     camera.far = dist * 6;
     camera.updateProjectionMatrix();
-    // Sun from the upper left, its shadow box around the whole home.
-    sun.position.set(center.x - radius * 0.8, radius * 2.2, center.z - radius * 0.6);
-    sun.target.position.copy(center);
+    homeRadius = radius;
+    placeSun();
     const sc = sun.shadow.camera;
     sc.left = sc.bottom = -radius * 1.2;
     sc.right = sc.top = radius * 1.2;
@@ -581,7 +646,14 @@ export function createTwin(host, { url, buffer: given, level = 'medium', shadows
     info() {
       let pieces = 0;
       homeGroup.children.forEach((o) => { if (o.name.startsWith('piece:')) pieces++; });
-      return { walls: wallsGroup.children.length, floors: data ? data.rooms.length : 0, pieces, lights: lampLights.filter((l) => l.visible).length };
+      return {
+        walls: wallsGroup.children.filter((m) => m.material !== shadowOnly).length,
+        floors: data ? data.rooms.length : 0,
+        pieces,
+        lights: lampLights.filter((l) => l.visible).length,
+        daylight: daylight.level,
+        sun: sun.visible ? sun.intensity : 0,
+      };
     },
     setLevel(l) {
       if (!WALL_LEVELS[l] || l === state.level) return;
@@ -629,10 +701,23 @@ export function createTwin(host, { url, buffer: given, level = 'medium', shadows
       rotTween = { start: performance.now(), from: 0, to: (deg * Math.PI) / 180, offset: cur ? cur.offset.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), cur.to) : offset };
       request();
     },
+    // Outdoor light: { level 0..1, azimuth, elevation } (degrees, from sun.sun; may be absent).
+    setDaylight(d) {
+      Object.assign(daylight, d);
+      applyDaylight();
+    },
     // Lamps that are on in Home Assistant: [{ x, y, z, color: '#rrggbb', level: 0..1 }].
+    // They light their room (walls stop them, even cut ones), most noticeably at night.
     setLights(list) {
       while (lampLights.length < list.length && lampLights.length < 8) {
-        const l = new THREE.PointLight(0xffffff, 0, 520, 0);
+        const l = new THREE.PointLight(0xffffff, 0, 650, 0);
+        if (shadows && lampLights.length < 4) {
+          l.castShadow = true;
+          l.shadow.mapSize.set(512, 512);
+          l.shadow.bias = -0.003;
+          l.shadow.camera.near = 5;
+          l.shadow.camera.far = 700;
+        }
         lampLights.push(l);
         scene.add(l);
       }
@@ -642,7 +727,7 @@ export function createTwin(host, { url, buffer: given, level = 'medium', shadows
         if (!s) return;
         l.position.set(s.x, s.z ?? 200, s.y);
         l.color.set(s.color || '#ffd9a0');
-        l.intensity = 1.6 * (s.level ?? 1);
+        l.intensity = 2.2 * (s.level ?? 1);
       });
       request();
     },

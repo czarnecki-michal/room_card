@@ -123,3 +123,8 @@ test('roomAt: inside, near a wall, far away', async () => {
     'climate.c': { entity_id: 'climate.c', attributes: {} },
   }), ['climate.c', 'sensor.a']);
 });
+
+test('twinData reads the compass north', () => {
+  assert.equal(twinData("<home><compass northDirection='1.5'/></home>").north, 1.5);
+  assert.equal(twinData('<home></home>').north, 0);
+});

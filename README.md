@@ -50,6 +50,13 @@ otwierają popup z paskiem „teraz gra” i ostatnio odtwarzanymi playlistami.
   zostają w pełnej wysokości. Obracasz przeciąganiem albo przyciskami ⟲ ⟳,
   przybliżasz kółkiem albo szczypnięciem, przesuwasz dwoma palcami. Pierwszy
   kadr jest ustawiony jak widok z lotu ptaka zapisany w Sweet Home.
+  **Światło dzienne:** widok 3D jest jasny w dzień i ciemny w nocy, według
+  `sun.sun` z Home Assistant (płynny zmierzch). Słońce świeci z kierunku, w
+  którym naprawdę jest (północ z kompasu w Sweet Home). Po zmroku pokoje są
+  ciemne, a światła włączone w HA oświetlają swoje pokoje, w swoim kolorze.
+  Ściany zatrzymują światło, nawet przycięte. Suwak ☀ obok przycisków ścian
+  ustawia jasność ręcznie (do testów), a **Auto** wraca do słońca.
+  `daylight: false` wyłącza zmianę światła (zawsze dzień).
   Całe mieszkanie pokazuje same pokoje: nazwę i temperaturę. **Klik w pokój**
   (w podłogę albo w nazwę) płynnie podlatuje kamerą do pokoju. Dopiero wtedy
   widać jego urządzenia, a ikony działają jak w 2D. **← Mieszkanie** albo klik
@@ -59,6 +66,9 @@ otwierają popup z paskiem „teraz gra” i ostatnio odtwarzanymi playlistami.
   three.js jest w osobnym pliku `floorplan-twin.js` (~600 kB, HACS pobiera go
   razem z kartą). Wczytuje się dopiero po kliknięciu **3D**, więc plan 2D się
   nie spowalnia.
+- **Pełny ekran:** przycisk ⛶ w prawym górnym rogu powiększa kartę na cały
+  ekran (w 2D i 3D). ✕ albo Esc wraca. Tam, gdzie przeglądarka nie pozwala na
+  prawdziwy pełny ekran (np. aplikacja na iPhonie), karta zakrywa całe okno.
 - **Temperatura pokoju (`room_temperatures`, albo pole 🌡 przy pokoju w
   edytorze):** do każdego pokoju możesz przypiąć czujnik temperatury
   (`sensor.*`) albo termostat (`climate.*`, liczy się jego aktualna
@@ -138,8 +148,8 @@ karty SD) – dla RPi używaj przełącznika pomocnika i blueprintu.
 
 **Nie widzisz nowych funkcji po aktualizacji?** Przeglądarka i aplikacja HA
 mocno trzymają stary plik karty w pamięci podręcznej. Sprawdź wersję: w
-edytorze karty, w prawym górnym rogu (np. `v0.6.1`), albo w konsoli
-przeglądarki (napis `FLOORPLAN-CARD 0.6.1`). Jeśli jest starsza:
+edytorze karty, w prawym górnym rogu (np. `v0.7.0`), albo w konsoli
+przeglądarki (napis `FLOORPLAN-CARD 0.7.0`). Jeśli jest starsza:
 HACS → Floorplan Card → ⋮ → **Redownload**. Potem zrób twarde odświeżenie
 (Ctrl+Shift+R). W aplikacji mobilnej: Ustawienia → Companion app →
 Debugowanie → **Wyczyść pamięć podręczną ramek**.
@@ -243,6 +253,7 @@ entities:
 | `view` | domyślny widok: `2d` (domyślnie) albo `3d` |
 | `room_temperatures` | `{ id_pokoju: sensor.… / climate.… }`: temperatura pokazywana przy nazwie pokoju (ustawia ją edytor) |
 | `entities[].room` | id pokoju, do którego należy ikona w 3D (domyślnie pokój, w którym stoi) |
+| `daylight` | `false`: widok 3D zawsze w świetle dziennym (domyślnie według `sun.sun`) |
 | `twin_shadows` | `false` wyłącza cienie w 3D (szybciej na słabych tabletach) |
 | `twin_script` | własny adres `floorplan-twin.js`, gdy nie leży obok pliku karty |
 | `entities[].z` | wysokość ikony nad podłogą w 3D, w cm (domyślnie `110`) |
