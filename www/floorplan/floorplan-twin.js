@@ -468,7 +468,8 @@ export function createTwin(host, { url, level = 'medium', shadows = true, onFram
         if (obj) {
           await applyOverrides(obj, p);
           if (p.tag === 'doorOrWindow') clipToCut(obj);
-          else if (p.elevation > 60) highObjects.push({ obj, elevation: p.elevation });
+          // Furniture stays whole at every wall level; only lamps hanging above the cut go.
+          else if (p.tag === 'light' && p.elevation > 60) highObjects.push({ obj, elevation: p.elevation });
           homeGroup.add(obj);
           applyCut();
         }

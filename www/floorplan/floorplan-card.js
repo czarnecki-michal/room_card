@@ -828,11 +828,27 @@ class FloorplanCard extends HTMLElement {
     st.setProperty('--bs', (fit.s / cam.s).toFixed(4));
     // Room names float just above the wall tops, so no wall ever cuts through them.
     st.setProperty('--lab-lift', `${Math.round((this._plan.wallHeight || 250) * WALL_LEVELS[v.level] * k) + 3}px`);
+    // ...and above the tallest furniture (it is never cut), or a wardrobe next door hides them.
+    const furnTop = this._furnitureTop();
+    if (furnTop > (this._plan.wallHeight || 250) * WALL_LEVELS[v.level]) st.setProperty('--lab-lift', `${Math.round(furnTop * k) + 3}px`);
     // Icons hover just above the cut walls and furniture (capped for high walls).
     st.setProperty('--lift', `${Math.round((Math.min(100, (this._plan.wallHeight || 250) * WALL_LEVELS[v.level]) + 8) * k)}px`);
     if (!this._cssShade) for (const f of this._faces || []) f.el.style.filter = `brightness(${faceShade(f.normal, v.rot).toFixed(2)})`;
     // Groups depend on what overlaps on screen: re-cluster once the camera stops.
     if (!this._rotTween && !this._camTween && !stage.classList.contains('dragging')) this._layoutGroups();
+  }
+
+  // Top (cm) of the tallest piece of furniture, capped at the wall height.
+  _furnitureTop() {
+    const key = `${this._config.furniture}`;
+    if (this._furnTop && this._furnTop.key === key && this._furnTop.plan === this._plan) return this._furnTop.top;
+    let top = 0;
+    if (this._config.furniture !== false) {
+      for (const b of furnitureBoxes(this._furniturePlan(), Infinity)) top = Math.max(top, b.z1);
+    }
+    top = Math.min(top, this._plan.wallHeight || 250);
+    this._furnTop = { key, plan: this._plan, top };
+    return top;
   }
 
   // Flies into a room (its devices appear) or, with null, back out to the whole flat.
@@ -905,9 +921,9 @@ class FloorplanCard extends HTMLElement {
       }
       html.push(`<div class="face top" style="${pos}width:${px(p.length)};height:${px(p.thickness)};transform:${a} translateY(${px(-p.thickness / 2)}) translateZ(${px(p.z1)})"></div>`);
     }
+    // Furniture keeps its full height at every wall level: only the walls are cut.
     if (this._config.furniture !== false) {
-      const cut = (this._plan.wallHeight || 250) * (WALL_LEVELS[level] || 1);
-      for (const b of furnitureBoxes(this._furniturePlan(), cut)) this._boxFaces(b, px, faces, html);
+      for (const b of furnitureBoxes(this._furniturePlan(), Infinity)) this._boxFaces(b, px, faces, html);
     }
     host.innerHTML = html.join('');
     const els = host.querySelectorAll('.face.side');

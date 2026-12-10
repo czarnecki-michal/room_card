@@ -144,7 +144,7 @@ export function furnitureSvg(plan) {
     .join('');
 }
 
-// Solids for the 3D view, cut at the walls' height so low walls show the rooms.
+// Solids for the 3D view, optionally cut at a height (the card passes Infinity: whole pieces).
 // A piece with a model shape becomes up to three slabs (bottom / middle / top third
 // of its height), each a prism of that slice's outline; others are one box.
 // Returns [{ x, y, angle, w, d, z0, z1, kind, color, rings }] (cm); rings null = box.
