@@ -662,45 +662,6 @@ try {
     assert.deepEqual(twinErrors, []);
   });
 
-  await check('3D, inside a room: a small bubble next to each device with its state and a quick control', async () => {
-    await card(twin, '.v-mode').click(); // 3D
-    await card(twin, '.rlabel').filter({ hasText: 'Salon' }).click();
-    await twin.waitForTimeout(1100);
-    const bubbles = card(twin, '.ebubs .ebub:not([hidden])');
-    assert.ok(await bubbles.count() >= 4, `bubbles: ${await bubbles.count()}`);
-    const sp = card(twin, '.ebub[data-entity="media_player.salon"]');
-    assert.match(await sp.innerText(), /Strawberry Swing/);
-    // Small, and none covers another one.
-    const rects = await bubbles.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON()));
-    for (const r of rects) assert.ok(r.width <= 152 && r.height <= 60, JSON.stringify(r));
-    for (let i = 0; i < rects.length; i++) {
-      for (let j = i + 1; j < rects.length; j++) {
-        const a = rects[i];
-        const b = rects[j];
-        assert.ok(!(a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1), 'bubbles overlap');
-      }
-    }
-    // Quick controls: light switch (shown at once), thermostat −/+, play / pause.
-    const light = card(twin, '.ebub[data-entity="light.salon"]');
-    const wasOn = await light.locator('.rp-sw').evaluate((x) => x.classList.contains('on'));
-    await light.locator('.rp-sw').click();
-    assert.equal(await card(twin, '.ebub[data-entity="light.salon"] .rp-sw').evaluate((x) => x.classList.contains('on')), !wasOn);
-    await card(twin, '.ebub[data-entity="climate.salon"] button[data-dir="1"]').click();
-    await twin.waitForTimeout(900);
-    let calls = await twin.evaluate(() => window.__calls);
-    assert.deepEqual(calls.at(-1).slice(0, 2), ['climate', 'set_temperature']);
-    await card(twin, '.ebub[data-entity="media_player.salon"] button[data-act="playpause"]').click();
-    calls = await twin.evaluate(() => window.__calls);
-    assert.deepEqual(calls.at(-1).slice(0, 3), ['media_player', 'media_play_pause', { entity_id: 'media_player.salon' }]);
-    // The name opens the full popup.
-    await card(twin, '.ebub[data-entity="climate.salon"] .rp-txt').click();
-    await twin.locator('.fp-popup-host .plus').waitFor();
-    await twin.keyboard.press('Escape');
-    if (shots) await twin.screenshot({ path: path.join(shots, 'twin-bubbles.png') });
-    await card(twin, '.v-back').click();
-    assert.equal(await card(twin, '.ebubs').count(), 0, 'bubbles only inside a room');
-    await card(twin, '.v-mode').click(); // back to 2D
-  });
   await check('3D objects from the card config: a model file from www in 3D, a box on the 2D plan', async () => {
     const obj = ['v 0 0 0', 'v 1 0 0', 'v 1 2 0', 'v 0 2 0', 'v 0 0 1', 'v 1 0 1', 'v 1 2 1', 'v 0 2 1',
       'f 1 2 3 4', 'f 5 6 7 8', 'f 1 2 6 5', 'f 2 3 7 6', 'f 3 4 8 7', 'f 4 1 5 8'].join('\n');

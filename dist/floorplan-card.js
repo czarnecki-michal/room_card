@@ -409,7 +409,7 @@ var init_registry = __esm({
 var CARD_VERSION;
 var init_version = __esm({
   "www/floorplan/version.js"() {
-    CARD_VERSION = "0.11.0";
+    CARD_VERSION = "0.11.1";
   }
 });
 
@@ -1231,6 +1231,112 @@ var init_popup_style = __esm({
   }
 });
 
+// www/floorplan/modules/hero.js
+function heroHtml(ring, facts = []) {
+  const v = ring.value === null || ring.value === void 0 ? 0 : Math.max(0, Math.min(1, ring.value));
+  const fx = ring.fx ? `<div class="fx ${ring.fx === "bubbles" ? "bubbles" : ring.fx === "drops" ? "drops" : ""}">${"<i></i>".repeat(5)}</div>` : "";
+  const water = typeof ring.water === "number" ? `<div class="water" style="--lvl:${Math.round(Math.max(0, Math.min(1, ring.water)) * 100)}%"><i></i></div>` : "";
+  return `<div class="hero">
+    <div class="ring ${ring.live ? "live" : ""}" style="--ring:${escapeHtml(ring.color || "#4fa3ff")}">
+      ${water}${fx}${ring.sweep ? '<div class="sweep"></div>' : ""}
+      <svg viewBox="0 0 112 112"><circle class="track" cx="56" cy="56" r="${R}"/>
+        <circle class="val" cx="56" cy="56" r="${R}" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - v)).toFixed(1)}"/></svg>
+      <div class="mid">${ring.icon ? `<ha-icon icon="${escapeHtml(ring.icon)}"></ha-icon>` : ""}
+        <div class="big">${escapeHtml(ring.big ?? "\u2013")}${ring.unit ? `<small>${escapeHtml(ring.unit)}</small>` : ""}</div>
+        ${ring.caption ? `<div class="cap">${escapeHtml(ring.caption)}</div>` : ""}</div>
+    </div>
+    <div class="facts">${facts.filter(Boolean).map((f) => `<div class="fact ${f.warn ? "warn" : ""}">
+      <ha-icon icon="${escapeHtml(f.icon || "mdi:information-outline")}"></ha-icon><span>${escapeHtml(f.name)}</span>
+      ${f.value === void 0 || f.value === null ? "" : `<b>${escapeHtml(f.value)}</b>`}</div>`).join("")}</div>
+  </div>`;
+}
+function pmColor(pm) {
+  if (pm === null || pm === void 0 || Number.isNaN(pm)) return "#94a3b8";
+  if (pm <= 12) return "#4ade80";
+  if (pm <= 35) return "#facc15";
+  if (pm <= 55) return "#fb923c";
+  return "#f87171";
+}
+function pmLabel(pm) {
+  if (pm === null || pm === void 0 || Number.isNaN(pm)) return "";
+  if (pm <= 12) return "\u015Awietne";
+  if (pm <= 35) return "Dobre";
+  if (pm <= 55) return "\u015Arednie";
+  return "Z\u0142e";
+}
+function humidityColor(h) {
+  if (h === null || h === void 0) return "#94a3b8";
+  if (h < 30) return "#fb923c";
+  if (h <= 60) return "#38bdf8";
+  return "#6366f1";
+}
+function batteryColor(b) {
+  if (b === null || b === void 0) return "#94a3b8";
+  if (b < 20) return "#f87171";
+  if (b < 50) return "#facc15";
+  return "#4ade80";
+}
+var HERO_STYLE, R, C;
+var init_hero = __esm({
+  "www/floorplan/modules/hero.js"() {
+    init_plan_render();
+    HERO_STYLE = `
+  .hero { display:flex; align-items:center; gap:16px; margin:12px 0 4px; }
+  .ring { position:relative; width:112px; height:112px; flex:none; }
+  .ring svg { width:100%; height:100%; transform: rotate(-90deg); overflow:visible; }
+  .ring .track { fill:none; stroke: rgba(255,255,255,.08); stroke-width:9; }
+  .ring .val { fill:none; stroke: var(--ring, #4fa3ff); stroke-width:9; stroke-linecap:round;
+               transition: stroke-dashoffset .8s cubic-bezier(.2,.8,.2,1), stroke .6s ease;
+               filter: drop-shadow(0 0 6px var(--ring, #4fa3ff)); }
+  .ring .mid { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
+               text-align:center; line-height:1.05; }
+  .ring .mid ha-icon { --mdc-icon-size:22px; color: var(--ring, #4fa3ff); margin-bottom:2px; }
+  .ring .big { font-size:1.55rem; font-weight:600; letter-spacing:-.02em; }
+  .ring .big small { font-size:.7rem; font-weight:500; opacity:.7; margin-left:1px; }
+  .ring .cap { font-size:.62rem; text-transform:uppercase; letter-spacing:.08em; opacity:.6; margin-top:2px; }
+  .facts { flex:1; min-width:0; display:flex; flex-direction:column; gap:6px; }
+  .fact { display:flex; align-items:center; gap:8px; font-size:.82rem; min-width:0; }
+  .fact ha-icon { --mdc-icon-size:16px; opacity:.7; flex:none; }
+  .fact span { opacity:.7; flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .fact b { font-weight:600; white-space:nowrap; }
+  .fact.warn { color:#fbbf24; }
+  .fact.warn span { opacity:1; }
+  /* Glow behind the ring while the device works. */
+  .ring.live::before { content:''; position:absolute; inset:8px; border-radius:50%; background: var(--ring, #4fa3ff);
+                       opacity:.14; filter: blur(14px); animation: hero-breathe 3s ease-in-out infinite; }
+  @keyframes hero-breathe { 50% { opacity:.28; transform: scale(1.06); } }
+  /* Particles: air rising (purifier), bubbles (dishwasher), drops (humidifier). */
+  .fx { position:absolute; inset:14px; border-radius:50%; overflow:hidden; pointer-events:none; }
+  .fx i { position:absolute; bottom:-8px; width:5px; height:5px; border-radius:50%; background: var(--ring, #4fa3ff);
+          opacity:0; animation: hero-rise 2.8s linear infinite; }
+  .fx.bubbles i { width:8px; height:8px; background:none; border:1.5px solid var(--ring, #4fa3ff); }
+  .fx.drops i { width:4px; height:7px; border-radius:50% 50% 50% 50% / 60% 60% 40% 40%; }
+  .fx i:nth-child(1) { left:22%; animation-delay:0s; }
+  .fx i:nth-child(2) { left:42%; animation-delay:.7s; }
+  .fx i:nth-child(3) { left:62%; animation-delay:1.4s; }
+  .fx i:nth-child(4) { left:78%; animation-delay:2.1s; }
+  .fx i:nth-child(5) { left:32%; animation-delay:1.05s; }
+  @keyframes hero-rise { 0% { transform: translateY(0) scale(.6); opacity:0; } 20% { opacity:.7; }
+                         100% { transform: translateY(-96px) scale(1.1); opacity:0; } }
+  /* Water level: a wave filling the ring from below. */
+  .water { position:absolute; inset:14px; border-radius:50%; overflow:hidden; pointer-events:none; }
+  .water i { position:absolute; left:-50%; width:200%; height:200%; top: calc(100% - var(--lvl, 0%));
+             background: rgba(56,189,248,.22); border-radius:40%; animation: hero-wave 6s linear infinite; }
+  @keyframes hero-wave { to { transform: rotate(360deg); } }
+  /* Robot sweeping: a comet circling the ring. */
+  .sweep { position:absolute; inset:0; border-radius:50%; pointer-events:none;
+           background: conic-gradient(from 0deg, transparent 0 80%, var(--ring, #4fa3ff) 100%);
+           -webkit-mask: radial-gradient(circle, transparent 46px, #000 47px, #000 55px, transparent 56px);
+           mask: radial-gradient(circle, transparent 46px, #000 47px, #000 55px, transparent 56px);
+           animation: hero-spin 1.6s linear infinite; opacity:.8; }
+  @keyframes hero-spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .fx i, .water i, .sweep, .ring.live::before { animation:none; } }
+`;
+    R = 48;
+    C = 2 * Math.PI * R;
+  }
+});
+
 // www/floorplan/modules/device.js
 function deviceName(hass, entityId) {
   const reg = hass && hass.entities && hass.entities[entityId];
@@ -1338,112 +1444,6 @@ var init_device = __esm({
   }
 });
 
-// www/floorplan/modules/hero.js
-function heroHtml(ring, facts = []) {
-  const v = ring.value === null || ring.value === void 0 ? 0 : Math.max(0, Math.min(1, ring.value));
-  const fx = ring.fx ? `<div class="fx ${ring.fx === "bubbles" ? "bubbles" : ring.fx === "drops" ? "drops" : ""}">${"<i></i>".repeat(5)}</div>` : "";
-  const water = typeof ring.water === "number" ? `<div class="water" style="--lvl:${Math.round(Math.max(0, Math.min(1, ring.water)) * 100)}%"><i></i></div>` : "";
-  return `<div class="hero">
-    <div class="ring ${ring.live ? "live" : ""}" style="--ring:${escapeHtml(ring.color || "#4fa3ff")}">
-      ${water}${fx}${ring.sweep ? '<div class="sweep"></div>' : ""}
-      <svg viewBox="0 0 112 112"><circle class="track" cx="56" cy="56" r="${R}"/>
-        <circle class="val" cx="56" cy="56" r="${R}" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - v)).toFixed(1)}"/></svg>
-      <div class="mid">${ring.icon ? `<ha-icon icon="${escapeHtml(ring.icon)}"></ha-icon>` : ""}
-        <div class="big">${escapeHtml(ring.big ?? "\u2013")}${ring.unit ? `<small>${escapeHtml(ring.unit)}</small>` : ""}</div>
-        ${ring.caption ? `<div class="cap">${escapeHtml(ring.caption)}</div>` : ""}</div>
-    </div>
-    <div class="facts">${facts.filter(Boolean).map((f) => `<div class="fact ${f.warn ? "warn" : ""}">
-      <ha-icon icon="${escapeHtml(f.icon || "mdi:information-outline")}"></ha-icon><span>${escapeHtml(f.name)}</span>
-      ${f.value === void 0 || f.value === null ? "" : `<b>${escapeHtml(f.value)}</b>`}</div>`).join("")}</div>
-  </div>`;
-}
-function pmColor(pm) {
-  if (pm === null || pm === void 0 || Number.isNaN(pm)) return "#94a3b8";
-  if (pm <= 12) return "#4ade80";
-  if (pm <= 35) return "#facc15";
-  if (pm <= 55) return "#fb923c";
-  return "#f87171";
-}
-function pmLabel(pm) {
-  if (pm === null || pm === void 0 || Number.isNaN(pm)) return "";
-  if (pm <= 12) return "\u015Awietne";
-  if (pm <= 35) return "Dobre";
-  if (pm <= 55) return "\u015Arednie";
-  return "Z\u0142e";
-}
-function humidityColor(h) {
-  if (h === null || h === void 0) return "#94a3b8";
-  if (h < 30) return "#fb923c";
-  if (h <= 60) return "#38bdf8";
-  return "#6366f1";
-}
-function batteryColor(b) {
-  if (b === null || b === void 0) return "#94a3b8";
-  if (b < 20) return "#f87171";
-  if (b < 50) return "#facc15";
-  return "#4ade80";
-}
-var HERO_STYLE, R, C;
-var init_hero = __esm({
-  "www/floorplan/modules/hero.js"() {
-    init_plan_render();
-    HERO_STYLE = `
-  .hero { display:flex; align-items:center; gap:16px; margin:12px 0 4px; }
-  .ring { position:relative; width:112px; height:112px; flex:none; }
-  .ring svg { width:100%; height:100%; transform: rotate(-90deg); overflow:visible; }
-  .ring .track { fill:none; stroke: rgba(255,255,255,.08); stroke-width:9; }
-  .ring .val { fill:none; stroke: var(--ring, #4fa3ff); stroke-width:9; stroke-linecap:round;
-               transition: stroke-dashoffset .8s cubic-bezier(.2,.8,.2,1), stroke .6s ease;
-               filter: drop-shadow(0 0 6px var(--ring, #4fa3ff)); }
-  .ring .mid { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
-               text-align:center; line-height:1.05; }
-  .ring .mid ha-icon { --mdc-icon-size:22px; color: var(--ring, #4fa3ff); margin-bottom:2px; }
-  .ring .big { font-size:1.55rem; font-weight:600; letter-spacing:-.02em; }
-  .ring .big small { font-size:.7rem; font-weight:500; opacity:.7; margin-left:1px; }
-  .ring .cap { font-size:.62rem; text-transform:uppercase; letter-spacing:.08em; opacity:.6; margin-top:2px; }
-  .facts { flex:1; min-width:0; display:flex; flex-direction:column; gap:6px; }
-  .fact { display:flex; align-items:center; gap:8px; font-size:.82rem; min-width:0; }
-  .fact ha-icon { --mdc-icon-size:16px; opacity:.7; flex:none; }
-  .fact span { opacity:.7; flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .fact b { font-weight:600; white-space:nowrap; }
-  .fact.warn { color:#fbbf24; }
-  .fact.warn span { opacity:1; }
-  /* Glow behind the ring while the device works. */
-  .ring.live::before { content:''; position:absolute; inset:8px; border-radius:50%; background: var(--ring, #4fa3ff);
-                       opacity:.14; filter: blur(14px); animation: hero-breathe 3s ease-in-out infinite; }
-  @keyframes hero-breathe { 50% { opacity:.28; transform: scale(1.06); } }
-  /* Particles: air rising (purifier), bubbles (dishwasher), drops (humidifier). */
-  .fx { position:absolute; inset:14px; border-radius:50%; overflow:hidden; pointer-events:none; }
-  .fx i { position:absolute; bottom:-8px; width:5px; height:5px; border-radius:50%; background: var(--ring, #4fa3ff);
-          opacity:0; animation: hero-rise 2.8s linear infinite; }
-  .fx.bubbles i { width:8px; height:8px; background:none; border:1.5px solid var(--ring, #4fa3ff); }
-  .fx.drops i { width:4px; height:7px; border-radius:50% 50% 50% 50% / 60% 60% 40% 40%; }
-  .fx i:nth-child(1) { left:22%; animation-delay:0s; }
-  .fx i:nth-child(2) { left:42%; animation-delay:.7s; }
-  .fx i:nth-child(3) { left:62%; animation-delay:1.4s; }
-  .fx i:nth-child(4) { left:78%; animation-delay:2.1s; }
-  .fx i:nth-child(5) { left:32%; animation-delay:1.05s; }
-  @keyframes hero-rise { 0% { transform: translateY(0) scale(.6); opacity:0; } 20% { opacity:.7; }
-                         100% { transform: translateY(-96px) scale(1.1); opacity:0; } }
-  /* Water level: a wave filling the ring from below. */
-  .water { position:absolute; inset:14px; border-radius:50%; overflow:hidden; pointer-events:none; }
-  .water i { position:absolute; left:-50%; width:200%; height:200%; top: calc(100% - var(--lvl, 0%));
-             background: rgba(56,189,248,.22); border-radius:40%; animation: hero-wave 6s linear infinite; }
-  @keyframes hero-wave { to { transform: rotate(360deg); } }
-  /* Robot sweeping: a comet circling the ring. */
-  .sweep { position:absolute; inset:0; border-radius:50%; pointer-events:none;
-           background: conic-gradient(from 0deg, transparent 0 80%, var(--ring, #4fa3ff) 100%);
-           -webkit-mask: radial-gradient(circle, transparent 46px, #000 47px, #000 55px, transparent 56px);
-           mask: radial-gradient(circle, transparent 46px, #000 47px, #000 55px, transparent 56px);
-           animation: hero-spin 1.6s linear infinite; opacity:.8; }
-  @keyframes hero-spin { to { transform: rotate(360deg); } }
-  @media (prefers-reduced-motion: reduce) { .fx i, .water i, .sweep, .ring.live::before { animation:none; } }
-`;
-    R = 48;
-    C = 2 * Math.PI * R;
-  }
-});
-
 // www/floorplan/modules/vacuum.js
 function vacuumInfo(stateObj) {
   const a = stateObj && stateObj.attributes || {};
@@ -1521,7 +1521,7 @@ async function fetchSegments(hass, entity, timeoutMs = 1e4) {
   }
   return parseMaps(res && res.response, entity);
 }
-var STATUS, FAN_SPEEDS, fanSpeedName, normName, vacuumModule, STYLE5;
+var STATUS, FAN_SPEEDS, fanSpeedName, normName, vacuumModule, STYLE3;
 var init_vacuum = __esm({
   "www/floorplan/modules/vacuum.js"() {
     init_registry();
@@ -1580,7 +1580,7 @@ var init_vacuum = __esm({
       }
     };
     registerModule("vacuum", vacuumModule);
-    STYLE5 = BASE_STYLE + HERO_STYLE + `
+    STYLE3 = BASE_STYLE + HERO_STYLE + `
   .bat { display:flex; align-items:center; gap:6px; font-size:.8rem; opacity:.8; }
   .bat .bar { width:28px; height:12px; border:1.5px solid currentColor; border-radius:3px; position:relative; }
   .bat .bar i { position:absolute; left:1px; top:1px; bottom:1px; background:#4ade80; border-radius:1px; }
@@ -1691,7 +1691,7 @@ var init_vacuum = __esm({
             area ? { icon: "mdi:texture-box", name: "Powierzchnia", value: fmt2(area) } : null,
             time ? { icon: "mdi:timer-outline", name: "Czas", value: fmt2(time) } : null
           ];
-          this.shadowRoot.innerHTML = `<style>${STYLE5}</style>
+          this.shadowRoot.innerHTML = `<style>${STYLE3}</style>
         <div class="head"><h2>${escapeHtml(name)}<div class="sub status">${escapeHtml(info.status)}</div></h2></div>
         ${heroHtml(ring, facts)}
         <div class="label">Sterowanie</div>
@@ -2698,40 +2698,6 @@ function daylightFromSun(sunState) {
   return { level: Math.round((NIGHT_LEVEL + (1 - NIGHT_LEVEL) * t) * 1e3) / 1e3, azimuth, elevation };
 }
 
-// www/floorplan/room-panel.js
-init_plan_render();
-init_registry();
-
-// www/floorplan/modules/speaker.js
-init_popup_style();
-init_registry();
-
-// www/floorplan/ma-api.js
-async function findMaEntryId(hass) {
-  const entries = await hass.callWS({ type: "config_entries/get", domain: "music_assistant" });
-  const loaded = (entries || []).find((e) => e.state === "loaded");
-  return loaded ? loaded.entry_id : null;
-}
-async function recentPlaylists(hass, entryId, limit = 12) {
-  const res = await hass.callWS({
-    type: "call_service",
-    domain: "music_assistant",
-    service: "get_library",
-    service_data: {
-      config_entry_id: entryId,
-      media_type: "playlist",
-      order_by: "last_played_desc",
-      limit
-    },
-    return_response: true
-  });
-  const items = res && res.response && res.response.items || [];
-  return items.map((i) => ({ uri: i.uri, name: i.name, image: i.image || null }));
-}
-
-// www/floorplan/modules/speaker.js
-init_plan_render();
-
 // www/floorplan/image-url.js
 function isLocalHost(host) {
   const h = String(host || "").toLowerCase().replace(/^\[|\]$/g, "");
@@ -2764,7 +2730,64 @@ function safeImageUrl(url, player = null, loc = typeof location !== "undefined" 
   return null;
 }
 
+// www/floorplan/mini-player.js
+function miniPlayerRows(hass, entityConfs) {
+  const confs = entityConfs.filter((c) => String(c.entity).startsWith("media_player.") && hass.states[c.entity]);
+  const onCard = new Set(confs.map((c) => c.entity));
+  const nameOf = (id) => {
+    const conf = confs.find((c) => c.entity === id);
+    const st = hass.states[id];
+    return conf && conf.name || st && st.attributes.friendly_name || id;
+  };
+  const rows = [];
+  for (const c of confs) {
+    const st = hass.states[c.entity];
+    if (st.state !== "playing" && st.state !== "paused") continue;
+    const members = st.attributes.group_members || [];
+    const leader = members.length > 1 ? members[0] : c.entity;
+    if (leader !== c.entity && onCard.has(leader)) continue;
+    const a = st.attributes;
+    rows.push({
+      entity: c.entity,
+      title: a.media_title || "Bez tytu\u0142u",
+      artist: a.media_artist || "",
+      picture: safeImageUrl(a.entity_picture, st),
+      playing: st.state === "playing",
+      speakers: (members.length > 1 ? members.filter((m) => onCard.has(m)) : [c.entity]).map(nameOf)
+    });
+  }
+  return rows;
+}
+
 // www/floorplan/modules/speaker.js
+init_popup_style();
+init_registry();
+
+// www/floorplan/ma-api.js
+async function findMaEntryId(hass) {
+  const entries = await hass.callWS({ type: "config_entries/get", domain: "music_assistant" });
+  const loaded = (entries || []).find((e) => e.state === "loaded");
+  return loaded ? loaded.entry_id : null;
+}
+async function recentPlaylists(hass, entryId, limit = 12) {
+  const res = await hass.callWS({
+    type: "call_service",
+    domain: "music_assistant",
+    service: "get_library",
+    service_data: {
+      config_entry_id: entryId,
+      media_type: "playlist",
+      order_by: "last_played_desc",
+      limit
+    },
+    return_response: true
+  });
+  const items = res && res.response && res.response.items || [];
+  return items.map((i) => ({ uri: i.uri, name: i.name, image: i.image || null }));
+}
+
+// www/floorplan/modules/speaker.js
+init_plan_render();
 function nowPlaying(stateObj) {
   const a = stateObj && stateObj.attributes || {};
   return {
@@ -2810,7 +2833,7 @@ function groupCandidates(hass, selfId, entityConfs) {
 }
 var round2 = (v) => Math.round(v * 100) / 100;
 function volumeTargets(hass, selfId, entityConfs = []) {
-  const nameOf2 = (id) => {
+  const nameOf = (id) => {
     const conf = entityConfs.find((c) => c.entity === id);
     const st = hass.states[id];
     return conf && conf.name || st && st.attributes.friendly_name || id;
@@ -2822,9 +2845,9 @@ function volumeTargets(hass, selfId, entityConfs = []) {
   const self = hass.states[selfId];
   const ids = (self && self.attributes.group_members || []).filter((id) => hass.states[id]);
   if (ids.length < 2) {
-    return { grouped: false, volume: volOf(selfId), members: [{ entity: selfId, name: nameOf2(selfId), volume: volOf(selfId) }] };
+    return { grouped: false, volume: volOf(selfId), members: [{ entity: selfId, name: nameOf(selfId), volume: volOf(selfId) }] };
   }
-  const members = ids.map((id) => ({ entity: id, name: nameOf2(id), volume: volOf(id) }));
+  const members = ids.map((id) => ({ entity: id, name: nameOf(id), volume: volOf(id) }));
   return { grouped: true, volume: round2(members.reduce((s, m) => s + m.volume, 0) / members.length), members };
 }
 function playbackConflicts(hass, selfId, entityConfs) {
@@ -3463,6 +3486,9 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-light-p
   customElements.define("floorplan-light-popup", FloorplanLightPopup);
 }
 
+// www/floorplan/floorplan-card.js
+init_vacuum();
+
 // www/floorplan/modules/climate.js
 init_registry();
 init_plan_render();
@@ -3510,7 +3536,7 @@ var climateModule = {
   }
 };
 registerModule("climate", climateModule);
-var STYLE3 = BASE_STYLE + `
+var STYLE4 = BASE_STYLE + `
   :host { --accent: rgb(255,120,60); }
   .temps { display:flex; align-items:center; justify-content:space-between; margin-top:14px; gap:10px; }
   .cur { font-size:.8rem; opacity:.7; }
@@ -3547,7 +3573,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-climate
       this._key = key;
       this.toggleAttribute("data-off", info.mode === "off");
       const name = this.conf.name || st && st.attributes.friendly_name || this.conf.entity;
-      this.shadowRoot.innerHTML = `<style>${STYLE3}</style>
+      this.shadowRoot.innerHTML = `<style>${STYLE4}</style>
         <div class="head"><h2>${escapeHtml(name)}
           <div class="sub action ${info.heating ? "heating" : ""}">${info.heating ? "\u{1F525} Grzeje" : info.mode === "off" ? "Wy\u0142\u0105czony" : "Nie grzeje"}</div></h2>
           <button class="power ${info.mode !== "off" && info.mode !== "unavailable" ? "on" : ""}" aria-label="W\u0142\u0105cz / wy\u0142\u0105cz"></button></div>
@@ -3693,7 +3719,7 @@ var humidifierModule = {
 };
 registerModule("fan", fanModule);
 registerModule("humidifier", humidifierModule);
-var STYLE4 = BASE_STYLE + SIBLING_STYLE + HERO_STYLE + `
+var STYLE5 = BASE_STYLE + SIBLING_STYLE + HERO_STYLE + `
   .speed { display:flex; align-items:center; gap:10px; }
   .speed input { flex:1; accent-color: var(--primary-color, #4fa3ff); margin:0; }
   .speed .pct { width:38px; text-align:right; font-size:.8rem; opacity:.7; }
@@ -3769,7 +3795,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-fan-pop
         purifier && info.percentage !== null && info.speed ? { icon: "mdi:fan", name: "Pr\u0119dko\u015B\u0107", value: `${info.percentage}%` } : null,
         filter ? { icon: "mdi:air-filter", name: "Filtr", value: `${Math.round(Number(filter.value))}%`, warn: Number(filter.value) < 10 } : null
       ];
-      this.shadowRoot.innerHTML = `<style>${STYLE4}</style>
+      this.shadowRoot.innerHTML = `<style>${STYLE5}</style>
         ${this._head(name, sub, info.on)}
         ${heroHtml(ring, facts)}
         ${info.presets.length ? `<div class="label">Tryb</div><div class="chips">${info.presets.map((p) => `<button data-preset="${escapeHtml(p)}" class="${info.on && p === info.preset ? "on" : ""}">${escapeHtml(modeName(p))}</button>`).join("")}</div>` : ""}
@@ -3830,7 +3856,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-humidif
         info.mode ? { icon: "mdi:tune-variant", name: "Tryb", value: modeName(info.mode) } : null,
         waterV === null ? null : { icon: "mdi:cup-water", name: "Woda", value: `${Math.round(waterV)}%`, warn: waterV < 15 }
       ];
-      this.shadowRoot.innerHTML = `<style>${STYLE4}</style>
+      this.shadowRoot.innerHTML = `<style>${STYLE5}</style>
         ${this._head(name, sub, info.on)}
         ${heroHtml(ring, facts)}
         <div class="temps">
@@ -3863,9 +3889,6 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-humidif
     }
   });
 }
-
-// www/floorplan/room-panel.js
-init_vacuum();
 
 // www/floorplan/modules/appliance.js
 init_registry();
@@ -4105,152 +4128,9 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-applian
   });
 }
 
-// www/floorplan/room-panel.js
-init_device();
-init_hero();
-var PANEL_STYLE = `
-  .ebubs { position:absolute; inset:0; pointer-events:none; z-index:3; overflow:hidden; }
-  .ebub { position:absolute; left:0; top:0; width:max-content; max-width:150px; box-sizing:border-box; padding:4px 5px 4px 9px;
-          border-radius:11px; pointer-events:auto; color:#e6e9ee; font: 11px/1.25 system-ui, sans-serif;
-          background: rgba(22,27,35,.7); -webkit-backdrop-filter: blur(10px) saturate(1.4); backdrop-filter: blur(10px) saturate(1.4);
-          border:1px solid rgba(255,255,255,.12); box-shadow: 0 4px 14px rgba(0,0,0,.35); animation: eb-in .3s ease both; }
-  .ebub[hidden] { display:none; }
-  @keyframes eb-in { from { opacity:0; } }
-  .rp-row { display:grid; grid-template-columns: minmax(0,1fr) auto; gap:2px 6px; align-items:center; }
-  .ebub:has(.rp-row.on) { border-color: color-mix(in srgb, var(--c, #4fa3ff) 50%, transparent); }
-  .rp-ic, .rp-extra { display:none; }
-  .rp-txt { min-width:0; cursor:pointer; }
-  .rp-name { font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100px; }
-  .rp-st { font-size:10px; color:#9aa4b1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100px; }
-  .rp-ctl { display:flex; align-items:center; gap:3px; }
-  .rp-ctl button { width:22px; height:22px; border-radius:50%; border:0; cursor:pointer; color:#e6e9ee; font-size:12px;
-                   background: rgba(255,255,255,.1); display:flex; align-items:center; justify-content:center; --mdc-icon-size:13px; padding:0; }
-  .rp-ctl button.main { background: var(--primary-color, #4fa3ff); color:#fff; }
-  .rp-ctl button.sec { display:none; }
-  .rp-ctl .v { min-width:2.6ch; text-align:center; font-weight:600; font-size:11px; }
-  .rp-sw { width:28px; height:16px; border-radius:8px; border:0; cursor:pointer; position:relative; padding:0;
-           background: rgba(255,255,255,.18); transition: background .2s; }
-  .rp-sw::after { content:''; position:absolute; top:2px; left:2px; width:12px; height:12px; border-radius:50%; background:#fff; transition: transform .2s; }
-  .rp-sw.on { background: var(--c, var(--primary-color, #4fa3ff)); }
-  .rp-sw.on::after { transform: translateX(12px); }
-  .rp-bar { grid-column: 1 / -1; height:3px; border-radius:2px; background: rgba(255,255,255,.1); overflow:hidden; }
-  .rp-bar i { display:block; height:100%; background: var(--c, #38bdf8); border-radius:2px; transition: width .6s; }
-`;
-var nameOf = (conf, st) => conf.name || st && st.attributes.friendly_name || conf.entity;
-var domainOf2 = (id) => String(id).split(".")[0];
-function panelRow(conf, hass, entityConfs = []) {
-  const st = hass && hass.states[conf.entity];
-  const id = escapeHtml(conf.entity);
-  const mod = moduleFor(conf);
-  const badge = mod.badge(st, conf, hass);
-  let name = nameOf(conf, st);
-  let status = st ? st.state : "niedost\u0119pne";
-  let on = !!badge.active;
-  let color = badge.color || null;
-  let icon = `<div class="rp-ic" data-open="${id}"><ha-icon icon="${escapeHtml(badge.icon)}"></ha-icon></div>`;
-  let ctl = "";
-  let extra = "";
-  const sw = (isOn, c) => `<button class="rp-sw ${isOn ? "on" : ""}" data-act="toggle" data-id="${id}" ${c ? `style="--c:${escapeHtml(c)}"` : ""} aria-label="W\u0142\u0105cz / wy\u0142\u0105cz"></button>`;
-  const domain = domainOf2(conf.entity);
-  if (!st) {
-    status = "Nie znaleziono w Home Assistant";
-  } else if (domain === "media_player") {
-    const np = nowPlaying(st);
-    const vol = Math.round((st.attributes.volume_level || 0) * 100);
-    const art = safeImageUrl(np.picture, st);
-    if (art) icon = `<div class="rp-ic art" data-open="${id}" style="background-image:url(&quot;${escapeHtml(art)}&quot;)"></div>`;
-    status = np.playing || st.state === "paused" ? [np.title, np.artist].filter(Boolean).join(" \xB7 ") : { idle: "Bezczynny", off: "Wy\u0142\u0105czony", unavailable: "Niedost\u0119pny" }[st.state] || st.state;
-    on = np.playing;
-    ctl = `<button class="main" data-act="playpause" data-id="${id}" aria-label="Play / pauza"><ha-icon icon="${np.playing ? "mdi:pause" : "mdi:play"}"></ha-icon></button>
-      <button class="sec" data-act="next" data-id="${id}" aria-label="Nast\u0119pny"><ha-icon icon="mdi:skip-next"></ha-icon></button>`;
-    extra = `<div class="rp-extra"><ha-icon icon="mdi:volume-medium" style="--mdc-icon-size:16px;opacity:.6"></ha-icon>
-      <input type="range" min="0" max="100" value="${vol}" data-slide="volume" data-id="${id}" aria-label="G\u0142o\u015Bno\u015B\u0107"><span class="rp-st">${vol}%</span></div>`;
-  } else if (domain === "light") {
-    const a = st.attributes;
-    const pct = st.state === "on" && typeof a.brightness === "number" ? Math.max(1, Math.round(a.brightness / 255 * 100)) : 0;
-    color = lightGlow(st).color;
-    status = st.state === "on" ? pct ? `W\u0142\u0105czone \xB7 ${pct}%` : "W\u0142\u0105czone" : "Wy\u0142\u0105czone";
-    ctl = sw(st.state === "on", color);
-    if (st.state === "on" && lightCaps(st).brightness) {
-      extra = `<div class="rp-extra" style="--c:${escapeHtml(color)}"><ha-icon icon="mdi:brightness-6" style="--mdc-icon-size:16px;opacity:.6"></ha-icon>
-        <input type="range" min="1" max="100" value="${pct || 1}" data-slide="brightness" data-id="${id}" aria-label="Jasno\u015B\u0107"></div>`;
-    }
-  } else if (domain === "climate") {
-    const c = climateInfo(st);
-    status = `${c.current === null ? "\u2013" : `${String(c.current).replace(".", ",")}\xB0`} \xB7 ${c.heating ? "grzeje" : { off: "wy\u0142\u0105czony", heat: "grzanie", auto: "auto" }[c.mode] || c.mode}`;
-    color = c.heating ? "rgb(255,120,60)" : null;
-    ctl = c.target === null ? "" : `<button data-act="temp" data-dir="-1" data-id="${id}" aria-label="Mniej">\u2212</button>
-      <span class="v">${String(c.target).replace(".", ",")}\xB0</span>
-      <button data-act="temp" data-dir="1" data-id="${id}" aria-label="Wi\u0119cej">+</button>`;
-  } else if (domain === "fan") {
-    const f = fanInfo(st);
-    const pm = findSensor(deviceSiblings(hass, conf.entity, conf.related), "pm25");
-    const pmV = pm && Number.isFinite(Number(pm.value)) ? Number(pm.value) : null;
-    status = [f.on ? "Pracuje" : "Wy\u0142\u0105czony", f.on && f.preset ? modeName(f.preset) : null, pmV !== null ? `PM2.5 ${Math.round(pmV)} \xB5g` : null].filter(Boolean).join(" \xB7 ");
-    color = pmV !== null ? pmColor(pmV) : null;
-    ctl = sw(f.on, color);
-  } else if (domain === "humidifier") {
-    const h = humidifierInfo(st);
-    const cur = currentHumidity(hass, conf).value;
-    status = [h.on ? "Pracuje" : "Wy\u0142\u0105czony", cur !== null ? `wilgotno\u015B\u0107 ${Math.round(cur)}%` : null, h.target !== null ? `cel ${h.target}%` : null].filter(Boolean).join(" \xB7 ");
-    color = "#38bdf8";
-    ctl = sw(h.on, color);
-  } else if (domain === "vacuum") {
-    const v = vacuumInfo(st);
-    status = [v.status, v.battery !== null ? `bateria ${v.battery}%` : null].filter(Boolean).join(" \xB7 ");
-    ctl = v.cleaning ? `<button data-act="vac" data-svc="pause" data-id="${id}" aria-label="Pauza"><ha-icon icon="mdi:pause"></ha-icon></button>
-         <button class="sec" data-act="vac" data-svc="return_to_base" data-id="${id}" aria-label="Do stacji"><ha-icon icon="mdi:home-import-outline"></ha-icon></button>` : `<button class="main" data-act="vac" data-svc="start" data-id="${id}" aria-label="Start"><ha-icon icon="mdi:play"></ha-icon></button>`;
-  } else if (mod === applianceModule) {
-    const i = applianceInfo(hass, conf.entity, conf.related);
-    status = [i.label, i.running && i.finishAt ? `koniec ${i.finishAt}` : null, i.program && i.running ? i.program : null].filter(Boolean).join(" \xB7 ");
-    color = i.finished ? "#4ade80" : "#38bdf8";
-    if (i.running && i.progress !== null) extra = `<div class="rp-bar" style="--c:${color}"><i style="width:${i.progress}%"></i></div>`;
-    ctl = i.running && i.progress !== null ? `<span class="v">${i.progress}%</span>` : "";
-  } else {
-    if (["switch", "input_boolean"].includes(domain)) ctl = sw(st.state === "on");
-    const unit = st.attributes.unit_of_measurement;
-    status = unit ? `${st.state} ${unit}` : st.state;
-    if (badge.label) status = badge.label;
-  }
-  const html = `<div class="rp-row ${on ? "on" : ""}" data-entity="${id}" ${color ? `style="--c:${escapeHtml(color)}"` : ""}>
-      ${icon}<div class="rp-txt" data-open="${id}"><div class="rp-name">${escapeHtml(name)}</div><div class="rp-st">${escapeHtml(status)}</div></div>
-      <div class="rp-ctl">${ctl}</div>${extra}</div>`;
-  return { key: html, html };
-}
-
-// www/floorplan/mini-player.js
-function miniPlayerRows(hass, entityConfs) {
-  const confs = entityConfs.filter((c) => String(c.entity).startsWith("media_player.") && hass.states[c.entity]);
-  const onCard = new Set(confs.map((c) => c.entity));
-  const nameOf2 = (id) => {
-    const conf = confs.find((c) => c.entity === id);
-    const st = hass.states[id];
-    return conf && conf.name || st && st.attributes.friendly_name || id;
-  };
-  const rows = [];
-  for (const c of confs) {
-    const st = hass.states[c.entity];
-    if (st.state !== "playing" && st.state !== "paused") continue;
-    const members = st.attributes.group_members || [];
-    const leader = members.length > 1 ? members[0] : c.entity;
-    if (leader !== c.entity && onCard.has(leader)) continue;
-    const a = st.attributes;
-    rows.push({
-      entity: c.entity,
-      title: a.media_title || "Bez tytu\u0142u",
-      artist: a.media_artist || "",
-      picture: safeImageUrl(a.entity_picture, st),
-      playing: st.state === "playing",
-      speakers: (members.length > 1 ? members.filter((m) => onCard.has(m)) : [c.entity]).map(nameOf2)
-    });
-  }
-  return rows;
-}
-
 // www/floorplan/floorplan-card.js
-init_vacuum();
 var HOLD_MS = 500;
-var CARD_STYLE = PANEL_STYLE + `
+var CARD_STYLE = `
   :host { display:block; }
   ha-card { overflow:hidden; background: var(--ha-card-background, #1b2027); border-radius: var(--ha-card-border-radius, 12px); }
   .stage { position:relative; width:100%; }
@@ -4785,152 +4665,6 @@ var FloorplanCard = class extends HTMLElement {
     this._layoutGroups();
     if (is3d) this._showTwin(stage);
     else if (this._twinShown) this._hideTwin();
-    this._renderRoomPanel();
-  }
-  // ---- device bubbles (3D, inside a room): a small card next to each device's icon with its
-  // state and quick controls (a speaker's track, play / pause and volume; a light's switch and
-  // brightness; a thermostat's −/+…). Tap the name for the full popup.
-  _renderRoomPanel() {
-    const stage = this.shadowRoot.querySelector(".stage");
-    if (!stage) return;
-    let host = stage.querySelector(".ebubs");
-    const show = this._viewState().mode === "3d" && !!this._focus && this._config.bubbles !== false && !!this._hass;
-    if (!show) {
-      if (host) host.remove();
-      this._rpKeys = /* @__PURE__ */ new Map();
-      return;
-    }
-    if (!host || host.dataset.room !== this._focus) {
-      if (host) host.remove();
-      host = document.createElement("div");
-      host.className = "ebubs";
-      host.dataset.room = this._focus;
-      this._bindRoomPanel(host);
-      stage.appendChild(host);
-      this._rpKeys = /* @__PURE__ */ new Map();
-    }
-    const confs = [...this._badges.values()].filter(({ btn }) => btn.dataset.room === this._focus).map(({ conf }) => conf);
-    const ids = new Set(confs.map((c) => c.entity));
-    for (const b of [...host.children]) if (!ids.has(b.dataset.entity)) b.remove();
-    for (const conf of confs) {
-      const view = { ...this._hass, states: { ...this._hass.states, [conf.entity]: this._state(conf.entity) } };
-      const { key, html } = panelRow(conf, view, this._config.entities);
-      if (this._rpKeys.get(conf.entity) === key || this._rpDrag === conf.entity) continue;
-      this._rpKeys.set(conf.entity, key);
-      let bub = host.querySelector(`.ebub[data-entity="${CSS.escape(conf.entity)}"]`);
-      if (!bub) {
-        bub = document.createElement("div");
-        bub.className = "ebub";
-        bub.dataset.entity = conf.entity;
-        host.appendChild(bub);
-      }
-      bub.innerHTML = html;
-      bub._size = null;
-    }
-    this._placeBubbles();
-  }
-  // Each bubble beside its icon: right, left, below or above, the first spot that stays inside the
-  // view and clear of the bubbles and icons already placed.
-  _placeBubbles() {
-    const stage = this.shadowRoot.querySelector(".stage");
-    const host = stage && stage.querySelector(".ebubs");
-    if (!host) return;
-    const W = stage.clientWidth;
-    const H = stage.clientHeight;
-    const taken = [];
-    const icons = [];
-    for (const { btn } of this._badges.values()) {
-      if (btn.dataset.room !== this._focus || btn.classList.contains("behind")) continue;
-      const x = parseFloat(btn.style.left);
-      const y = parseFloat(btn.style.top);
-      if (Number.isFinite(x)) icons.push({ x: x - 21, y: y - 21, w: 42, h: btn.querySelector(".lbl") ? 62 : 42, btn });
-    }
-    const bar = stage.querySelector(".topbar");
-    const top = (bar ? bar.offsetTop + bar.offsetHeight : 44) + 6;
-    taken.push(...icons, { x: 0, y: 0, w: W, h: top });
-    for (const bub of host.children) {
-      const icon = icons.find((i) => i.btn.dataset.entity === bub.dataset.entity);
-      bub.hidden = !icon;
-      if (!icon) continue;
-      if (!bub._size) bub._size = { w: bub.offsetWidth, h: bub.offsetHeight };
-      const { w, h } = bub._size;
-      const cx = icon.x + 21;
-      const cy = icon.y + 21;
-      const spots = [];
-      for (const dy of [0, -1, 1, -2, 2]) {
-        spots.push({ x: cx + 26, y: cy - h / 2 + dy * (h / 2 + 4) }, { x: cx - 26 - w, y: cy - h / 2 + dy * (h / 2 + 4) });
-      }
-      for (const dx of [0, -1, 1]) spots.push({ x: cx - w / 2 + dx * (w / 2), y: cy + 24 }, { x: cx - w / 2 + dx * (w / 2), y: cy - 24 - h });
-      if (bub._spot !== void 0) spots.unshift({ ...spots[bub._spot], i: bub._spot });
-      const overlap = (r) => taken.reduce((sum, t) => sum + Math.max(0, Math.min(r.x + r.w, t.x + t.w) - Math.max(r.x, t.x)) * Math.max(0, Math.min(r.y + r.h, t.y + t.h) - Math.max(r.y, t.y)), 0);
-      let best = null;
-      let bestScore = Infinity;
-      for (const sp of spots) {
-        const r = { x: Math.max(4, Math.min(W - w - 4, sp.x)), y: Math.max(top, Math.min(H - h - 4, sp.y)), w, h };
-        const score = overlap(r) + (Math.abs(r.x - sp.x) + Math.abs(r.y - sp.y)) * 2;
-        if (score < bestScore) {
-          best = r;
-          bestScore = score;
-          best.i = sp.i ?? spots.indexOf(sp) - (bub._spot !== void 0 ? 1 : 0);
-          if (score === 0) break;
-        }
-      }
-      bub._spot = best.i;
-      taken.push(best);
-      bub.style.transform = `translate(${best.x.toFixed(1)}px, ${best.y.toFixed(1)}px)`;
-    }
-  }
-  _bindRoomPanel(panel) {
-    const confOf = (id) => this._config.entities.find((c) => c.entity === id);
-    const call = (domain, service, data) => Promise.resolve(this._hass.callService(domain, service, data)).catch((err) => console.warn(`floorplan-card: ${domain}.${service} failed`, err));
-    panel.addEventListener("click", (e) => {
-      const open = e.target.closest("[data-open]");
-      const act = e.target.closest("[data-act]");
-      if (act) {
-        const id = act.dataset.id;
-        const st = this._state(id);
-        if (act.dataset.act === "toggle") {
-          if (st && (st.state === "on" || st.state === "off")) this.setOptimistic(id, st.state === "on" ? "off" : "on");
-          call("homeassistant", "toggle", { entity_id: id });
-        } else if (act.dataset.act === "playpause") call("media_player", "media_play_pause", { entity_id: id });
-        else if (act.dataset.act === "next") call("media_player", "media_next_track", { entity_id: id });
-        else if (act.dataset.act === "vac") call("vacuum", act.dataset.svc, { entity_id: id });
-        else if (act.dataset.act === "temp") {
-          const info = climateInfo(st);
-          const base = this._rpTemp && this._rpTemp.id === id ? this._rpTemp.t : info.target;
-          const t = stepTarget(info, base, Number(act.dataset.dir));
-          this._rpTemp = { id, t };
-          const v = act.parentElement.querySelector(".v");
-          if (v) v.textContent = `${String(t).replace(".", ",")}\xB0`;
-          clearTimeout(this._rpTempTimer);
-          this._rpTempTimer = setTimeout(() => {
-            this._rpTemp = null;
-            call("climate", "set_temperature", { entity_id: id, temperature: t });
-          }, 700);
-        }
-        return;
-      }
-      if (open) {
-        const conf = confOf(open.dataset.open);
-        if (conf) moduleFor(conf).tap({ hass: this._hass, conf, stateObj: this._state(conf.entity), card: this, anchor: open.closest(".rp-row") });
-      }
-    });
-    panel.addEventListener("pointerdown", (e) => {
-      const r = e.target.closest("input[type=range]");
-      if (r) this._rpDrag = r.dataset.id;
-    });
-    panel.addEventListener("input", (e) => {
-      const r = e.target.closest("input[type=range]");
-      const lbl = r && r.parentElement.querySelector(".rp-st");
-      if (lbl) lbl.textContent = `${r.value}%`;
-    });
-    panel.addEventListener("change", (e) => {
-      const r = e.target.closest("input[type=range]");
-      if (!r) return;
-      this._rpDrag = null;
-      if (r.dataset.slide === "volume") call("media_player", "volume_set", { entity_id: r.dataset.id, volume_level: Number(r.value) / 100 });
-      if (r.dataset.slide === "brightness") call("light", "turn_on", { entity_id: r.dataset.id, brightness_pct: Number(r.value) });
-    });
   }
   // Flies into a room (its devices appear) or, with null, back out to the whole flat.
   _focusRoom(id) {
@@ -5027,7 +4761,6 @@ var FloorplanCard = class extends HTMLElement {
       tag.style.left = `${p.x.toFixed(1)}px`;
       tag.style.top = `${p.y.toFixed(1)}px`;
     }
-    this._placeBubbles();
   }
   _hideTwin() {
     this._twinShown = false;
@@ -5254,7 +4987,6 @@ var FloorplanCard = class extends HTMLElement {
     this._updateTwinLights();
     this._updateDaylight();
     this._updateRoomTemps();
-    this._renderRoomPanel();
     this._watched = this._watchList();
     for (const { btn, conf } of this._badges.values()) {
       const stateObj = this._state(conf.entity);

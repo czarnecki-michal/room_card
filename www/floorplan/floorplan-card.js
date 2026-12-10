@@ -11,8 +11,6 @@ import { placePopover } from './popover.js';
 import { roomAt, temperatureText, humidityText } from './rooms.js';
 import { loadModel, modelUrl, configModel, withRoomNames } from './model-loader.js';
 import { daylightFromSun } from './daylight.js';
-import { panelRow, PANEL_STYLE } from './room-panel.js';
-import { stepTarget, climateInfo } from './modules/climate.js';
 import { miniPlayerRows } from './mini-player.js';
 import './modules/speaker.js';
 import { lightModule } from './modules/light.js';
@@ -23,7 +21,7 @@ import './modules/appliance.js';
 
 const HOLD_MS = 500;
 
-const CARD_STYLE = PANEL_STYLE + `
+const CARD_STYLE = `
   :host { display:block; }
   ha-card { overflow:hidden; background: var(--ha-card-background, #1b2027); border-radius: var(--ha-card-border-radius, 12px); }
   .stage { position:relative; width:100%; }
@@ -582,163 +580,6 @@ class FloorplanCard extends HTMLElement {
     this._layoutGroups();
     if (is3d) this._showTwin(stage);
     else if (this._twinShown) this._hideTwin();
-    this._renderRoomPanel();
-  }
-
-  // ---- device bubbles (3D, inside a room): a small card next to each device's icon with its
-  // state and quick controls (a speaker's track, play / pause and volume; a light's switch and
-  // brightness; a thermostat's −/+…). Tap the name for the full popup.
-
-  _renderRoomPanel() {
-    const stage = this.shadowRoot.querySelector('.stage');
-    if (!stage) return;
-    let host = stage.querySelector('.ebubs');
-    const show = this._viewState().mode === '3d' && !!this._focus && this._config.bubbles !== false && !!this._hass;
-    if (!show) {
-      if (host) host.remove();
-      this._rpKeys = new Map();
-      return;
-    }
-    if (!host || host.dataset.room !== this._focus) {
-      if (host) host.remove();
-      host = document.createElement('div');
-      host.className = 'ebubs';
-      host.dataset.room = this._focus;
-      this._bindRoomPanel(host);
-      stage.appendChild(host);
-      this._rpKeys = new Map();
-    }
-    const confs = [...this._badges.values()].filter(({ btn }) => btn.dataset.room === this._focus).map(({ conf }) => conf);
-    const ids = new Set(confs.map((c) => c.entity));
-    for (const b of [...host.children]) if (!ids.has(b.dataset.entity)) b.remove();
-    for (const conf of confs) {
-      const view = { ...this._hass, states: { ...this._hass.states, [conf.entity]: this._state(conf.entity) } };
-      const { key, html } = panelRow(conf, view, this._config.entities);
-      if (this._rpKeys.get(conf.entity) === key || this._rpDrag === conf.entity) continue;
-      this._rpKeys.set(conf.entity, key);
-      let bub = host.querySelector(`.ebub[data-entity="${CSS.escape(conf.entity)}"]`);
-      if (!bub) {
-        bub = document.createElement('div');
-        bub.className = 'ebub';
-        bub.dataset.entity = conf.entity;
-        host.appendChild(bub);
-      }
-      bub.innerHTML = html;
-      bub._size = null;
-    }
-    this._placeBubbles();
-  }
-
-  // Each bubble beside its icon: right, left, below or above, the first spot that stays inside the
-  // view and clear of the bubbles and icons already placed.
-  _placeBubbles() {
-    const stage = this.shadowRoot.querySelector('.stage');
-    const host = stage && stage.querySelector('.ebubs');
-    if (!host) return;
-    const W = stage.clientWidth;
-    const H = stage.clientHeight;
-    const taken = [];
-    const icons = [];
-    for (const { btn } of this._badges.values()) {
-      if (btn.dataset.room !== this._focus || btn.classList.contains('behind')) continue;
-      const x = parseFloat(btn.style.left);
-      const y = parseFloat(btn.style.top);
-      // The icon, and its small label below it when it has one.
-      if (Number.isFinite(x)) icons.push({ x: x - 21, y: y - 21, w: 42, h: btn.querySelector('.lbl') ? 62 : 42, btn });
-    }
-    const bar = stage.querySelector('.topbar');
-    const top = (bar ? bar.offsetTop + bar.offsetHeight : 44) + 6;
-    taken.push(...icons, { x: 0, y: 0, w: W, h: top }); // icons and the toolbar
-    for (const bub of host.children) {
-      const icon = icons.find((i) => i.btn.dataset.entity === bub.dataset.entity);
-      bub.hidden = !icon;
-      if (!icon) continue;
-      if (!bub._size) bub._size = { w: bub.offsetWidth, h: bub.offsetHeight };
-      const { w, h } = bub._size;
-      const cx = icon.x + 21;
-      const cy = icon.y + 21;
-      // Beside the icon first (right / left, sliding up and down), then below / above (sliding
-      // sideways); the spot covering the least of what is already placed wins.
-      const spots = [];
-      for (const dy of [0, -1, 1, -2, 2]) {
-        spots.push({ x: cx + 26, y: cy - h / 2 + dy * (h / 2 + 4) }, { x: cx - 26 - w, y: cy - h / 2 + dy * (h / 2 + 4) });
-      }
-      for (const dx of [0, -1, 1]) spots.push({ x: cx - w / 2 + dx * (w / 2), y: cy + 24 }, { x: cx - w / 2 + dx * (w / 2), y: cy - 24 - h });
-      // Keep last frame's spot while it stays free: bubbles do not hop around while the camera moves.
-      if (bub._spot !== undefined) spots.unshift({ ...spots[bub._spot], i: bub._spot });
-      const overlap = (r) => taken.reduce((sum, t) => sum
-        + Math.max(0, Math.min(r.x + r.w, t.x + t.w) - Math.max(r.x, t.x)) * Math.max(0, Math.min(r.y + r.h, t.y + t.h) - Math.max(r.y, t.y)), 0);
-      let best = null;
-      let bestScore = Infinity;
-      for (const sp of spots) {
-        const r = { x: Math.max(4, Math.min(W - w - 4, sp.x)), y: Math.max(top, Math.min(H - h - 4, sp.y)), w, h };
-        // Clamping into the view may slide the bubble over its own icon: count that too.
-        const score = overlap(r) + (Math.abs(r.x - sp.x) + Math.abs(r.y - sp.y)) * 2;
-        if (score < bestScore) {
-          best = r;
-          bestScore = score;
-          best.i = sp.i ?? spots.indexOf(sp) - (bub._spot !== undefined ? 1 : 0);
-          if (score === 0) break;
-        }
-      }
-      bub._spot = best.i;
-      taken.push(best);
-      bub.style.transform = `translate(${best.x.toFixed(1)}px, ${best.y.toFixed(1)}px)`;
-    }
-  }
-
-  _bindRoomPanel(panel) {
-    const confOf = (id) => this._config.entities.find((c) => c.entity === id);
-    const call = (domain, service, data) => Promise.resolve(this._hass.callService(domain, service, data))
-      .catch((err) => console.warn(`floorplan-card: ${domain}.${service} failed`, err));
-    panel.addEventListener('click', (e) => {
-      const open = e.target.closest('[data-open]');
-      const act = e.target.closest('[data-act]');
-      if (act) {
-        const id = act.dataset.id;
-        const st = this._state(id);
-        if (act.dataset.act === 'toggle') {
-          if (st && (st.state === 'on' || st.state === 'off')) this.setOptimistic(id, st.state === 'on' ? 'off' : 'on');
-          call('homeassistant', 'toggle', { entity_id: id });
-        } else if (act.dataset.act === 'playpause') call('media_player', 'media_play_pause', { entity_id: id });
-        else if (act.dataset.act === 'next') call('media_player', 'media_next_track', { entity_id: id });
-        else if (act.dataset.act === 'vac') call('vacuum', act.dataset.svc, { entity_id: id });
-        else if (act.dataset.act === 'temp') {
-          const info = climateInfo(st);
-          const base = this._rpTemp && this._rpTemp.id === id ? this._rpTemp.t : info.target;
-          const t = stepTarget(info, base, Number(act.dataset.dir));
-          this._rpTemp = { id, t };
-          const v = act.parentElement.querySelector('.v');
-          if (v) v.textContent = `${String(t).replace('.', ',')}°`;
-          clearTimeout(this._rpTempTimer);
-          this._rpTempTimer = setTimeout(() => {
-            this._rpTemp = null;
-            call('climate', 'set_temperature', { entity_id: id, temperature: t });
-          }, 700);
-        }
-        return;
-      }
-      if (open) {
-        const conf = confOf(open.dataset.open);
-        if (conf) moduleFor(conf).tap({ hass: this._hass, conf, stateObj: this._state(conf.entity), card: this, anchor: open.closest('.rp-row') });
-      }
-    });
-    panel.addEventListener('pointerdown', (e) => {
-      const r = e.target.closest('input[type=range]');
-      if (r) this._rpDrag = r.dataset.id;
-    });
-    panel.addEventListener('input', (e) => {
-      const r = e.target.closest('input[type=range]');
-      const lbl = r && r.parentElement.querySelector('.rp-st');
-      if (lbl) lbl.textContent = `${r.value}%`;
-    });
-    panel.addEventListener('change', (e) => {
-      const r = e.target.closest('input[type=range]');
-      if (!r) return;
-      this._rpDrag = null;
-      if (r.dataset.slide === 'volume') call('media_player', 'volume_set', { entity_id: r.dataset.id, volume_level: Number(r.value) / 100 });
-      if (r.dataset.slide === 'brightness') call('light', 'turn_on', { entity_id: r.dataset.id, brightness_pct: Number(r.value) });
-    });
   }
 
   // Flies into a room (its devices appear) or, with null, back out to the whole flat.
@@ -840,7 +681,6 @@ class FloorplanCard extends HTMLElement {
       tag.style.left = `${p.x.toFixed(1)}px`;
       tag.style.top = `${p.y.toFixed(1)}px`;
     }
-    this._placeBubbles();
   }
 
   _hideTwin() {
@@ -1077,7 +917,6 @@ class FloorplanCard extends HTMLElement {
     this._updateTwinLights();
     this._updateDaylight();
     this._updateRoomTemps();
-    this._renderRoomPanel();
     this._watched = this._watchList();
     for (const { btn, conf } of this._badges.values()) {
       const stateObj = this._state(conf.entity);
