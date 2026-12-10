@@ -673,6 +673,31 @@ try {
     assert.deepEqual(twinErrors, []);
   });
 
+  await check('a re-created card (the app back from the background) takes the built 3D scene over', async () => {
+    await card(twin, '.v-mode').click(); // 3D
+    await twin.waitForFunction(() => {
+      const t = document.querySelector('floorplan-card')._twin;
+      return t && t.api && t.api.info().pieces === 6;
+    }, null, { timeout: 30000 });
+    const r = await twin.evaluate(async () => {
+      const old = document.querySelector('floorplan-card');
+      const api = old._twin.api;
+      const cfg = old._config;
+      old.remove();
+      const c = document.createElement('floorplan-card');
+      c.setConfig(cfg);
+      document.body.appendChild(c);
+      c.hass = window.fakeHass();
+      const t0 = performance.now();
+      while (!(c._twin && c._twin.api) && performance.now() - t0 < 3000) await new Promise((res) => setTimeout(res, 20));
+      return { same: !!c._twin && c._twin.api === api, ms: Math.round(performance.now() - t0),
+        canvas: !!c.shadowRoot.querySelector('.twin-host canvas'), plan: !!c.shadowRoot.querySelector('svg.plan') };
+    });
+    assert.ok(r.same, 'same scene, no rebuild');
+    assert.ok(r.canvas && r.plan);
+    assert.ok(r.ms < 500, `${r.ms} ms`);
+    await card(twin, '.v-mode').click(); // back to 2D
+  });
   await check('3D objects from the card config: a model file from www in 3D, a box on the 2D plan', async () => {
     const obj = ['v 0 0 0', 'v 1 0 0', 'v 1 2 0', 'v 0 2 0', 'v 0 0 1', 'v 1 0 1', 'v 1 2 1', 'v 0 2 1',
       'f 1 2 3 4', 'f 5 6 7 8', 'f 1 2 6 5', 'f 2 3 7 6', 'f 3 4 8 7', 'f 4 1 5 8'].join('\n');

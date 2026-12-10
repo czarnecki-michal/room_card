@@ -409,7 +409,7 @@ var init_registry = __esm({
 var CARD_VERSION;
 var init_version = __esm({
   "www/floorplan/version.js"() {
-    CARD_VERSION = "0.11.2";
+    CARD_VERSION = "0.11.3";
   }
 });
 
@@ -1153,6 +1153,18 @@ function storage() {
     return null;
   }
 }
+function cachedModel(path) {
+  const url = modelUrl(path);
+  if (!url) return null;
+  if (memory.has(url)) return memory.get(url);
+  try {
+    const store = storage();
+    const cached = store && JSON.parse(store.getItem(`floorplan-plan:${url}`) || "null");
+    if (cached && cached.v === PLAN_CACHE_VERSION && cached.plan) return { url, buffer: null, plan: cached.plan, sig: cached.sig };
+  } catch (e) {
+  }
+  return null;
+}
 function loadModel(path, { onProgress } = {}) {
   const url = modelUrl(path);
   if (!url) return Promise.reject(new Error("Brak \u015Bcie\u017Cki do pliku .sh3d"));
@@ -1187,18 +1199,21 @@ function loadModel(path, { onProgress } = {}) {
       } catch (e) {
       }
     }
-    return { url, buffer, plan };
+    const result = { url, buffer, plan, sig };
+    memory.set(url, result);
+    return result;
   })();
   inflight.set(url, { at: Date.now(), promise });
   promise.catch(() => inflight.delete(url));
   return promise;
 }
-var PLAN_CACHE_VERSION, inflight;
+var PLAN_CACHE_VERSION, inflight, memory;
 var init_model_loader = __esm({
   "www/floorplan/model-loader.js"() {
     init_sh3d();
     PLAN_CACHE_VERSION = 1;
     inflight = /* @__PURE__ */ new Map();
+    memory = /* @__PURE__ */ new Map();
   }
 });
 
@@ -4342,6 +4357,8 @@ var POPUP_STYLE = `
   @keyframes fp-pop { from { opacity:0; transform: scale(.96); } }
   @keyframes fp-sheet { from { transform: translateY(100%); } }
 `;
+var TWINS = /* @__PURE__ */ new Map();
+var TWIN_KEEP_MS = 10 * 60 * 1e3;
 var FloorplanCard = class extends HTMLElement {
   constructor() {
     super();
@@ -4453,6 +4470,25 @@ var FloorplanCard = class extends HTMLElement {
     const model = configModel(config);
     if (model) {
       const stage = card.querySelector(".stage");
+      const quick = cachedModel(model);
+      if (quick) {
+        this._model = quick;
+        this._basePlan = quick.plan;
+        this._plan = withRoomNames(quick.plan, this._config);
+        this._render();
+        loadModel(model).then((m) => {
+          if (this._sourceKey(this._config) !== key) return;
+          const changed = m.sig !== quick.sig;
+          this._model = m;
+          if (changed) {
+            this._disposeTwin();
+            this._basePlan = m.plan;
+            this._plan = withRoomNames(m.plan, this._config);
+            this._render();
+          }
+        }).catch((err) => console.warn("floorplan-card: model check failed", err));
+        return;
+      }
       stage.innerHTML = '<div class="loading">Wczytywanie modelu Sweet Home\u2026</div>';
       try {
         this._model = await loadModel(model, {
@@ -4675,6 +4711,7 @@ var FloorplanCard = class extends HTMLElement {
   _focusRoom(id) {
     if ((id || null) === (this._focus || null)) return;
     this._focus = id || null;
+    if (this._twin) this._twin.focus = this._focus;
     const t = this._twin;
     const room = id && this._plan.rooms.find((r) => r.id === id);
     if (t && t.api) {
@@ -4690,12 +4727,27 @@ var FloorplanCard = class extends HTMLElement {
   _showTwin(stage) {
     let t = this._twin;
     if (!t) {
+      const kept = TWINS.get(this._model.url);
+      if (kept && (!kept.owner || !kept.owner.isConnected || kept.owner === this)) {
+        clearTimeout(kept.releaseTimer);
+        t = this._twin = kept;
+        t.owner = this;
+        if (t.focus && this._plan.rooms.some((r) => r.id === t.focus)) this._focus = t.focus;
+        else if (t.api && t.focus) t.api.focusHome();
+        t.focus = this._focus || null;
+        t.daylightKey = null;
+        stage.classList.toggle("focused", !!this._focus);
+        for (const { btn } of this._badges.values()) btn.classList.toggle("out", btn.dataset.room !== (this._focus || ""));
+      }
+    }
+    if (!t) {
       const host = document.createElement("div");
       host.className = "twin-host";
       const status = document.createElement("div");
       status.className = "twin-status";
       status.textContent = "Wczytywanie bli\u017Aniaka\u2026";
-      t = this._twin = { url: this._model.url, host, status, api: null };
+      t = this._twin = { url: this._model.url, host, status, api: null, owner: this, focus: null };
+      TWINS.set(t.url, t);
       const script = this._twinScript();
       import(
         /* @vite-ignore */
@@ -4704,11 +4756,11 @@ var FloorplanCard = class extends HTMLElement {
         if (this._twin !== t) return;
         t.api = mod.createTwin(host, {
           url: t.url,
-          buffer: this._model.buffer,
+          buffer: this._model.buffer || void 0,
           level: this._viewState().level,
           shadows: this._config.twin_shadows !== false,
-          onFrame: () => this._placeTwinBadges(),
-          onPick: (pt) => this._focusRoom(pt ? roomAt(this._plan.rooms, pt.x, pt.y, 0) : null),
+          onFrame: () => t.owner && t.owner._placeTwinBadges(),
+          onPick: (pt) => t.owner && t.owner._focusRoom(pt ? roomAt(t.owner._plan.rooms, pt.x, pt.y, 0) : null),
           onStatus: (s) => {
             if (s.phase === "models") status.textContent = `Modele mebli: ${s.done}/${s.total}`;
             else if (s.phase === "download") status.textContent = "Pobieranie modelu\u2026";
@@ -4950,9 +5002,28 @@ var FloorplanCard = class extends HTMLElement {
     if (!t) return;
     this._twin = null;
     this._twinShown = false;
+    if (TWINS.get(t.url) === t) TWINS.delete(t.url);
+    clearTimeout(t.releaseTimer);
     if (t.api) t.api.dispose();
     t.host.remove();
     t.status.remove();
+  }
+  // The card leaves the page: keep its scene for a while, a new card may take it over.
+  _releaseTwin() {
+    const t = this._twin;
+    if (!t) return;
+    this._twin = null;
+    this._twinShown = false;
+    t.focus = this._focus || null;
+    t.owner = null;
+    clearTimeout(t.releaseTimer);
+    t.releaseTimer = setTimeout(() => {
+      if (t.owner) return;
+      if (TWINS.get(t.url) === t) TWINS.delete(t.url);
+      if (t.api) t.api.dispose();
+      t.host.remove();
+      t.status.remove();
+    }, TWIN_KEEP_MS);
   }
   // Objects added in the card, seen from above on the 2D plan (a box with the object's name).
   _drawObjects(svg) {
@@ -5499,12 +5570,14 @@ var FloorplanCard = class extends HTMLElement {
     if (p.content && typeof p.content.onPopupClose === "function") p.content.onPopupClose();
   }
   connectedCallback() {
+    const stage = this.shadowRoot.querySelector(".stage");
+    if (this._ro && stage) this._ro.observe(stage);
     if (this._vb && this._config && this._viewState().mode === "3d") this._applyView();
   }
   disconnectedCallback() {
     if (this._fs) this._setFullscreen(false);
     if (this._ro) this._ro.disconnect();
-    this._disposeTwin();
+    this._releaseTwin();
     this.closePopup();
   }
 };

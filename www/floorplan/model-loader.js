@@ -58,6 +58,23 @@ function storage() {
 }
 
 const inflight = new Map(); // url -> promise, shared by the card and the editor on one page
+const memory = new Map(); // url -> { url, buffer, plan, sig }: the last load on this page
+
+// What is known about the model without waiting for the network: the last load on this page
+// (with the file's bytes) or the plan the browser keeps from an earlier visit (bytes: null).
+export function cachedModel(path) {
+  const url = modelUrl(path);
+  if (!url) return null;
+  if (memory.has(url)) return memory.get(url);
+  try {
+    const store = storage();
+    const cached = store && JSON.parse(store.getItem(`floorplan-plan:${url}`) || 'null');
+    if (cached && cached.v === PLAN_CACHE_VERSION && cached.plan) return { url, buffer: null, plan: cached.plan, sig: cached.sig };
+  } catch (e) {
+    /* no storage */
+  }
+  return null;
+}
 
 // Downloads the model and returns { url, buffer, plan }. The plan (with furniture shapes, the slow
 // part) comes from the browser cache when the file has not changed.
@@ -97,7 +114,9 @@ export function loadModel(path, { onProgress } = {}) {
         /* storage full or private mode: compute again next time */
       }
     }
-    return { url, buffer, plan };
+    const result = { url, buffer, plan, sig };
+    memory.set(url, result);
+    return result;
   })();
   inflight.set(url, { at: Date.now(), promise });
   promise.catch(() => inflight.delete(url));

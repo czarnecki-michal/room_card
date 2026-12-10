@@ -9,7 +9,7 @@ import { badgeLabelSide } from './labels.js';
 import { clusterPoints, ringPositions, ringRadius, springStep } from './cluster.js';
 import { placePopover } from './popover.js';
 import { roomAt, temperatureText, humidityText } from './rooms.js';
-import { loadModel, modelUrl, configModel, withRoomNames } from './model-loader.js';
+import { loadModel, cachedModel, modelUrl, configModel, withRoomNames } from './model-loader.js';
 import { daylightFromSun } from './daylight.js';
 import { miniPlayerRows } from './mini-player.js';
 import './modules/speaker.js';
@@ -235,6 +235,12 @@ const POPUP_STYLE = `
   @keyframes fp-sheet { from { transform: translateY(100%); } }
 `;
 
+// 3D scenes kept for the page's lifetime, by model URL. Home Assistant (the mobile app above all)
+// often re-creates the card, e.g. when it comes back from the background: a new card takes the
+// built scene over instead of loading every furniture model again. Unused scenes go after 10 min.
+const TWINS = new Map();
+const TWIN_KEEP_MS = 10 * 60 * 1000;
+
 class FloorplanCard extends HTMLElement {
   constructor() {
     super();
@@ -361,6 +367,26 @@ class FloorplanCard extends HTMLElement {
     const model = configModel(config);
     if (model) {
       const stage = card.querySelector('.stage');
+      // Show what the browser already knows at once; check the file in the background.
+      const quick = cachedModel(model);
+      if (quick) {
+        this._model = quick;
+        this._basePlan = quick.plan;
+        this._plan = withRoomNames(quick.plan, this._config);
+        this._render();
+        loadModel(model).then((m) => {
+          if (this._sourceKey(this._config) !== key) return;
+          const changed = m.sig !== quick.sig;
+          this._model = m;
+          if (changed) {
+            this._disposeTwin();
+            this._basePlan = m.plan;
+            this._plan = withRoomNames(m.plan, this._config);
+            this._render();
+          }
+        }).catch((err) => console.warn('floorplan-card: model check failed', err));
+        return;
+      }
       stage.innerHTML = '<div class="loading">Wczytywanie modelu Sweet Home…</div>';
       try {
         this._model = await loadModel(model, {
@@ -591,6 +617,7 @@ class FloorplanCard extends HTMLElement {
   _focusRoom(id) {
     if ((id || null) === (this._focus || null)) return;
     this._focus = id || null;
+    if (this._twin) this._twin.focus = this._focus;
     const t = this._twin;
     const room = id && this._plan.rooms.find((r) => r.id === id);
     if (t && t.api) {
@@ -609,22 +636,39 @@ class FloorplanCard extends HTMLElement {
   _showTwin(stage) {
     let t = this._twin;
     if (!t) {
+      // A scene another (earlier) card built for the same file: take it over.
+      const kept = TWINS.get(this._model.url);
+      if (kept && (!kept.owner || !kept.owner.isConnected || kept.owner === this)) {
+        clearTimeout(kept.releaseTimer);
+        t = this._twin = kept;
+        t.owner = this;
+        if (t.focus && this._plan.rooms.some((r) => r.id === t.focus)) this._focus = t.focus;
+        else if (t.api && t.focus) t.api.focusHome();
+        t.focus = this._focus || null;
+        t.daylightKey = null;
+        stage.classList.toggle('focused', !!this._focus);
+        for (const { btn } of this._badges.values()) btn.classList.toggle('out', btn.dataset.room !== (this._focus || ''));
+      }
+    }
+    if (!t) {
       const host = document.createElement('div');
       host.className = 'twin-host';
       const status = document.createElement('div');
       status.className = 'twin-status';
       status.textContent = 'Wczytywanie bliźniaka…';
-      t = this._twin = { url: this._model.url, host, status, api: null };
+      t = this._twin = { url: this._model.url, host, status, api: null, owner: this, focus: null };
+      TWINS.set(t.url, t);
       const script = this._twinScript();
       import(/* @vite-ignore */ script).then((mod) => {
         if (this._twin !== t) return;
+        // Callbacks go to whichever card shows the scene now (it may be taken over).
         t.api = mod.createTwin(host, {
           url: t.url,
-          buffer: this._model.buffer,
+          buffer: this._model.buffer || undefined,
           level: this._viewState().level,
           shadows: this._config.twin_shadows !== false,
-          onFrame: () => this._placeTwinBadges(),
-          onPick: (pt) => this._focusRoom(pt ? roomAt(this._plan.rooms, pt.x, pt.y, 0) : null),
+          onFrame: () => t.owner && t.owner._placeTwinBadges(),
+          onPick: (pt) => t.owner && t.owner._focusRoom(pt ? roomAt(t.owner._plan.rooms, pt.x, pt.y, 0) : null),
           onStatus: (s) => {
             if (s.phase === 'models') status.textContent = `Modele mebli: ${s.done}/${s.total}`;
             else if (s.phase === 'download') status.textContent = 'Pobieranie modelu…';
@@ -875,9 +919,29 @@ class FloorplanCard extends HTMLElement {
     if (!t) return;
     this._twin = null;
     this._twinShown = false;
+    if (TWINS.get(t.url) === t) TWINS.delete(t.url);
+    clearTimeout(t.releaseTimer);
     if (t.api) t.api.dispose();
     t.host.remove();
     t.status.remove();
+  }
+
+  // The card leaves the page: keep its scene for a while, a new card may take it over.
+  _releaseTwin() {
+    const t = this._twin;
+    if (!t) return;
+    this._twin = null;
+    this._twinShown = false;
+    t.focus = this._focus || null;
+    t.owner = null;
+    clearTimeout(t.releaseTimer);
+    t.releaseTimer = setTimeout(() => {
+      if (t.owner) return;
+      if (TWINS.get(t.url) === t) TWINS.delete(t.url);
+      if (t.api) t.api.dispose();
+      t.host.remove();
+      t.status.remove();
+    }, TWIN_KEEP_MS);
   }
 
   // Objects added in the card, seen from above on the 2D plan (a box with the object's name).
@@ -1452,14 +1516,16 @@ class FloorplanCard extends HTMLElement {
   }
 
   connectedCallback() {
-    // Back on the page (dashboard view switch): the twin was released on disconnect.
+    // Back on the page (dashboard view switch, app back from the background).
+    const stage = this.shadowRoot.querySelector('.stage');
+    if (this._ro && stage) this._ro.observe(stage);
     if (this._vb && this._config && this._viewState().mode === '3d') this._applyView();
   }
 
   disconnectedCallback() {
     if (this._fs) this._setFullscreen(false);
     if (this._ro) this._ro.disconnect();
-    this._disposeTwin();
+    this._releaseTwin();
     this.closePopup();
   }
 }

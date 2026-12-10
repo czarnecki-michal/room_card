@@ -175,8 +175,8 @@ karty SD) – dla RPi używaj przełącznika pomocnika i blueprintu.
 
 **Nie widzisz nowych funkcji po aktualizacji?** Przeglądarka i aplikacja HA
 mocno trzymają stary plik karty w pamięci podręcznej. Sprawdź wersję: w
-edytorze karty, w prawym górnym rogu (np. `v0.11.2`), albo w konsoli
-przeglądarki (napis `FLOORPLAN-CARD 0.11.2`). Jeśli jest starsza:
+edytorze karty, w prawym górnym rogu (np. `v0.11.3`), albo w konsoli
+przeglądarki (napis `FLOORPLAN-CARD 0.11.3`). Jeśli jest starsza:
 HACS → Floorplan Card → ⋮ → **Redownload**. Potem zrób twarde odświeżenie
 (Ctrl+Shift+R). W aplikacji mobilnej: Ustawienia → Companion app →
 Debugowanie → **Wyczyść pamięć podręczną ramek**.
