@@ -454,7 +454,48 @@ var init_registry = __esm({
 var CARD_VERSION;
 var init_version = __esm({
   "www/floorplan/version.js"() {
-    CARD_VERSION = "0.4.0";
+    CARD_VERSION = "0.5.0";
+  }
+});
+
+// www/floorplan/rooms.js
+function segDist([px, py], [ax, ay], [bx, by]) {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const len2 = dx * dx + dy * dy || 1;
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2));
+  return Math.hypot(px - ax - t * dx, py - ay - t * dy);
+}
+function roomAt(rooms, x, y, tol = 60) {
+  let best = null;
+  let bestD = tol;
+  for (const r of rooms || []) {
+    if (!r.points || r.points.length < 3) continue;
+    if (pointInPolygon([x, y], r.points)) return r.id;
+    for (let i = 0; i < r.points.length; i++) {
+      const d = segDist([x, y], r.points[i], r.points[(i + 1) % r.points.length]);
+      if (d < bestD) {
+        bestD = d;
+        best = r.id;
+      }
+    }
+  }
+  return best;
+}
+function temperatureText(stateObj) {
+  if (!stateObj) return null;
+  const a = stateObj.attributes || {};
+  const raw = stateObj.entity_id && stateObj.entity_id.startsWith("climate.") ? a.current_temperature : stateObj.state;
+  const t = Number(raw);
+  if (raw === null || raw === void 0 || raw === "" || !Number.isFinite(t)) return null;
+  return `${Math.round(t * 10) / 10}\xB0`;
+}
+function temperatureEntities(states) {
+  return Object.values(states || {}).filter((s) => s.entity_id.startsWith("climate.") || s.entity_id.startsWith("sensor.") && s.attributes && s.attributes.device_class === "temperature").map((s) => s.entity_id).sort();
+}
+var init_rooms = __esm({
+  "www/floorplan/rooms.js"() {
+    init_labels();
   }
 });
 
@@ -1381,6 +1422,7 @@ __export(floorplan_card_editor_exports, {
   plural: () => plural,
   removeEntity: () => removeEntity,
   renameRoom: () => renameRoom,
+  setRoomTemperature: () => setRoomTemperature,
   setVacuumRoom: () => setVacuumRoom,
   updateEntity: () => updateEntity
 });
@@ -1400,6 +1442,16 @@ function renameRoom(config, roomId, name) {
     ...config.plan_data,
     rooms: config.plan_data.rooms.map((r) => r.id === roomId ? { ...r, name: name.trim() || null } : r)
   };
+  return next;
+}
+function setRoomTemperature(config, roomId, entityId) {
+  const next = clone(config);
+  const map = { ...config.room_temperatures || {} };
+  const id = String(entityId || "").trim();
+  if (id) map[roomId] = id;
+  else delete map[roomId];
+  if (Object.keys(map).length) next.room_temperatures = map;
+  else delete next.room_temperatures;
   return next;
 }
 function addEntity(config, entityId) {
@@ -1459,6 +1511,7 @@ var init_floorplan_card_editor = __esm({
     init_registry();
     init_vacuum();
     init_version();
+    init_rooms();
     clone = (config) => ({ ...config, entities: [...config.entities || []] });
     STYLE6 = `
   :host { display:block; color: var(--primary-text-color, #e6e9ee); }
@@ -1495,7 +1548,8 @@ var init_floorplan_card_editor = __esm({
   .drag-badge.hl { outline:3px solid #ffd166; }
   .hint { font-size:.8rem; opacity:.6; margin:6px 2px 0; }
   h4 { margin:18px 0 8px; font-size:.8rem; text-transform:uppercase; letter-spacing:.08em; opacity:.65; font-weight:500; }
-  .rooms { display:grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap:8px; }
+  .rooms { display:grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap:8px; }
+  .rooms .room-temp { flex:.8; }
   .rooms label { display:flex; align-items:center; gap:6px; font-size:.85rem; }
   .rooms label span { opacity:.6; width:1.5em; text-align:right; }
   input[type=text] { flex:1; min-width:0; box-sizing:border-box; padding:7px 9px; border-radius:8px; font:inherit;
@@ -1559,7 +1613,11 @@ var init_floorplan_card_editor = __esm({
         ${plan ? `<div class="preview">${renderPlanSvg(plan)}</div>
           <p class="hint">Przeci\u0105gnij ikony w miejsca, gdzie stoj\u0105 urz\u0105dzenia. Kliknij pok\xF3j, aby zmieni\u0107 jego nazw\u0119.</p>` : ""}
         ${plan ? `<h4>Pokoje</h4><div class="rooms">${rooms.map((r) => `<label><span>${r.index}</span><input type="text" class="room-name" data-room-id="${escapeHtml(r.id)}"
-              value="${escapeHtml(r.name || "")}" placeholder="Pok\xF3j ${r.index}"></label>`).join("")}</div>` : ""}
+              value="${escapeHtml(r.name || "")}" placeholder="Pok\xF3j ${r.index}"><input type="text" class="room-temp"
+              data-room-id="${escapeHtml(r.id)}" list="fp-temp-entities" title="Temperatura w pokoju"
+              value="${escapeHtml((cfg.room_temperatures || {})[r.id] || "")}" placeholder="\u{1F321} sensor.\u2026 / climate.\u2026"></label>`).join("")}</div>
+          <datalist id="fp-temp-entities">${temperatureEntities(this._hass && this._hass.states).map((id) => `<option value="${escapeHtml(id)}"></option>`).join("")}</datalist>
+          <p class="hint">\u{1F321} Temperatura pokoju (czujnik albo termostat) pokazuje si\u0119 przy nazwie pokoju.</p>` : ""}
         <h4>Opcje</h4>
         <label class="opt"><input type="checkbox" class="opt-group" ${cfg.group ? "checked" : ""}>
           Grupuj ikony le\u017C\u0105ce blisko siebie (klikni\u0119cie rozwija grup\u0119)</label>
@@ -1622,6 +1680,11 @@ var init_floorplan_card_editor = __esm({
             if (v) next.twin = v;
             else delete next.twin;
             this._fire(next, false);
+          });
+          root.querySelectorAll(".room-temp").forEach((input) => {
+            input.addEventListener("change", () => {
+              this._fire(setRoomTemperature(this._config, input.dataset.roomId, input.value), false);
+            });
           });
           root.querySelectorAll(".room-name").forEach((input) => {
             input.addEventListener("change", () => {
@@ -1880,6 +1943,34 @@ function faceShade(normal, rotDeg) {
   const light = -3 * Math.PI / 4;
   return 0.55 + 0.4 * Math.max(0, Math.cos(screen - light));
 }
+function fitView({ W, H, points, rot = 0, tilt = 50, persp = 1800, margin = 0.9 }) {
+  const rz = rot * Math.PI / 180;
+  const rx = tilt * Math.PI / 180;
+  let s = 1;
+  let tx = 0;
+  let ty = 0;
+  for (let i = 0; i < 6; i++) {
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const [x, y, z] of points) {
+      const x1 = x * Math.cos(rz) - y * Math.sin(rz);
+      const y1 = x * Math.sin(rz) + y * Math.cos(rz);
+      const y2 = y1 * Math.cos(rx) - z * Math.sin(rx);
+      const z2 = y1 * Math.sin(rx) + z * Math.cos(rx);
+      const k = persp / (persp - z2 * s);
+      const X = (x1 * s + tx) * k;
+      const Y = (y2 * s + ty) * k;
+      minX = Math.min(minX, X);
+      maxX = Math.max(maxX, X);
+      minY = Math.min(minY, Y);
+      maxY = Math.max(maxY, Y);
+    }
+    const f = Math.min(W * margin / (maxX - minX || 1), H * margin / (maxY - minY || 1));
+    s *= f;
+    tx = (tx - (minX + maxX) / 2) * f;
+    ty = (ty - (minY + maxY) / 2) * f;
+  }
+  return { s: Math.round(s * 1e3) / 1e3, tx: Math.round(tx), ty: Math.round(ty) };
+}
 function orbitFit({ W, H, points, tilt = 50, persp = 1800, margin = 0.9, step = 15 }) {
   const rx = tilt * Math.PI / 180;
   let s = 1;
@@ -1987,6 +2078,9 @@ function placePopover(a, size, vp, { margin = 8, gap = 12 } = {}) {
   if (a.left - gap - w >= margin) return vertical(a.left - gap - w, "left");
   return horizontal(clamp(below, margin, vp.height - h - margin), "bottom");
 }
+
+// www/floorplan/floorplan-card.js
+init_rooms();
 
 // www/floorplan/mini-player.js
 function miniPlayerRows(hass, entityConfs) {
@@ -2772,7 +2866,6 @@ var climateModule = {
       pulse: false,
       unavailable: stateObj.state === "unavailable",
       flat: true,
-      label: info.current === null ? null : fmt(info.current),
       color: info.heating ? "rgb(255,120,60)" : null
     };
   },
@@ -3252,8 +3345,8 @@ var CARD_STYLE = `
   .badge.lbl-left .lbl { top:50%; left:auto; right:100%; transform:translateY(-50%); margin:0 4px 0 0; }
   .rlabel { display:none; }
   .stage.is3d svg .labels { display:none; }
-  .stage.is3d .rlabel { display:block; position:absolute; transform-origin:0 0; pointer-events:none;
-                        transform: translateZ(var(--lab-lift,2px)) rotateZ(calc(-1 * var(--rot,0deg))) rotateX(calc(-1 * var(--tilt,50deg))) translate(-50%,-100%);
+  .stage.is3d .rlabel { display:block; position:absolute; transform-origin:0 0; pointer-events:auto; cursor:pointer;
+                        transform: translateZ(var(--lab-lift,2px)) rotateZ(calc(-1 * var(--rot,0deg))) rotateX(calc(-1 * var(--tilt,50deg))) scale(var(--bs,1)) translate(-50%,-100%);
                         padding:2px 8px; border-radius:9px; background:rgba(20,24,30,.72); color:rgba(255,255,255,.82);
                         font:600 12px/1.4 system-ui, sans-serif; letter-spacing:.3px; white-space:nowrap; }
   /* In 3D the label sits on top of the icon: below it, it would sink into furniture. */
@@ -3261,6 +3354,20 @@ var CARD_STYLE = `
                 top:auto; bottom:100%; left:50%; right:auto; transform:translateX(-50%) translateZ(1px); margin:0 0 3px; }
   /* Its own 3D plane: as overflow of the icon, Chromium's depth sort could drop it behind the walls. */
   .stage.is3d .scene > .badge { transform-style:preserve-3d; }
+  .rlabel .t { margin-left:6px; color:#ffcf9a; font-weight:700; }
+  .rlabel .t:empty { display:none; }
+  .room-temp { fill:#ffcf9a; font-weight:700; text-anchor:middle; dominant-baseline:middle; pointer-events:none; }
+  /* 3D: the whole flat shows rooms (name, temperature); a tapped room zooms in and shows its devices. */
+  .stage.is3d:not(.focused) .scene > .badge, .stage.istwin:not(.focused) .scene > .badge,
+  .stage.focused .scene > .badge.out, .stage.is3d:not(.focused) .gplate, .stage.istwin:not(.focused) .gplate { display:none; }
+  .stage.focused .rlabel, .stage.focused.istwin .rlabel { display:none; }
+  .stage.is3d .room { cursor:pointer; }
+  .view-ctl .v-back { display:none; }
+  .stage.focused .view-ctl .v-back { display:inline-block; }
+  .stage.istwin .rlabel { display:block; position:absolute; transform:translate(-50%,-100%); pointer-events:auto; cursor:pointer;
+                          padding:2px 8px; border-radius:9px; background:rgba(20,24,30,.78); color:rgba(255,255,255,.88);
+                          font:600 12px/1.4 system-ui, sans-serif; letter-spacing:.3px; white-space:nowrap; }
+  .stage.istwin .rlabel.behind { display:none; }
   .badge.anim-spin ha-icon { animation: fp-spin 1.4s linear infinite; }
   .badge.anim-clean ha-icon { animation: fp-wiggle 1.1s ease-in-out infinite; }
   .badge.anim-clean::before { content:''; position:absolute; inset:-6px; border-radius:50%;
@@ -3318,7 +3425,7 @@ var CARD_STYLE = `
   .twin-host canvas { display:block; width:100%; height:100%; cursor:grab; }
   .twin-host canvas:active { cursor:grabbing; }
   .stage.istwin .scene { position:absolute; inset:0; pointer-events:none; }
-  .stage.istwin .scene > svg, .stage.istwin .walls3d, .stage.istwin .rlabel { display:none; }
+  .stage.istwin .scene > svg, .stage.istwin .walls3d { display:none; }
   .stage.istwin .scene > .badge { pointer-events:auto; }
   .stage.istwin .badge.behind { display:none; }
   .twin-status { position:absolute; left:50%; bottom:12px; transform:translateX(-50%); padding:5px 12px; border-radius:12px;
@@ -3350,8 +3457,8 @@ var CARD_STYLE = `
   /* backdrop-filter would flatten the whole 3D scene in Chromium */
   .stage.is3d .badge { margin:-38px 0 0 -19px; transform-origin:50% 100%; backdrop-filter:none; -webkit-backdrop-filter:none;
                        transition: background .2s ease, color .2s ease;
-                       transform: translateZ(var(--lift,30px)) rotateZ(calc(-1 * var(--rot,0deg))) rotateX(calc(-1 * var(--tilt,50deg))); }
-  .stage.is3d .badge:hover { transform: translateZ(var(--lift,30px)) rotateZ(calc(-1 * var(--rot,0deg))) rotateX(calc(-1 * var(--tilt,50deg))) scale(1.08); }
+                       transform: translateZ(var(--lift,30px)) rotateZ(calc(-1 * var(--rot,0deg))) rotateX(calc(-1 * var(--tilt,50deg))) scale(var(--bs,1)); }
+  .stage.is3d .badge:hover { transform: translateZ(var(--lift,30px)) rotateZ(calc(-1 * var(--rot,0deg))) rotateX(calc(-1 * var(--tilt,50deg))) scale(calc(1.08 * var(--bs,1))); }
   .empty { padding:24px 16px; text-align:center; color: var(--secondary-text-color, #9aa4b1); }
   .mini { display:flex; flex-direction:column; gap:6px; padding:8px; }
   .mini:empty { display:none; }
@@ -3492,10 +3599,16 @@ var FloorplanCard = class extends HTMLElement {
     for (const lbl of stage.querySelectorAll("svg .room-label")) {
       const tag = document.createElement("div");
       tag.className = "rlabel";
+      tag.dataset.roomId = lbl.dataset.roomId;
       const room = this._plan.rooms.find((r) => r.id === lbl.dataset.roomId);
-      tag.textContent = room ? room.name : lbl.textContent;
+      tag.innerHTML = `<span class="n"></span><span class="t"></span>`;
+      tag.firstChild.textContent = room ? room.name : lbl.textContent;
       tag.style.left = `${(Number(lbl.getAttribute("x")) - vb.x) / vb.w * 100}%`;
       tag.style.top = `${(Number(lbl.getAttribute("y")) - vb.y) / vb.h * 100}%`;
+      tag.dataset.left = tag.style.left;
+      tag.dataset.top = tag.style.top;
+      tag.dataset.x = lbl.getAttribute("x");
+      tag.dataset.y = lbl.getAttribute("y");
       scene.appendChild(tag);
     }
     this._badges.clear();
@@ -3503,6 +3616,7 @@ var FloorplanCard = class extends HTMLElement {
       const btn = document.createElement("button");
       btn.className = "badge";
       btn.dataset.entity = conf.entity;
+      btn.dataset.room = conf.room || roomAt(this._plan.rooms, conf.x, conf.y) || "";
       const { left, top } = toPercent(vb, conf.x, conf.y);
       btn.style.left = `${left}%`;
       btn.style.top = `${top}%`;
@@ -3513,11 +3627,24 @@ var FloorplanCard = class extends HTMLElement {
     }
     if (this._config.debug) this._bindDebug(stage);
     stage.addEventListener("click", (e) => {
-      const room = this._roomPicker && e.target.closest && e.target.closest("path.room");
-      if (room) this._roomPicker(room.dataset.roomId);
+      const target = e.target.closest ? e.target : null;
+      const room = target && target.closest("path.room, .rlabel");
+      if (this._roomPicker) {
+        if (room) this._roomPicker(room.dataset.roomId);
+        return;
+      }
+      const mode = this._viewState().mode;
+      if (mode === "twin" && room && room.classList.contains("rlabel")) {
+        this._focusRoom(room.dataset.roomId);
+        return;
+      }
+      if (mode !== "3d" || !target || target.closest(".badge, .view-ctl, .gplate, .sel-toggle, .selbar")) return;
+      if (room) this._focusRoom(room.dataset.roomId);
+      else if (this._focus) this._focusRoom(null);
     });
     this._selected = this._selected || /* @__PURE__ */ new Set();
     this._bindSelection(stage);
+    if (this._focus && !this._plan.rooms.some((r) => r.id === this._focus)) this._focus = null;
     this._setupView(stage, vb);
     this._updateBadges();
   }
@@ -3554,14 +3681,18 @@ var FloorplanCard = class extends HTMLElement {
     ctl.className = "view-ctl";
     ctl.innerHTML = `<button class="v-mode" title="Widok 2D / 3D"></button>${this._config.twin ? '<button class="v-twin" title="Bli\u017Aniak: model 3D z Sweet Home">Bli\u017Aniak</button>' : ""}
       <span class="v3d">${Object.keys(WALL_LEVELS).map((l) => `<button class="v-level" data-level="${l}" title="\u015Aciany: ${LEVEL_NAMES[l].toLowerCase()}">${LEVEL_NAMES[l]}</button>`).join("")}
-        <button class="v-rot" data-dir="-1" title="Obr\xF3\u0107 w lewo">\u27F2</button><button class="v-rot" data-dir="1" title="Obr\xF3\u0107 w prawo">\u27F3</button></span>`;
+        <button class="v-rot" data-dir="-1" title="Obr\xF3\u0107 w lewo">\u27F2</button><button class="v-rot" data-dir="1" title="Obr\xF3\u0107 w prawo">\u27F3</button></span>
+        <button class="v-back" title="Poka\u017C ca\u0142e mieszkanie">\u2190 Mieszkanie</button>`;
     stage.appendChild(ctl);
     ctl.querySelector(".v-mode").addEventListener("click", () => {
       const v = this._viewState();
       v.mode = v.mode === "2d" ? "3d" : "2d";
+      this._zoom = null;
+      this._camTween = null;
       this._saveView();
       this._applyView();
     });
+    ctl.querySelector(".v-back").addEventListener("click", () => this._focusRoom(null));
     const twinBtn = ctl.querySelector(".v-twin");
     if (twinBtn) twinBtn.addEventListener("click", () => {
       const v = this._viewState();
@@ -3627,6 +3758,7 @@ var FloorplanCard = class extends HTMLElement {
           level: this._viewState().level,
           shadows: this._config.twin_shadows !== false,
           onFrame: () => this._placeTwinBadges(),
+          onPick: (pt) => this._focusRoom(pt ? roomAt(this._plan.rooms, pt.x, pt.y, 0) : null),
           onStatus: (s) => {
             if (s.phase === "models") status.textContent = `Modele mebli: ${s.done}/${s.total}`;
             else if (s.phase === "download") status.textContent = "Pobieranie modelu\u2026";
@@ -3663,6 +3795,14 @@ var FloorplanCard = class extends HTMLElement {
       btn.style.left = `${p.x.toFixed(1)}px`;
       btn.style.top = `${p.y.toFixed(1)}px`;
     }
+    const cut = (this._plan.wallHeight || 250) * (WALL_LEVELS[this._viewState().level] || 1);
+    for (const tag of this.shadowRoot.querySelectorAll(".rlabel")) {
+      const p = t.api.project(Number(tag.dataset.x), Number(tag.dataset.y), cut + 15);
+      tag.classList.toggle("behind", !p);
+      if (!p) continue;
+      tag.style.left = `${p.x.toFixed(1)}px`;
+      tag.style.top = `${p.y.toFixed(1)}px`;
+    }
   }
   _hideTwin() {
     this._twinShown = false;
@@ -3672,6 +3812,43 @@ var FloorplanCard = class extends HTMLElement {
       btn.style.left = `${left}%`;
       btn.style.top = `${top}%`;
       btn.classList.remove("behind");
+    }
+    for (const tag of this.shadowRoot.querySelectorAll(".rlabel")) {
+      tag.style.left = tag.dataset.left;
+      tag.style.top = tag.dataset.top;
+      tag.classList.remove("behind");
+    }
+  }
+  // Room temperatures (room_temperatures: { room id: sensor / climate }): next to the room
+  // name in 3D and the twin, under it on the 2D plan.
+  _updateRoomTemps() {
+    const map = this._config.room_temperatures || {};
+    const root = this.shadowRoot;
+    const text = (id) => map[id] ? temperatureText(this._hass.states[map[id]]) || "" : "";
+    for (const tag of root.querySelectorAll(".rlabel")) {
+      const t = text(tag.dataset.roomId);
+      if (tag.lastChild.textContent !== t) tag.lastChild.textContent = t;
+    }
+    for (const lbl of root.querySelectorAll("svg .room-label")) {
+      const t = text(lbl.dataset.roomId);
+      const next = lbl.nextElementSibling;
+      let el = next && next.classList.contains("room-temp") ? next : null;
+      if (!t) {
+        if (el) el.remove();
+        continue;
+      }
+      if (!el) {
+        el = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        el.setAttribute("class", "room-temp");
+        const size = parseFloat(lbl.style.fontSize) || 20;
+        const lines = Math.max(1, lbl.querySelectorAll("tspan").length);
+        el.setAttribute("x", lbl.getAttribute("x"));
+        el.setAttribute("y", String(Number(lbl.getAttribute("y")) + size * (0.6 * lines + 0.55)));
+        el.style.fontSize = `${Math.round(size * 0.8)}px`;
+        if (lbl.getAttribute("transform")) el.setAttribute("transform", lbl.getAttribute("transform"));
+        lbl.after(el);
+      }
+      if (el.textContent !== t) el.textContent = t;
     }
   }
   // Lights that are on in Home Assistant light up the twin around their badge.
@@ -3725,9 +3902,38 @@ var FloorplanCard = class extends HTMLElement {
   // Drag on the plan (not on an icon) orbits the camera in 3D.
   _bindOrbit(stage) {
     let start = null;
+    const pts = /* @__PURE__ */ new Map();
+    let pinch = null;
+    const mid = () => {
+      const [a, b] = [...pts.values()];
+      const r = stage.getBoundingClientRect();
+      return { d: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2 - r.left, y: (a.y + b.y) / 2 - r.top };
+    };
+    const swallowClick = () => stage.addEventListener("click", (ev) => ev.stopPropagation(), { capture: true, once: true });
+    stage.addEventListener("wheel", (e) => {
+      if (this._viewState().mode !== "3d") return;
+      e.preventDefault();
+      const r = stage.getBoundingClientRect();
+      const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+      this._zoomAt(Math.exp(-dy * 15e-4), e.clientX - r.left, e.clientY - r.top);
+    }, { passive: false });
     stage.addEventListener("pointerdown", (e) => {
       if (this._viewState().mode !== "3d" || e.button > 0) return;
-      if (e.target.closest(".badge, .view-ctl, .sel-toggle, .selbar")) return;
+      if (e.target.closest(".view-ctl, .sel-toggle, .selbar")) return;
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pts.size === 2) {
+        if (start && start.moved) stage.classList.remove("dragging");
+        start = null;
+        pinch = mid();
+        for (const id of pts.keys()) {
+          try {
+            stage.setPointerCapture(id);
+          } catch (err) {
+          }
+        }
+        return;
+      }
+      if (pts.size > 2 || e.target.closest(".badge")) return;
       if (this._rotTween) {
         cancelAnimationFrame(this._rotTween.raf);
         this._rotTween = null;
@@ -3735,6 +3941,14 @@ var FloorplanCard = class extends HTMLElement {
       start = { x: e.clientX, y: e.clientY, rot: this._view.rot, tilt: this._view.tilt, moved: false, id: e.pointerId };
     });
     stage.addEventListener("pointermove", (e) => {
+      if (pts.has(e.pointerId)) pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pinch && pts.size === 2) {
+        const m = mid();
+        this._zoomAt(m.d / (pinch.d || 1), m.x, m.y, m.x - pinch.x, m.y - pinch.y);
+        pinch = m;
+        pinch.used = true;
+        return;
+      }
       if (!start || e.pointerId !== start.id) return;
       const dx = e.clientX - start.x;
       const dy = e.clientY - start.y;
@@ -3749,12 +3963,21 @@ var FloorplanCard = class extends HTMLElement {
       this._applyView();
     });
     const end = (e) => {
+      pts.delete(e.pointerId);
+      if (pinch) {
+        if (pinch.used) swallowClick();
+        if (pts.size < 2) {
+          pinch = null;
+          this._layoutGroups();
+        }
+        return;
+      }
       if (!start || e.pointerId !== start.id) return;
       if (start.moved) {
         stage.classList.remove("dragging");
         this._saveView();
         this._layoutGroups();
-        stage.addEventListener("click", (ev) => ev.stopPropagation(), { capture: true, once: true });
+        swallowClick();
       }
       start = null;
     };
@@ -3769,6 +3992,8 @@ var FloorplanCard = class extends HTMLElement {
     const isTwin = v.mode === "twin";
     stage.classList.toggle("is3d", is3d);
     stage.classList.toggle("istwin", isTwin);
+    stage.classList.toggle("focused", !!this._focus && (is3d || isTwin));
+    for (const { btn } of this._badges.values()) btn.classList.toggle("out", btn.dataset.room !== (this._focus || ""));
     const ctl = stage.querySelector(".view-ctl");
     ctl.querySelector(".v-mode").textContent = v.mode === "2d" ? "3D" : "2D";
     const twinBtn = ctl.querySelector(".v-twin");
@@ -3809,17 +4034,99 @@ var FloorplanCard = class extends HTMLElement {
       this._fit = { key: fitKey, ...fit2 };
     }
     const fit = this._fit;
+    let base = fit;
+    const room = this._focus && this._plan.rooms.find((r) => r.id === this._focus);
+    if (room) {
+      const rk = `${fitKey}|${room.id}|${v.rot.toFixed(1)}`;
+      if (!this._roomFitCache || this._roomFitCache.key !== rk) {
+        const zTop = (this._plan.wallHeight || 250) * (WALL_LEVELS[v.level] || 1) * k;
+        const pts = [];
+        for (const [x, y] of room.points) {
+          const px = (x - this._vb.x) * k - W / 2;
+          const py = (y - this._vb.y) * k - sh / 2;
+          pts.push([px, py, 0], [px, py, zTop]);
+        }
+        const rf = fitView({ W, H: H - bar, points: pts, rot: v.rot, tilt: v.tilt, margin: 0.8 });
+        rf.ty += bar / 2;
+        rf.s = Math.min(rf.s, fit.s * 4);
+        this._roomFitCache = { key: rk, ...rf };
+      }
+      base = this._roomFitCache;
+    }
+    this._base = base;
+    const z = this._zoom || { f: 1, x: 0, y: 0 };
+    let cam = { s: base.s * z.f, tx: base.tx + z.x, ty: base.ty + z.y };
+    const tw = this._camTween;
+    if (tw) {
+      const x = Math.min(1, (performance.now() - tw.start) / 650);
+      const e = x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+      cam = {
+        s: tw.from.s + (cam.s - tw.from.s) * e,
+        tx: tw.from.tx + (cam.tx - tw.from.tx) * e,
+        ty: tw.from.ty + (cam.ty - tw.from.ty) * e
+      };
+      if (x >= 1) this._camTween = null;
+    }
+    this._cam = cam;
     const st = stage.style;
     st.setProperty("--top", `${Math.round((H - sh) / 2)}px`);
     st.setProperty("--rot", `${v.rot}deg`);
     st.setProperty("--tilt", `${v.tilt}deg`);
-    st.setProperty("--s", fit.s);
-    st.setProperty("--tx", `${fit.tx}px`);
-    st.setProperty("--ty", `${fit.ty}px`);
+    st.setProperty("--s", cam.s.toFixed(4));
+    st.setProperty("--tx", `${cam.tx.toFixed(1)}px`);
+    st.setProperty("--ty", `${cam.ty.toFixed(1)}px`);
+    st.setProperty("--bs", (fit.s / cam.s).toFixed(4));
     st.setProperty("--lab-lift", `${Math.round((this._plan.wallHeight || 250) * WALL_LEVELS[v.level] * k) + 3}px`);
     st.setProperty("--lift", `${Math.round((Math.min(100, (this._plan.wallHeight || 250) * WALL_LEVELS[v.level]) + 8) * k)}px`);
     if (!this._cssShade) for (const f of this._faces || []) f.el.style.filter = `brightness(${faceShade(f.normal, v.rot).toFixed(2)})`;
-    if (!this._rotTween && !stage.classList.contains("dragging")) this._layoutGroups();
+    if (!this._rotTween && !this._camTween && !stage.classList.contains("dragging")) this._layoutGroups();
+  }
+  // Flies into a room (its devices appear) or, with null, back out to the whole flat.
+  _focusRoom(id) {
+    if ((id || null) === (this._focus || null)) return;
+    this._focus = id || null;
+    this._zoom = null;
+    this._groupKey = null;
+    const mode = this._viewState().mode;
+    if (mode === "twin") {
+      const t = this._twin;
+      const room = id && this._plan.rooms.find((r) => r.id === id);
+      if (t && t.api) {
+        if (room) t.api.focusRoom(room.points);
+        else t.api.focusHome();
+      }
+      this._applyView();
+      return;
+    }
+    this._startCamTween();
+  }
+  _startCamTween() {
+    const stage = this.shadowRoot.querySelector(".stage");
+    this._camTween = { from: this._cam || { s: 1, tx: 0, ty: 0 }, start: performance.now() };
+    const reduce = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduce || typeof requestAnimationFrame !== "function") this._camTween.start -= 1e6;
+    const step = () => {
+      this._applyView();
+      if (this._camTween) requestAnimationFrame(step);
+      else this._layoutGroups(true);
+    };
+    if (stage) step();
+  }
+  // Zoom by `f` keeping the screen point (px, py) (relative to the stage) where it is.
+  _zoomAt(f, px, py, panX = 0, panY = 0) {
+    const stage = this.shadowRoot.querySelector(".stage");
+    if (!stage || !this._base || !this._cam) return;
+    const z = this._zoom || { f: 1, x: 0, y: 0 };
+    const nf = Math.max(1, Math.min(6, z.f * f));
+    const g = nf / z.f;
+    const cx = stage.clientWidth / 2;
+    const cy = stage.clientHeight / 2;
+    const T = { x: this._base.tx + z.x, y: this._base.ty + z.y };
+    const nx = px - cx - g * (px - cx - T.x) + panX;
+    const ny = py - cy - g * (py - cy - T.y) + panY;
+    this._zoom = nf <= 1.001 ? null : { f: nf, x: nx - this._base.tx, y: ny - this._base.ty };
+    this._camTween = null;
+    this._applyView();
   }
   _buildWalls(host, k, level) {
     const vb = this._vb;
@@ -3958,6 +4265,7 @@ var FloorplanCard = class extends HTMLElement {
     this._updateMini();
     this._updateGlows();
     this._updateTwinLights();
+    this._updateRoomTemps();
     for (const { btn, conf } of this._badges.values()) {
       const stateObj = this._hass.states[conf.entity];
       const b = moduleFor(conf).badge(stateObj, conf, this._hass);
@@ -4022,12 +4330,12 @@ var FloorplanCard = class extends HTMLElement {
     const on = !!c.group && !this._selecting && v.mode !== "twin";
     const W = scene.clientWidth;
     const H = scene.clientHeight;
-    const key = !on || !W ? "off" : is3d ? `3d|${stage.clientWidth}x${stage.clientHeight}|${v.rot.toFixed(1)}|${v.tilt.toFixed(1)}|${v.level}` : `2d|${W}x${H}`;
+    const key = !on || !W ? "off" : is3d ? `3d|${stage.clientWidth}x${stage.clientHeight}|${v.rot.toFixed(1)}|${v.tilt.toFixed(1)}|${v.level}|${this._focus}|${this._zoom ? this._zoom.f.toFixed(2) : 1}` : `2d|${W}x${H}`;
     if (!force && key === this._groupKey) return;
     this._groupKey = key;
     this._clearGroups();
     if (key === "off") return;
-    const items = [...this._badges.values()];
+    const items = [...this._badges.values()].filter(({ btn }) => btn.offsetParent !== null || btn.getClientRects().length);
     const pts = items.map(({ conf, btn }) => {
       const r = btn.getBoundingClientRect();
       return { id: conf.entity, x: r.left + r.width / 2, y: r.top + r.height / 2, conf };

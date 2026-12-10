@@ -4,6 +4,7 @@ import { sh3dToPlan } from './sh3d.js';
 import { moduleFor } from './modules/registry.js';
 import { fetchSegments, vacuumRooms } from './modules/vacuum.js';
 import { CARD_VERSION } from './version.js';
+import { temperatureEntities } from './rooms.js';
 
 // ---- pure config helpers (never mutate their input) ----
 
@@ -26,6 +27,18 @@ export function renameRoom(config, roomId, name) {
     ...config.plan_data,
     rooms: config.plan_data.rooms.map((r) => (r.id === roomId ? { ...r, name: name.trim() || null } : r)),
   };
+  return next;
+}
+
+// Room temperatures live in `room_temperatures: { <room id>: <sensor or climate entity> }`.
+export function setRoomTemperature(config, roomId, entityId) {
+  const next = clone(config);
+  const map = { ...(config.room_temperatures || {}) };
+  const id = String(entityId || '').trim();
+  if (id) map[roomId] = id;
+  else delete map[roomId];
+  if (Object.keys(map).length) next.room_temperatures = map;
+  else delete next.room_temperatures;
   return next;
 }
 
@@ -122,7 +135,8 @@ const STYLE = `
   .drag-badge.hl { outline:3px solid #ffd166; }
   .hint { font-size:.8rem; opacity:.6; margin:6px 2px 0; }
   h4 { margin:18px 0 8px; font-size:.8rem; text-transform:uppercase; letter-spacing:.08em; opacity:.65; font-weight:500; }
-  .rooms { display:grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap:8px; }
+  .rooms { display:grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap:8px; }
+  .rooms .room-temp { flex:.8; }
   .rooms label { display:flex; align-items:center; gap:6px; font-size:.85rem; }
   .rooms label span { opacity:.6; width:1.5em; text-align:right; }
   input[type=text] { flex:1; min-width:0; box-sizing:border-box; padding:7px 9px; border-radius:8px; font:inherit;
@@ -196,8 +210,13 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-card-ed
           <p class="hint">Przeciągnij ikony w miejsca, gdzie stoją urządzenia. Kliknij pokój, aby zmienić jego nazwę.</p>` : ''}
         ${plan ? `<h4>Pokoje</h4><div class="rooms">${rooms
           .map((r) => `<label><span>${r.index}</span><input type="text" class="room-name" data-room-id="${escapeHtml(r.id)}"
-              value="${escapeHtml(r.name || '')}" placeholder="Pokój ${r.index}"></label>`)
-          .join('')}</div>` : ''}
+              value="${escapeHtml(r.name || '')}" placeholder="Pokój ${r.index}"><input type="text" class="room-temp"
+              data-room-id="${escapeHtml(r.id)}" list="fp-temp-entities" title="Temperatura w pokoju"
+              value="${escapeHtml((cfg.room_temperatures || {})[r.id] || '')}" placeholder="🌡 sensor.… / climate.…"></label>`)
+          .join('')}</div>
+          <datalist id="fp-temp-entities">${temperatureEntities(this._hass && this._hass.states)
+            .map((id) => `<option value="${escapeHtml(id)}"></option>`).join('')}</datalist>
+          <p class="hint">🌡 Temperatura pokoju (czujnik albo termostat) pokazuje się przy nazwie pokoju.</p>` : ''}
         <h4>Opcje</h4>
         <label class="opt"><input type="checkbox" class="opt-group" ${cfg.group ? 'checked' : ''}>
           Grupuj ikony leżące blisko siebie (kliknięcie rozwija grupę)</label>
@@ -269,6 +288,11 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-card-ed
         if (v) next.twin = v;
         else delete next.twin;
         this._fire(next, false);
+      });
+      root.querySelectorAll('.room-temp').forEach((input) => {
+        input.addEventListener('change', () => {
+          this._fire(setRoomTemperature(this._config, input.dataset.roomId, input.value), false);
+        });
       });
       root.querySelectorAll('.room-name').forEach((input) => {
         input.addEventListener('change', () => {

@@ -37,7 +37,8 @@ otwierają popup z paskiem „teraz gra” i ostatnio odtwarzanymi playlistami.
   („Salon” ↔ „Salon z aneksem”). Gdy nazwy się różnią, połącz je w edytorze:
   wiersz odkurzacza → „Pokoje do sprzątania”. Sprzątanie wysyła
   `vacuum.send_command` z `app_segment_clean` – tak samo jak integracja Roborock.
-- **Termostaty / głowice (`climate`):** ikona pokazuje aktualną temperaturę.
+- **Termostaty / głowice (`climate`):** temperatury nie ma przy ikonie
+  grzejnika. Pokazuje ją pokój (patrz „Temperatura pokoju” niżej).
   Gdy grzejnik grzeje (`hvac_action: heating`), ikona robi się pomarańczowa
   (bez animacji i poświaty). Popup ma przełącznik
   wł./wył., temperaturę zadaną −/+, tryby (wył./grzanie/auto) i presety.
@@ -46,7 +47,19 @@ otwierają popup z paskiem „teraz gra” i ostatnio odtwarzanymi playlistami.
   ścian: **Wysokie** (pełne), **Średnie** (~95 cm, widać wnętrza) albo
   **Niskie** (~30 cm). Obracasz przyciskami ⟲ ⟳ albo przeciągając po planie
   (w poziomie obrót, w pionie pochylenie). Ikony zawsze patrzą w stronę
-  kamery i działają tak samo jak w 2D. Wybór widoku zapamiętuje przeglądarka.
+  kamery. Wybór widoku zapamiętuje przeglądarka.
+  Całe mieszkanie w 3D pokazuje same pokoje: nazwę i temperaturę, bez ikon
+  urządzeń. **Klik w pokój** (albo w jego nazwę) płynnie przybliża kamerę do
+  pokoju. Dopiero wtedy widać jego urządzenia, a ikony działają jak w 2D.
+  **← Mieszkanie** albo klik poza mieszkaniem wraca do całości. **Kółko myszy
+  albo szczypnięcie** przybliża widok w miejscu kursora, a dwoma palcami można
+  też przesuwać. Bliźniak działa tak samo: klik w pokój podlatuje do niego
+  kamerą.
+- **Temperatura pokoju (`room_temperatures`, albo pole 🌡 przy pokoju w
+  edytorze):** do każdego pokoju możesz przypiąć czujnik temperatury
+  (`sensor.*`) albo termostat (`climate.*`, liczy się jego aktualna
+  temperatura). Temperatura pojawia się pod nazwą pokoju w 2D i obok nazwy
+  w 3D i w bliźniaku.
 - **Meble z Sweet Home 3D:** plan pokazuje meble i lampy z modelu jako
   proste symbole widziane z góry: łóżko z poduszkami, kanapa z oparciem,
   wanna, WC, umywalka, płyta grzewcza, krzesła, szafy. Szafki wiszące i lampy
@@ -144,8 +157,8 @@ karty SD) – dla RPi używaj przełącznika pomocnika i blueprintu.
 
 **Nie widzisz nowych funkcji po aktualizacji?** Przeglądarka i aplikacja HA
 mocno trzymają stary plik karty w pamięci podręcznej. Sprawdź wersję: w
-edytorze karty, w prawym górnym rogu (np. `v0.4.0`), albo w konsoli
-przeglądarki (napis `FLOORPLAN-CARD 0.4.0`). Jeśli jest starsza:
+edytorze karty, w prawym górnym rogu (np. `v0.5.0`), albo w konsoli
+przeglądarki (napis `FLOORPLAN-CARD 0.5.0`). Jeśli jest starsza:
 HACS → Floorplan Card → ⋮ → **Redownload**. Potem zrób twarde odświeżenie
 (Ctrl+Shift+R). W aplikacji mobilnej: Ustawienia → Companion app →
 Debugowanie → **Wyczyść pamięć podręczną ramek**.
@@ -219,6 +232,8 @@ entities:
 | `entities[].power_entity` | głośniki: `input_boolean` lub `switch` blokady albo zasilania (patrz „Przełącznik głośnika i blokada na noc”) |
 | `entities[].rooms` | odkurzacz: `{ id_pokoju_planu: id_segmentu }`, nadpisuje łączenie po nazwie |
 | `view` | domyślny widok: `2d` (domyślnie), `3d` albo `twin` |
+| `room_temperatures` | `{ id_pokoju: sensor.… / climate.… }`: temperatura pokazywana przy nazwie pokoju (ustawia ją edytor) |
+| `entities[].room` | id pokoju, do którego należy ikona w 3D (domyślnie pokój, w którym stoi) |
 | `twin` | URL pliku `.sh3d` dla bliźniaka 3D, np. `/local/mieszkanie.sh3d` |
 | `twin_shadows` | `false` wyłącza cienie w bliźniaku (szybciej na słabych tabletach) |
 | `twin_script` | własny adres `floorplan-twin.js`, gdy nie leży obok pliku karty |

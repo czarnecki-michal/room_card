@@ -44,6 +44,10 @@
     card.setConfig(params.get('empty') ? { entities: [] } : {
       ...planSource,
       debug: true,
+      room_temperatures: {
+        'room-5022d2c1-0bc4-42df-8b38-fb1e71981745': 'climate.salon',
+        'room-43951100-fd85-4e66-a830-6e5333b2ea1d': 'sensor.smartmi_temperature',
+      },
       ...(params.get('twin') ? { twin: params.get('twin') } : {}),
       entities: [
         { entity: 'media_player.salon', x: 1420, y: 1380, name: 'Salon', power_entity: 'input_boolean.glosnik_salon' },

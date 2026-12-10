@@ -105,3 +105,21 @@ test('the 2D plan also lists shelf units (bedside tables)', async () => {
   assert.deepEqual(extractPlan(xml).furniture.map((f) => f.name), ['Stolik nocny']);
   assert.equal(furnitureModels(xml)[0].model, '5');
 });
+
+test('roomAt: inside, near a wall, far away', async () => {
+  const { roomAt, temperatureText, temperatureEntities } = await import('../../www/floorplan/rooms.js');
+  const rooms = [{ id: 'a', points: [[0, 0], [100, 0], [100, 100], [0, 100]] }, { id: 'b', points: [[100, 0], [200, 0], [200, 100], [100, 100]] }];
+  assert.equal(roomAt(rooms, 50, 50), 'a');
+  assert.equal(roomAt(rooms, 150, 50), 'b');
+  assert.equal(roomAt(rooms, 150, 130), 'b', 'icon on the outer wall');
+  assert.equal(roomAt(rooms, 150, 300), null);
+  assert.equal(roomAt(rooms, 150, 130, 0), null);
+  assert.equal(temperatureText({ entity_id: 'sensor.t', state: '21.63', attributes: {} }), '21.6°');
+  assert.equal(temperatureText({ entity_id: 'climate.x', state: 'heat', attributes: { current_temperature: 20 } }), '20°');
+  assert.equal(temperatureText({ entity_id: 'sensor.t', state: 'unavailable', attributes: {} }), null);
+  assert.deepEqual(temperatureEntities({
+    'sensor.a': { entity_id: 'sensor.a', attributes: { device_class: 'temperature' } },
+    'sensor.h': { entity_id: 'sensor.h', attributes: { device_class: 'humidity' } },
+    'climate.c': { entity_id: 'climate.c', attributes: {} },
+  }), ['climate.c', 'sensor.a']);
+});

@@ -73,12 +73,23 @@ try {
   await check('Tab after renaming keeps focus flow and updates preview label', async () => {
     await ed('input.room-name[data-room-id="room-a"]').fill('Salon2');
     await ed('input.room-name[data-room-id="room-a"]').press('Tab');
-    const focused = await page.evaluate(() =>
-      document.querySelector('floorplan-card-editor').shadowRoot.activeElement?.dataset.roomId);
-    assert.equal(focused, 'room-b');
+    // Tab goes on to the same room's temperature sensor, then to the next room.
+    const focused = () => page.evaluate(() => {
+      const el = document.querySelector('floorplan-card-editor').shadowRoot.activeElement;
+      return el && `${el.className}|${el.dataset.roomId}`;
+    });
+    assert.equal(await focused(), 'room-temp|room-a');
+    await page.keyboard.press('Tab');
+    assert.equal(await focused(), 'room-name|room-b');
     assert.match(await ed('.preview .room-label').first().textContent(), /Salon2/);
     await ed('input.room-name[data-room-id="room-a"]').fill('Salon');
     await ed('input.room-name[data-room-id="room-a"]').press('Tab');
+  });
+  await check('room temperature sensor is linked to the room', async () => {
+    await ed('input.room-temp[data-room-id="room-b"]').fill('sensor.temp_b');
+    await ed('input.room-temp[data-room-id="room-b"]').press('Enter');
+    await ed('input.room-temp[data-room-id="room-b"]').blur();
+    assert.deepEqual((await last()).room_temperatures, { 'room-b': 'sensor.temp_b' });
   });
   await check('add entity via fallback input', async () => {
     await ed('input.add-entity').fill('light.salon');

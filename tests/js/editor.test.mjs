@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  applyPlan, renameRoom, addEntity, moveEntity, updateEntity, removeEntity,
+  applyPlan, renameRoom, setRoomTemperature, addEntity, moveEntity, updateEntity, removeEntity,
 } from '../../www/floorplan/floorplan-card-editor.js';
 
 const plan = (names = {}) => ({
@@ -70,4 +70,13 @@ test('setVacuumRoom links and unlinks plan rooms to vacuum segments', () => {
   assert.equal(cfg.entities[0].rooms, undefined);
   const b = setVacuumRoom(a, 0, 'r1', '');
   assert.equal('rooms' in b.entities[0], false);
+});
+
+test('setRoomTemperature links and unlinks a room sensor', () => {
+  const cfg = { entities: [] };
+  const one = setRoomTemperature(cfg, 'r1', ' sensor.t_salon ');
+  assert.deepEqual(one.room_temperatures, { r1: 'sensor.t_salon' });
+  assert.equal(cfg.room_temperatures, undefined, 'input untouched');
+  const none = setRoomTemperature(one, 'r1', '');
+  assert.equal('room_temperatures' in none, false);
 });

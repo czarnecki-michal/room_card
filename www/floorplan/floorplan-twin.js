@@ -112,7 +112,7 @@ async function loadModel(archive, name) {
 
 const SHADOW_SIZE = 2048;
 
-export function createTwin(host, { url, level = 'medium', shadows = true, onFrame, onStatus } = {}) {
+export function createTwin(host, { url, level = 'medium', shadows = true, onFrame, onStatus, onPick } = {}) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: false });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -169,6 +169,15 @@ export function createTwin(host, { url, level = 'medium', shadows = true, onFram
     raf = 0;
     if (disposed) return;
     let more = controls.update();
+    if (camTween) {
+      const x = Math.min(1, (performance.now() - camTween.start) / 750);
+      const e = x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+      controls.target.lerpVectors(camTween.fromTarget, camTween.toTarget, e);
+      camera.position.lerpVectors(camTween.fromPos, camTween.toPos, e);
+      camera.lookAt(controls.target);
+      if (x >= 1) camTween = null;
+      more = true;
+    }
     if (rotTween) {
       const now = performance.now();
       const x = Math.min(1, (now - rotTween.start) / 450);
@@ -190,6 +199,53 @@ export function createTwin(host, { url, level = 'medium', shadows = true, onFram
   }
 
   let userMoved = false;
+  let camTween = null;
+  function flyTo(pos, target) {
+    rotTween = null;
+    camTween = { fromPos: camera.position.clone(), fromTarget: controls.target.clone(), toPos: pos, toTarget: target, start: performance.now() };
+    request();
+  }
+
+  // Closest distance along `dir` from `target` at which all `corners` fit the frame.
+  function fitDistance(target, dir, corners, margin = 0.92) {
+    const cam = camera.clone();
+    cam.far = 1e6; // the far plane must not make far-away distances fail
+    cam.updateProjectionMatrix();
+    const fits = (dist) => {
+      cam.position.copy(target).addScaledVector(dir, dist);
+      cam.lookAt(target);
+      cam.updateMatrixWorld(true);
+      return corners.every((c) => {
+        const v = c.clone().project(cam);
+        return v.z < 1 && Math.abs(v.x) < margin && Math.abs(v.y) < margin - 0.04;
+      });
+    };
+    let lo = 1;
+    let hi = 20000;
+    for (let i = 0; i < 32; i++) {
+      const m = (lo + hi) / 2;
+      if (fits(m)) hi = m;
+      else lo = m;
+    }
+    return hi;
+  }
+
+  // A tap (not a drag) on the canvas: the floor point under it, in plan cm, or null.
+  let down = null;
+  canvas.addEventListener('pointerdown', (e) => {
+    down = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId };
+  });
+  canvas.addEventListener('pointerup', (e) => {
+    const d = down;
+    down = null;
+    if (!d || !onPick || d.id !== e.pointerId || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6 || performance.now() - d.t > 600) return;
+    const r = canvas.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(ndc, camera);
+    const hit = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
+    onPick(hit ? { x: hit.x, y: hit.z } : null);
+  });
   controls.addEventListener('change', request);
   controls.addEventListener('start', () => {
     userMoved = true;
@@ -426,7 +482,10 @@ export function createTwin(host, { url, level = 'medium', shadows = true, onFram
     }
   }
 
+  let homeView = null;
+  let focused = null;
   function frameCamera() {
+    const keep = focused ? { pos: camera.position.clone(), target: controls.target.clone() } : null;
     const b = data.bounds;
     center = new THREE.Vector3((b.minX + b.maxX) / 2, 0, (b.minY + b.maxY) / 2);
     const radius = Math.hypot(b.maxX - b.minX, b.maxY - b.minY) / 2 || 500;
@@ -439,6 +498,7 @@ export function createTwin(host, { url, level = 'medium', shadows = true, onFram
     // Closest distance at which the whole home (walls up to their height) fits the frame.
     const corners = [];
     for (const x of [b.minX, b.maxX]) for (const z of [b.minY, b.maxY]) for (const y of [0, data.wallHeight * (WALL_LEVELS[state.level] || 1)]) corners.push(new THREE.Vector3(x, y, z));
+    camera.far = 1e6; // set for real below; the search must not hit the old far plane
     const fits = (dist) => {
       camera.position.copy(center).addScaledVector(dir, dist);
       camera.lookAt(center);
@@ -457,9 +517,17 @@ export function createTwin(host, { url, level = 'medium', shadows = true, onFram
       else lo = m;
     }
     const dist = hi;
-    controls.target.copy(center);
-    camera.position.copy(center).addScaledVector(dir, dist);
-    camera.lookAt(center);
+    if (keep) focused = keep;
+    homeView = { pos: center.clone().addScaledVector(dir, dist), target: center.clone() };
+    if (focused) {
+      camera.position.copy(focused.pos);
+      controls.target.copy(focused.target);
+      camera.lookAt(focused.target);
+    } else {
+      controls.target.copy(center);
+      camera.position.copy(center).addScaledVector(dir, dist);
+      camera.lookAt(center);
+    }
     controls.maxDistance = dist * 3;
     camera.far = dist * 6;
     camera.updateProjectionMatrix();
@@ -518,6 +586,37 @@ export function createTwin(host, { url, level = 'medium', shadows = true, onFram
         if (!userMoved) frameCamera();
       }
       request();
+    },
+    // Fly into a room (its floor polygon in plan cm), keeping the viewing direction but steeper.
+    focusRoom(points) {
+      if (!data || !points || points.length < 3) return;
+      let cx = 0;
+      let cz = 0;
+      points.forEach(([x, y]) => {
+        cx += x;
+        cz += y;
+      });
+      const target = new THREE.Vector3(cx / points.length, 0, cz / points.length);
+      const dir = camera.position.clone().sub(controls.target).normalize();
+      if (dir.y < 0.75) {
+        const flat = new THREE.Vector3(dir.x, 0, dir.z).normalize();
+        dir.copy(flat.multiplyScalar(Math.sqrt(1 - 0.75 * 0.75))).setY(0.75);
+      }
+      const cut = data.wallHeight * (WALL_LEVELS[state.level] || 1);
+      const corners = [];
+      for (const [x, y] of points) corners.push(new THREE.Vector3(x, 0, y), new THREE.Vector3(x, cut, y));
+      const dist = Math.max(controls.minDistance, fitDistance(target, dir, corners, 0.86));
+      const pos = target.clone().addScaledVector(dir, dist);
+      focused = { pos, target };
+      flyTo(pos.clone(), target.clone());
+    },
+    cameraState() {
+      return { distance: camera.position.distanceTo(controls.target), target: controls.target.toArray() };
+    },
+    focusHome() {
+      focused = null;
+      userMoved = false;
+      if (homeView) flyTo(homeView.pos.clone(), homeView.target.clone());
     },
     rotate(deg) {
       const offset = camera.position.clone().sub(controls.target);

@@ -79,9 +79,9 @@ try {
     const op = Number(await card(page, 'circle.glow[data-entity="light.salon"]').getAttribute('opacity'));
     assert.ok(op > 0.1 && op <= 0.4, `opacity ${op}`);
   });
-  await check('heating thermostat: temperature label and orange color only', async () => {
+  await check('heating thermostat: orange color only, its temperature goes to the room', async () => {
     const b = card(page, 'button.badge[data-entity="climate.salon"]');
-    assert.equal(await b.locator('.lbl').innerText(), '20.4°');
+    assert.equal(await b.locator('.lbl').count(), 0);
     assert.ok(await b.evaluate((x) => x.classList.contains('colored') && x.classList.contains('flat')));
     assert.equal(await b.evaluate((x) => getComputedStyle(x, '::before').content), 'none');
     assert.equal(await b.evaluate((x) => getComputedStyle(x).boxShadow.split('rgb').length), 2, 'only the drop shadow, no glow');
@@ -465,14 +465,50 @@ try {
     assert.equal(await scale(), s0);
     await page.waitForTimeout(500);
     if (shots) await page.screenshot({ path: `${shots}/plan-3d.png` });
+    // The whole flat shows rooms with their temperature, no device icons.
+    assert.equal(await card(page, 'button.badge[data-entity="climate.salon"]').isVisible(), false);
+    assert.match(await card(page, '.rlabel').filter({ hasText: 'Salon' }).innerText(), /Salon z aneksem\s*20\.4°/);
+    assert.match(await card(page, '.rlabel').filter({ hasText: 'Sypialnia' }).innerText(), /21\.6°/);
+    // Tapping a room flies into it (smoothly) and shows only its devices.
+    const sNum = async () => Number((await scale()).split(',')[0]);
+    const before = await sNum();
+    await card(page, '.rlabel').filter({ hasText: 'Salon' }).click();
+    await page.waitForTimeout(120);
+    const mid = await sNum();
+    await page.waitForTimeout(800);
+    const inRoom = await sNum();
+    assert.ok(mid > before && mid < inRoom, `eased: ${before} -> ${mid} -> ${inRoom}`);
+    assert.ok(inRoom > before * 1.3, `${before} -> ${inRoom}`);
+    assert.ok(await card(page, 'button.badge[data-entity="climate.salon"]').isVisible());
+    assert.ok(await card(page, 'button.badge[data-entity="light.salon"]').isVisible());
+    assert.equal(await card(page, 'button.badge[data-entity="light.sypialnia"]').isVisible(), false);
+    assert.equal(await card(page, '.rlabel').first().isVisible(), false);
+    // Icons keep their screen size in the zoomed flat.
+    const bw = await card(page, 'button.badge[data-entity="light.salon"]').evaluate((b) => b.getBoundingClientRect().width);
+    assert.ok(bw > 25 && bw < 60, `badge ${bw}px`);
+    if (shots) await page.screenshot({ path: `${shots}/plan-3d-room.png` });
+    // Wheel zooms further (towards the pointer).
+    const sb = await stage.boundingBox();
+    await page.mouse.move(sb.x + sb.width / 2, sb.y + sb.height / 2);
+    await page.mouse.wheel(0, -300);
+    await page.waitForTimeout(100);
+    assert.ok(await sNum() > inRoom * 1.2, 'wheel zoom');
     // Icons stay clickable and open their popup.
     await card(page, 'button.badge[data-entity="climate.salon"]').click();
     await popup(page, '.plus').waitFor();
     await page.keyboard.press('Escape');
+    // Back to the whole flat.
+    await card(page, '.v-back').click();
+    await page.waitForTimeout(900);
+    assert.ok(Math.abs(await sNum() - before) < 0.01, 'back to the flat');
+    assert.equal(await card(page, '.v-back').isVisible(), false);
     // The choice is remembered.
     assert.match(await page.evaluate(() => localStorage.getItem('floorplan-card-view')), /"mode":"3d"/);
     await card(page, '.view-ctl .v-mode').click();
     assert.equal(await stage.evaluate((x) => x.classList.contains('is3d')), false);
+    // On the 2D plan the temperature sits under the room name; every icon is back.
+    assert.equal(await card(page, 'svg text.room-temp').count(), 2);
+    assert.ok(await card(page, 'button.badge[data-entity="light.sypialnia"]').isVisible());
   });
   await check('vacuum without rooms explains why', async () => {
     await page.evaluate(() => { window.__noMaps = true; });
@@ -579,6 +615,11 @@ try {
   await check('grouping works in 3D too, members stay close to the blob', async () => {
     await grp.keyboard.press('Escape');
     await card(grp, '.v-mode').click();
+    // The whole flat shows no devices (so no groups either); a room shows its own, grouped.
+    await grp.waitForTimeout(200);
+    assert.equal(await card(grp, 'button.badge.cluster').evaluateAll((els) => els.filter((e) => e.getClientRects().length).length), 0);
+    await card(grp, '.rlabel').filter({ hasText: 'Sypialnia' }).click();
+    await grp.waitForTimeout(900);
     const cl = card(grp, 'button.badge.cluster').first();
     await cl.waitFor();
     assert.ok(await card(grp, '.gplate svg.goo circle').count() > 0);
@@ -648,16 +689,27 @@ try {
     assert.ok(info.lights >= 1, 'a light that is on in HA lights the twin');
     assert.ok(await card(twin, '.stage.istwin').count() === 1);
     assert.equal(await card(twin, '.v-twin.on').count(), 1);
-    // Badges follow projected points (px), and stay inside the stage.
+    // The whole flat: room tags (with temperatures) over the model, no device icons.
+    const tags = () => card(twin, '.rlabel').evaluateAll((els) => els.filter((e) => e.getClientRects().length).map((e) => e.textContent));
+    assert.ok((await tags()).some((t) => /Salon z aneksem\s*20\.4°/.test(t)), String(await tags()));
+    assert.equal(await card(twin, '.scene > .badge').evaluateAll((els) => els.filter((e) => e.getClientRects().length).length), 0);
+    const camPos = () => twin.evaluate(() => document.querySelector('floorplan-card')._twin.api.cameraState());
+    const home = await camPos();
+    // Tapping a room tag flies the camera in; then its devices appear at projected points.
+    await card(twin, '.rlabel').filter({ hasText: 'Salon' }).click();
+    await twin.waitForTimeout(1100);
+    const near = await camPos();
+    assert.ok(near.distance < home.distance * 0.8, `${home.distance} -> ${near.distance}`);
     const pos = () => twin.evaluate(() => {
       const root = document.querySelector('floorplan-card').shadowRoot;
       const st = root.querySelector('.stage').getBoundingClientRect();
-      return [...root.querySelectorAll('.scene > .badge')].map((b) => {
+      return [...root.querySelectorAll('.scene > .badge')].filter((b) => b.getClientRects().length).map((b) => {
         const r = b.getBoundingClientRect();
-        return { left: b.style.left, x: r.left + r.width / 2 - st.left, y: r.top + r.height / 2 - st.top, w: st.width, h: st.height };
+        return { id: b.dataset.entity, left: b.style.left, x: r.left + r.width / 2 - st.left, y: r.top + r.height / 2 - st.top, w: st.width, h: st.height };
       });
     });
     const before = await pos();
+    assert.ok(before.some((b) => b.id === 'light.salon') && !before.some((b) => b.id === 'light.sypialnia'), before.map((b) => b.id).join());
     assert.ok(before.every((b) => b.left.endsWith('px')), 'pixel positions');
     assert.ok(before.every((b) => b.x > 0 && b.x < b.w && b.y > 0 && b.y < b.h), 'inside the stage');
     if (shots) await twin.screenshot({ path: path.join(shots, 'twin.png') });
@@ -666,6 +718,11 @@ try {
     await twin.waitForTimeout(700);
     const after = await pos();
     assert.ok(after.some((b, i) => Math.hypot(b.x - before[i].x, b.y - before[i].y) > 20), 'badges follow the camera');
+    // Back to the whole flat.
+    await card(twin, '.v-back').click();
+    await twin.waitForTimeout(1100);
+    assert.ok(Math.abs((await camPos()).distance - home.distance) < 1, 'back home');
+    assert.equal((await pos()).length, 0);
     // Lower walls rebuild the wall meshes; back to 2D puts the badges back on the plan.
     await card(twin, '.v-level[data-level="low"]').click();
     assert.equal(await card(twin, '.v-level.on').getAttribute('data-level'), 'low');

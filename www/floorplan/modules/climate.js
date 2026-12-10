@@ -39,7 +39,6 @@ export const climateModule = {
       pulse: false,
       unavailable: stateObj.state === 'unavailable',
       flat: true,
-      label: info.current === null ? null : fmt(info.current),
       color: info.heating ? 'rgb(255,120,60)' : null,
     };
   },
