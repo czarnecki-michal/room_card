@@ -404,7 +404,7 @@ var init_registry = __esm({
 var CARD_VERSION;
 var init_version = __esm({
   "www/floorplan/version.js"() {
-    CARD_VERSION = "0.6.0";
+    CARD_VERSION = "0.6.1";
   }
 });
 
@@ -1452,6 +1452,95 @@ var init_vacuum = __esm({
   }
 });
 
+// www/floorplan/sh3d-compress.js
+function crc32(bytes) {
+  let c = 4294967295;
+  for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 255] ^ c >>> 8;
+  return (c ^ 4294967295) >>> 0;
+}
+async function deflateRaw(bytes) {
+  const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream("deflate-raw"));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+async function compressSh3d(buffer, { onProgress } = {}) {
+  const names = [...zipIndex(buffer).keys()];
+  if (!names.includes("Home.xml") && !names.includes("Home")) throw new Error("To nie jest plik Sweet Home 3D (brak Home.xml)");
+  const enc = new TextEncoder();
+  const parts = [];
+  const central = [];
+  let offset = 0;
+  for (let i = 0; i < names.length; i++) {
+    const name = names[i];
+    if (onProgress) onProgress(i + 1, names.length);
+    const data = await readZipEntry(buffer, name);
+    const packed = await deflateRaw(data);
+    const store = packed.length >= data.length;
+    const body = store ? data : packed;
+    const nameBytes = enc.encode(name);
+    const crc = crc32(data);
+    const header = (sig, extraCentral) => {
+      const h = new DataView(new ArrayBuffer(extraCentral ? 46 : 30));
+      let p = 0;
+      const u16 = (v) => {
+        h.setUint16(p, v, true);
+        p += 2;
+      };
+      const u32 = (v) => {
+        h.setUint32(p, v >>> 0, true);
+        p += 4;
+      };
+      u32(sig);
+      if (extraCentral) u16(20);
+      u16(20);
+      u16(2048);
+      u16(store ? 0 : 8);
+      u16(0);
+      u16(33);
+      u32(crc);
+      u32(body.length);
+      u32(data.length);
+      u16(nameBytes.length);
+      u16(0);
+      if (extraCentral) {
+        u16(0);
+        u16(0);
+        u16(0);
+        u32(0);
+        u32(offset);
+      }
+      return new Uint8Array(h.buffer);
+    };
+    const local = header(67324752, false);
+    central.push(header(33639248, true), nameBytes);
+    parts.push(local, nameBytes, body);
+    offset += local.length + nameBytes.length + body.length;
+  }
+  const cdSize = central.reduce((n3, b) => n3 + b.length, 0);
+  const end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 101010256, true);
+  end.setUint16(8, names.length, true);
+  end.setUint16(10, names.length, true);
+  end.setUint32(12, cdSize, true);
+  end.setUint32(16, offset, true);
+  const blob = new Blob([...parts, ...central, new Uint8Array(end.buffer)]);
+  return blob.arrayBuffer();
+}
+var CRC_TABLE;
+var init_sh3d_compress = __esm({
+  "www/floorplan/sh3d-compress.js"() {
+    init_sh3d();
+    CRC_TABLE = (() => {
+      const t = new Uint32Array(256);
+      for (let n3 = 0; n3 < 256; n3++) {
+        let c = n3;
+        for (let k = 0; k < 8; k++) c = c & 1 ? 3988292384 ^ c >>> 1 : c >>> 1;
+        t[n3] = c >>> 0;
+      }
+      return t;
+    })();
+  }
+});
+
 // www/floorplan/floorplan-card-editor.js
 var floorplan_card_editor_exports = {};
 __export(floorplan_card_editor_exports, {
@@ -1560,12 +1649,16 @@ var init_floorplan_card_editor = __esm({
     init_vacuum();
     init_version();
     init_rooms();
+    init_sh3d_compress();
     clone = (config) => ({ ...config, entities: [...config.entities || []] });
     STYLE6 = `
   :host { display:block; color: var(--primary-text-color, #e6e9ee); }
   .bar { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:12px; }
   .model { display:flex; flex-direction:column; gap:4px; flex:1; min-width:240px; font-size:.85rem; }
   .model b { font-weight:500; }
+  .shrink { display:inline-flex; align-items:center; gap:6px; padding:5px 12px; border-radius:16px; cursor:pointer;
+            background: rgba(255,255,255,.1); font-size:.85rem; }
+  .shrink input { display:none; }
   .status { opacity:.7; font-size:.9rem; }
   .ver { margin-left:auto; opacity:.45; font-size:.75rem; }
   .opt { display:flex; align-items:center; gap:8px; font-size:.9rem; cursor:pointer; }
@@ -1694,6 +1787,9 @@ var init_floorplan_card_editor = __esm({
         <p class="hint">W dodatku File editor wrzu\u0107 plik do folderu <b>homeassistant/www/</b> (ikona folderu \u2192 www \u2192 Upload)
           i wpisz tu jego \u015Bcie\u017Ck\u0119 albo sam\u0105 nazw\u0119. Z tego pliku karta rysuje plan 2D i bli\u017Aniaka 3D; po zmianie modelu
           w Sweet Home wystarczy podmieni\u0107 plik.</p>
+        <p class="hint">Plik nie chce si\u0119 wrzuci\u0107? Home Assistant przyjmuje pliki do ok. 16 MB, a Sweet Home zapisuje
+          modele bez kompresji. <label class="shrink"><input type="file" class="shrink-file" accept=".sh3d,application/zip">\u{1F5DC} Zmniejsz plik .sh3d</label>
+          <span class="shrink-status">${escapeHtml(this._shrinkStatus || "")}</span></p>
         <p><span class="status">${escapeHtml(this._status || summary)}</span>
           ${this._error ? `<span class="error">${escapeHtml(this._error)}</span>` : ""}</p>
         ${plan ? `<div class="preview">${renderPlanSvg(plan)}</div>
@@ -1751,6 +1847,7 @@ var init_floorplan_card_editor = __esm({
         }
         _bind() {
           const root = this.shadowRoot;
+          root.querySelector(".shrink-file").addEventListener("change", (e) => this._shrink(e.target.files[0]));
           root.querySelector(".opt-model").addEventListener("change", (e) => {
             this._fire(setModel(this._config, e.target.value), false);
             this._loadPlan();
@@ -1883,6 +1980,32 @@ var init_floorplan_card_editor = __esm({
         _highlight(i, on) {
           const badge = this.shadowRoot.querySelector(`.drag-badge[data-i="${i}"]`);
           if (badge) badge.classList.toggle("hl", on);
+        }
+        // Recompresses a .sh3d in the browser and downloads the smaller copy (same name), ready to upload.
+        async _shrink(file) {
+          if (!file) return;
+          const say = (t) => {
+            this._shrinkStatus = t;
+            const el = this.shadowRoot.querySelector(".shrink-status");
+            if (el) el.textContent = t;
+          };
+          const mb = (n3) => `${(n3 / 1048576).toFixed(1)} MB`;
+          try {
+            say("Kompresowanie\u2026");
+            const out = await compressSh3d(await file.arrayBuffer(), {
+              onProgress: (i, n3) => say(`Kompresowanie\u2026 ${Math.round(i / n3 * 100)}%`)
+            });
+            const a = document.createElement("a");
+            a.href = URL.createObjectURL(new Blob([out], { type: "application/octet-stream" }));
+            a.download = file.name;
+            this.shadowRoot.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(a.href), 6e4);
+            say(`${mb(file.size)} \u2192 ${mb(out.byteLength)}. Zapisano ${file.name} w pobranych plikach: wrzu\u0107 go do homeassistant/www/.`);
+          } catch (err) {
+            say(`Nie uda\u0142o si\u0119: ${err.message}`);
+          }
         }
         _renderAdd() {
           const host = this.shadowRoot.querySelector(".add");

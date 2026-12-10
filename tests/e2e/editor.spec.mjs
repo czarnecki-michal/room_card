@@ -63,7 +63,24 @@ try {
   await check('starts without plan, explains where the file goes', async () => {
     await ed('input.opt-model').waitFor();
     assert.match(await ed('.hint').first().innerText(), /homeassistant\/www\//);
-    assert.equal(await ed('input[type=file]').count(), 0, 'no upload: the card reads the file itself');
+    assert.equal(await ed('input[type=file]:not(.shrink-file)').count(), 0, 'no upload: the card reads the file itself');
+  });
+  await check('a too big .sh3d is shrunk in the browser and downloaded', async () => {
+    const big = Buffer.from(spawnSync('python3', ['-I', '-c', `
+import zipfile, io, sys
+s = zipfile.ZipFile(sys.argv[1]); b = io.BytesIO()
+with zipfile.ZipFile(b, 'w', zipfile.ZIP_STORED) as d:
+    for n in s.namelist(): d.writestr(n, s.read(n))
+    d.writestr('9/big.dae', '<v>1 2 3</v>' * 50000)
+sys.stdout.buffer.write(b.getvalue())
+`, path.join(tmp, 't.sh3d')]).stdout);
+    const download = page.waitForEvent('download');
+    await ed('input.shrink-file').setInputFiles({ name: 'mieszkanie.sh3d', mimeType: 'application/octet-stream', buffer: big });
+    const d = await download;
+    assert.equal(d.suggestedFilename(), 'mieszkanie.sh3d');
+    const size = (await import('node:fs')).statSync(await d.path()).size;
+    assert.ok(size < big.length / 5, `${big.length} -> ${size}`);
+    assert.match(await ed('.shrink-status').innerText(), /MB → .*MB.*homeassistant\/www/);
   });
   await check('a file that is not Sweet Home shows an error', async () => {
     await setModel('homeassistant/www/zly.sh3d');

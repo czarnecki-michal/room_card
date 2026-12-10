@@ -138,8 +138,8 @@ karty SD) – dla RPi używaj przełącznika pomocnika i blueprintu.
 
 **Nie widzisz nowych funkcji po aktualizacji?** Przeglądarka i aplikacja HA
 mocno trzymają stary plik karty w pamięci podręcznej. Sprawdź wersję: w
-edytorze karty, w prawym górnym rogu (np. `v0.6.0`), albo w konsoli
-przeglądarki (napis `FLOORPLAN-CARD 0.6.0`). Jeśli jest starsza:
+edytorze karty, w prawym górnym rogu (np. `v0.6.1`), albo w konsoli
+przeglądarki (napis `FLOORPLAN-CARD 0.6.1`). Jeśli jest starsza:
 HACS → Floorplan Card → ⋮ → **Redownload**. Potem zrób twarde odświeżenie
 (Ctrl+Shift+R). W aplikacji mobilnej: Ustawienia → Companion app →
 Debugowanie → **Wyczyść pamięć podręczną ramek**.
@@ -161,6 +161,16 @@ Debugowanie → **Wyczyść pamięć podręczną ramek**.
 6. Dodaj encje i przeciągnij ich ikony w miejsca, gdzie stoją. Opcjonalnie
    ustaw nazwę i ikonę.
 7. Zapisz kartę.
+
+**Plik nie chce się wrzucić?** Home Assistant przyjmuje w jednym uploadzie
+pliki do ok. 16 MB. Sweet Home zapisuje modele bez kompresji, więc plik z
+kilkoma dokładnymi meblami łatwo ma 25–30 MB. Masz dwa wyjścia:
+- w edytorze karty kliknij **🗜 Zmniejsz plik .sh3d** i wskaż plik. Karta
+  skompresuje go w przeglądarce (z 28 MB zrobiło się 9 MB) i zapisze w
+  pobranych plikach pod tą samą nazwą. Treść się nie zmienia, Sweet Home
+  otwiera go jak wcześniej;
+- albo wrzuć plik inaczej: dodatek **Samba share** (folder `config\www` w
+  Eksploratorze) albo **Studio Code Server** (przeciągnij plik do `www`).
 
 Z tego jednego pliku karta rysuje plan 2D i buduje widok 3D. Po zmianie
 mieszkania w Sweet Home wystarczy podmienić plik w `www`. Encje, nazwy pokoi i

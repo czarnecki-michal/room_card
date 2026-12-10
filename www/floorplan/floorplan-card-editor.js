@@ -5,6 +5,7 @@ import { moduleFor } from './modules/registry.js';
 import { fetchSegments, vacuumRooms } from './modules/vacuum.js';
 import { CARD_VERSION } from './version.js';
 import { temperatureEntities } from './rooms.js';
+import { compressSh3d } from './sh3d-compress.js';
 
 // ---- pure config helpers (never mutate their input) ----
 
@@ -117,6 +118,9 @@ const STYLE = `
   .bar { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:12px; }
   .model { display:flex; flex-direction:column; gap:4px; flex:1; min-width:240px; font-size:.85rem; }
   .model b { font-weight:500; }
+  .shrink { display:inline-flex; align-items:center; gap:6px; padding:5px 12px; border-radius:16px; cursor:pointer;
+            background: rgba(255,255,255,.1); font-size:.85rem; }
+  .shrink input { display:none; }
   .status { opacity:.7; font-size:.9rem; }
   .ver { margin-left:auto; opacity:.45; font-size:.75rem; }
   .opt { display:flex; align-items:center; gap:8px; font-size:.9rem; cursor:pointer; }
@@ -258,6 +262,9 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-card-ed
         <p class="hint">W dodatku File editor wrzuć plik do folderu <b>homeassistant/www/</b> (ikona folderu → www → Upload)
           i wpisz tu jego ścieżkę albo samą nazwę. Z tego pliku karta rysuje plan 2D i bliźniaka 3D; po zmianie modelu
           w Sweet Home wystarczy podmienić plik.</p>
+        <p class="hint">Plik nie chce się wrzucić? Home Assistant przyjmuje pliki do ok. 16 MB, a Sweet Home zapisuje
+          modele bez kompresji. <label class="shrink"><input type="file" class="shrink-file" accept=".sh3d,application/zip">🗜 Zmniejsz plik .sh3d</label>
+          <span class="shrink-status">${escapeHtml(this._shrinkStatus || '')}</span></p>
         <p><span class="status">${escapeHtml(this._status || summary)}</span>
           ${this._error ? `<span class="error">${escapeHtml(this._error)}</span>` : ''}</p>
         ${plan ? `<div class="preview">${renderPlanSvg(plan)}</div>
@@ -327,6 +334,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-card-ed
 
     _bind() {
       const root = this.shadowRoot;
+      root.querySelector('.shrink-file').addEventListener('change', (e) => this._shrink(e.target.files[0]));
       root.querySelector('.opt-model').addEventListener('change', (e) => {
         this._fire(setModel(this._config, e.target.value), false);
         this._loadPlan();
@@ -465,6 +473,33 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-card-ed
     _highlight(i, on) {
       const badge = this.shadowRoot.querySelector(`.drag-badge[data-i="${i}"]`);
       if (badge) badge.classList.toggle('hl', on);
+    }
+
+    // Recompresses a .sh3d in the browser and downloads the smaller copy (same name), ready to upload.
+    async _shrink(file) {
+      if (!file) return;
+      const say = (t) => {
+        this._shrinkStatus = t;
+        const el = this.shadowRoot.querySelector('.shrink-status');
+        if (el) el.textContent = t;
+      };
+      const mb = (n) => `${(n / 1048576).toFixed(1)} MB`;
+      try {
+        say('Kompresowanie…');
+        const out = await compressSh3d(await file.arrayBuffer(), {
+          onProgress: (i, n) => say(`Kompresowanie… ${Math.round((i / n) * 100)}%`),
+        });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([out], { type: 'application/octet-stream' }));
+        a.download = file.name;
+        this.shadowRoot.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+        say(`${mb(file.size)} → ${mb(out.byteLength)}. Zapisano ${file.name} w pobranych plikach: wrzuć go do homeassistant/www/.`);
+      } catch (err) {
+        say(`Nie udało się: ${err.message}`);
+      }
     }
 
     _renderAdd() {
