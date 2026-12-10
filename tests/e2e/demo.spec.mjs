@@ -477,11 +477,14 @@ try {
     const sNum = async () => Number((await scale()).split(',')[0]);
     const before = await sNum();
     await card(page, '.rlabel').filter({ hasText: 'Salon' }).click();
-    await page.waitForTimeout(120);
-    const mid = await sNum();
-    await page.waitForTimeout(800);
+    const seen = [];
+    for (let i = 0; i < 25; i++) {
+      seen.push(await sNum());
+      await page.waitForTimeout(40);
+    }
+    await page.waitForTimeout(300);
     const inRoom = await sNum();
-    assert.ok(mid > before && mid < inRoom, `eased: ${before} -> ${mid} -> ${inRoom}`);
+    assert.ok(seen.some((x) => x > before + 0.01 && x < inRoom - 0.01), `eased: ${before} -> ${seen.join(' ')} -> ${inRoom}`);
     assert.ok(inRoom > before * 1.3, `${before} -> ${inRoom}`);
     assert.ok(await card(page, 'button.badge[data-entity="climate.salon"]').isVisible());
     assert.ok(await card(page, 'button.badge[data-entity="light.salon"]').isVisible());
