@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
+const { chromium, devices } = require('playwright');
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const shots = process.argv[2] || null;
 const DIST = process.env.DIST ? (await import('node:fs')).readFileSync(path.join(root, 'dist/floorplan-card.js'), 'utf8') : null;
@@ -721,6 +721,31 @@ try {
         assert.ok(!overlap, `toolbar items overlap: ${JSON.stringify([a, b])}`);
       }
     }
+    await pg.close();
+  });
+  await check('full screen on a phone keeps the toolbar clear of the status bar', async () => {
+    const pg = await browser.newPage({ ...devices['iPhone 13'] });
+    await pg.route((u) => new URL(u).pathname === '/local/twin-test.sh3d', (r) => r.fulfill({ path: twinFile }));
+    if (DIST) {
+      const twinDist = (await import('node:fs')).readFileSync(path.join(root, 'dist/floorplan-twin.js'), 'utf8');
+      await pg.route('**/www/floorplan/floorplan-twin.js*', (r) => r.fulfill({ body: twinDist, contentType: 'text/javascript' }));
+      await useDist(pg);
+    }
+    await pg.goto(`${base}?model=twin-test.sh3d&mode=3d`);
+    await card(pg, '.stage.istwin').waitFor({ timeout: 10000 });
+    await card(pg, '.fs-btn').tap();
+    await card(pg, 'ha-card.fs').waitFor();
+    const top = await card(pg, '.topbar').evaluate((t) => t.getBoundingClientRect().top);
+    assert.ok(top >= 28, `toolbar at ${top}px`);
+    await card(pg, '.v-level[data-level="low"]').tap();
+    assert.equal(await card(pg, '.v-level.on').getAttribute('data-level'), 'low', 'the toolbar takes taps');
+    await card(pg, '.fs-btn').tap();
+    await pg.close();
+  });
+  await check('a 2D card shows only the plan', async () => {
+    const pg = await browser.newPage({ viewport: { width: 380, height: 800 } });
+    await pg.route((u) => new URL(u).pathname === '/local/twin-test.sh3d', (r) => r.fulfill({ path: twinFile }));
+    await useDist(pg);
     await pg.goto(`${base}?model=twin-test.sh3d&mode=2d`);
     await card(pg, 'svg.plan').waitFor({ timeout: 10000 });
     assert.equal(await card(pg, '.v-mode').count(), 0);

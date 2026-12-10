@@ -404,7 +404,7 @@ var init_registry = __esm({
 var CARD_VERSION;
 var init_version = __esm({
   "www/floorplan/version.js"() {
-    CARD_VERSION = "0.8.0";
+    CARD_VERSION = "0.8.1";
   }
 });
 
@@ -3521,6 +3521,16 @@ var CARD_STYLE = `
   .fs-dialog { padding:0; border:0; margin:0; width:100vw; height:100vh; height:100dvh; max-width:100vw; max-height:100vh;
                max-height:100dvh; background: var(--ha-card-background, #1b2027); color:inherit; overflow:hidden; }
   .fs-dialog::backdrop { background:#000; }
+  /* Phones: keep clear of the status bar, notch and home bar (the app's own insets where it sets them),
+     and on touch screens leave a finger's room at the top even when the system reports no inset. */
+  .fs-dialog { box-sizing:border-box;
+    padding: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px))
+             max(env(safe-area-inset-right, 0px), var(--safe-area-inset-right, 0px))
+             max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px))
+             max(env(safe-area-inset-left, 0px), var(--safe-area-inset-left, 0px)); }
+  @media (pointer: coarse) {
+    .fs-dialog { padding-top: max(28px, env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px)); }
+  }
   ha-card.fs { height:100%; border-radius:0; display:flex; flex-direction:column; margin:0; }
   ha-card.fs .stage { flex:1; min-height:0; aspect-ratio:auto; overflow:hidden; container-type:size; }
   ha-card.fs .stage:not(.istwin) .scene { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
