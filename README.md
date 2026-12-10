@@ -57,7 +57,9 @@ otwierają popup z paskiem „teraz gra” i ostatnio odtwarzanymi playlistami.
   Ściany zatrzymują światło, nawet przycięte. Suwak ☀ obok przycisków ścian
   ustawia jasność ręcznie (do testów), a **Auto** wraca do słońca.
   `daylight: false` wyłącza zmianę światła (zawsze dzień).
-  Całe mieszkanie pokazuje same pokoje: nazwę i temperaturę. **Klik w pokój**
+  Całe mieszkanie pokazuje sam model, bez etykiet. Pokój pod kursorem (albo
+  palcem) podświetla się, a przy wejściu na chwilę pojawia się podpowiedź
+  „Dotknij pokoju, żeby zobaczyć urządzenia”. **Klik w pokój**
   (w podłogę albo w nazwę) płynnie podlatuje kamerą do pokoju. Dopiero wtedy
   widać jego urządzenia, a ikony działają jak w 2D. **← Mieszkanie** albo klik
   poza mieszkaniem wraca do całości. Włączone światła z HA świecą w scenie w
@@ -175,8 +177,8 @@ karty SD) – dla RPi używaj przełącznika pomocnika i blueprintu.
 
 **Nie widzisz nowych funkcji po aktualizacji?** Przeglądarka i aplikacja HA
 mocno trzymają stary plik karty w pamięci podręcznej. Sprawdź wersję: w
-edytorze karty, w prawym górnym rogu (np. `v0.11.3`), albo w konsoli
-przeglądarki (napis `FLOORPLAN-CARD 0.11.3`). Jeśli jest starsza:
+edytorze karty, w prawym górnym rogu (np. `v0.12.0`), albo w konsoli
+przeglądarki (napis `FLOORPLAN-CARD 0.12.0`). Jeśli jest starsza:
 HACS → Floorplan Card → ⋮ → **Redownload**. Potem zrób twarde odświeżenie
 (Ctrl+Shift+R). W aplikacji mobilnej: Ustawienia → Companion app →
 Debugowanie → **Wyczyść pamięć podręczną ramek**.

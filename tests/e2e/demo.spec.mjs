@@ -33,6 +33,21 @@ async function waitServer() {
   throw new Error('server did not start');
 }
 
+// Screen point of a room's middle in the 3D view, and a tap there.
+async function roomPoint(pg, name) {
+  return pg.evaluate((name) => {
+    const c = document.querySelector('floorplan-card');
+    const r = c._plan.rooms.find((x) => x.name && x.name.startsWith(name));
+    const p = c._twin.api.project(r.center[0], r.center[1], 0);
+    const b = c.shadowRoot.querySelector('.stage').getBoundingClientRect();
+    return { x: b.left + p.x, y: b.top + p.y };
+  }, name);
+}
+async function clickRoom(pg, name) {
+  const pt = await roomPoint(pg, name);
+  await pg.mouse.click(pt.x, pt.y);
+}
+
 let failed = 0;
 async function check(name, fn) {
   try { await fn(); console.log(`ok - ${name}`); }
@@ -619,25 +634,19 @@ try {
     assert.ok(await card(twin, '.stage.istwin').count() === 1);
     assert.equal(twinFetches, fetchesBefore, 'the twin reuses the bytes the plan was read from');
     assert.equal(await card(twin, '.view-ctl .v-mode').innerText(), '2D');
-    // The whole flat: room tags (with temperatures) over the model, no device icons.
-    const tags = () => card(twin, '.rlabel').evaluateAll((els) => els.filter((e) => e.getClientRects().length).map((e) => e.textContent));
-    assert.ok((await tags()).some((t) => /^Salon\s*20,4°/.test(t)), String(await tags()));
+    // The whole flat: the model alone (no room tags, no device icons) and a hint to tap a room.
+    assert.equal(await card(twin, '.rlabel').evaluateAll((els) => els.filter((e) => e.getClientRects().length).length), 0);
     assert.equal(await card(twin, '.scene > .badge').evaluateAll((els) => els.filter((e) => e.getClientRects().length).length), 0);
-    // Tags never cover each other.
-    const tagRects = await card(twin, '.rlabel').evaluateAll((els) => els
-      .filter((e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden')
-      .map((e) => e.getBoundingClientRect().toJSON()));
-    for (let i = 0; i < tagRects.length; i++) {
-      for (let j = i + 1; j < tagRects.length; j++) {
-        const a = tagRects[i];
-        const b = tagRects[j];
-        assert.ok(!(a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1), 'room tags overlap');
-      }
-    }
+    assert.match(await card(twin, '.room-hint').innerText(), /Dotknij pokoju/);
+    // The mouse over a room lights its floor up.
+    const salon = await roomPoint(twin, 'Salon');
+    await twin.mouse.move(salon.x, salon.y);
+    await twin.waitForFunction(() => document.querySelector('floorplan-card')._twin.api.info().highlight);
+    await twin.mouse.move(2, 2);
     const camPos = () => twin.evaluate(() => document.querySelector('floorplan-card')._twin.api.cameraState());
     const home = await camPos();
-    // Tapping a room tag flies the camera in; then its devices appear at projected points.
-    await card(twin, '.rlabel').filter({ hasText: 'Salon' }).click();
+    // Tapping a room flies the camera in; then its devices appear at projected points.
+    await clickRoom(twin, 'Salon');
     await twin.waitForTimeout(1100);
     const near = await camPos();
     assert.ok(near.distance < home.distance * 0.8, `${home.distance} -> ${near.distance}`);

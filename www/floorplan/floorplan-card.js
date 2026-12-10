@@ -76,6 +76,15 @@ const CARD_STYLE = `
                           font:600 11px/1.45 system-ui, sans-serif; white-space:nowrap; transition: opacity .2s; }
   @container (max-width: 520px) { .stage.istwin .rlabel { font-size:10px; padding:0 5px; } }
   .stage.istwin .rlabel.behind { display:none; }
+  /* 3D: no room tags (rooms are plain to see); a hint says they can be tapped. */
+  .stage.istwin .rlabel { display:none; }
+  .room-hint { display:none; position:absolute; left:50%; bottom:14px; transform:translateX(-50%); z-index:2; pointer-events:none;
+               padding:7px 14px; border-radius:999px; background:rgba(16,20,26,.75); color:#e6e9ee; white-space:nowrap;
+               -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); border:1px solid rgba(255,255,255,.12);
+               font:500 12px system-ui, sans-serif; transition: opacity .6s ease, transform .6s ease; }
+  .room-hint::before { content:'👆 '; }
+  .stage.istwin:not(.focused) .room-hint { display:block; }
+  .room-hint.gone { opacity:0; transform: translate(-50%, 8px); }
   /* A tag that would cover a bigger room's tag gives way (the room stays tappable on its floor). */
   .stage.istwin .rlabel.crowded { visibility:hidden; }
   .badge.anim-spin ha-icon { animation: fp-spin 1.4s linear infinite; }
@@ -426,7 +435,6 @@ class FloorplanCard extends HTMLElement {
 
   _render() {
     const stage = this.shadowRoot.querySelector('.stage');
-    this._roomAreas = null;
     this._clearGroups();
     this._twinShown = false;
     if (this._twin && (!this._model || this._twin.url !== this._model.url)) this._disposeTwin();
@@ -609,8 +617,36 @@ class FloorplanCard extends HTMLElement {
     if (modeBtn) modeBtn.textContent = is3d ? '2D' : '3D';
     if (ctl) ctl.querySelectorAll('.v-level').forEach((b) => b.classList.toggle('on', b.dataset.level === v.level));
     this._layoutGroups();
-    if (is3d) this._showTwin(stage);
-    else if (this._twinShown) this._hideTwin();
+    if (is3d) {
+      const entering = !this._twinShown;
+      this._showTwin(stage);
+      if (entering && !this._focus && this._twin && this._twin.loaded) this._showRoomHint(stage);
+    } else if (this._twinShown) this._hideTwin();
+  }
+
+  // The room under the pointer lights up while the whole flat is shown: rooms are what you tap.
+  _hoverRoom(pt) {
+    const t = this._twin;
+    if (!t || !t.api || !t.api.highlightRoom) return;
+    const id = !this._focus && pt ? roomAt(this._plan.rooms, pt.x, pt.y, 0) : null;
+    const room = id && this._plan.rooms.find((r) => r.id === id);
+    t.api.highlightRoom(room ? room.points : null);
+    const canvas = t.host.querySelector('canvas');
+    if (canvas) canvas.style.cursor = room ? 'pointer' : '';
+  }
+
+  // A short hint when the whole flat appears in 3D: tap a room to see its devices.
+  _showRoomHint(stage) {
+    let hint = stage.querySelector('.room-hint');
+    if (!hint) {
+      hint = document.createElement('div');
+      hint.className = 'room-hint';
+      hint.textContent = 'Dotknij pokoju, żeby zobaczyć urządzenia';
+      stage.appendChild(hint);
+    }
+    hint.classList.remove('gone');
+    clearTimeout(this._hintTimer);
+    this._hintTimer = setTimeout(() => hint.classList.add('gone'), 3500);
   }
 
   // Flies into a room (its devices appear) or, with null, back out to the whole flat.
@@ -618,6 +654,9 @@ class FloorplanCard extends HTMLElement {
     if ((id || null) === (this._focus || null)) return;
     this._focus = id || null;
     if (this._twin) this._twin.focus = this._focus;
+    if (this._twin && this._twin.api && this._twin.api.highlightRoom) this._twin.api.highlightRoom(null);
+    const hint = this.shadowRoot.querySelector('.room-hint');
+    if (hint) hint.classList.add('gone');
     const t = this._twin;
     const room = id && this._plan.rooms.find((r) => r.id === id);
     if (t && t.api) {
@@ -669,10 +708,17 @@ class FloorplanCard extends HTMLElement {
           shadows: this._config.twin_shadows !== false,
           onFrame: () => t.owner && t.owner._placeTwinBadges(),
           onPick: (pt) => t.owner && t.owner._focusRoom(pt ? roomAt(t.owner._plan.rooms, pt.x, pt.y, 0) : null),
+          onHover: (pt) => t.owner && t.owner._hoverRoom(pt),
           onStatus: (s) => {
             if (s.phase === 'models') status.textContent = `Modele mebli: ${s.done}/${s.total}`;
             else if (s.phase === 'download') status.textContent = 'Pobieranie modelu…';
-            else if (s.phase === 'done') status.textContent = '';
+            else if (s.phase === 'done') {
+              status.textContent = '';
+              t.loaded = true;
+              const o = t.owner;
+              const st = o && o.shadowRoot.querySelector('.stage');
+              if (o && st && !o._focus && o._viewState().mode === '3d') o._showRoomHint(st);
+            }
             else if (s.phase === 'objects') status.textContent = `Obiekty 3D: ${s.errors.join('; ')}`;
           },
         });
@@ -721,51 +767,6 @@ class FloorplanCard extends HTMLElement {
       if (!p) continue;
       btn.style.left = `${p.x.toFixed(1)}px`;
       btn.style.top = `${p.y.toFixed(1)}px`;
-    }
-    const cut = (this._plan.wallHeight || 250) * (WALL_LEVELS[this._viewState().level] || 1);
-    for (const tag of this.shadowRoot.querySelectorAll('.rlabel')) {
-      const p = t.api.project(Number(tag.dataset.x), Number(tag.dataset.y), cut + 15);
-      tag.classList.toggle('behind', !p);
-      if (!p) continue;
-      tag.style.left = `${p.x.toFixed(1)}px`;
-      tag.style.top = `${p.y.toFixed(1)}px`;
-    }
-    this._declutterTags();
-  }
-
-  // Room tags never cover each other: bigger rooms first; a smaller room's tag moves up or down
-  // a little, or hides when there is no room for it.
-  _declutterTags() {
-    const tags = [...this.shadowRoot.querySelectorAll('.stage.istwin:not(.focused) .rlabel:not(.behind)')];
-    if (!tags.length) return;
-    if (!this._roomAreas) {
-      this._roomAreas = new Map((this._plan.rooms || []).map((r) => {
-        let a = 0;
-        r.points.forEach(([x1, y1], i) => {
-          const [x2, y2] = r.points[(i + 1) % r.points.length];
-          a += x1 * y2 - x2 * y1;
-        });
-        return [r.id, Math.abs(a / 2)];
-      }));
-    }
-    tags.sort((a, b) => (this._roomAreas.get(b.dataset.roomId) || 0) - (this._roomAreas.get(a.dataset.roomId) || 0));
-    const placed = [];
-    const hits = (r) => placed.some((q) => r.left < q.right + 2 && q.left < r.right + 2 && r.top < q.bottom + 1 && q.top < r.bottom + 1);
-    for (const tag of tags) {
-      tag.classList.remove('crowded');
-      tag.style.marginTop = '';
-      const base = tag.getBoundingClientRect();
-      let rect = null;
-      for (const dy of [0, -(base.height + 2), base.height + 2]) {
-        const r = { left: base.left, right: base.right, top: base.top + dy, bottom: base.bottom + dy };
-        if (!hits(r)) {
-          rect = r;
-          if (dy) tag.style.marginTop = `${dy}px`;
-          break;
-        }
-      }
-      if (rect) placed.push(rect);
-      else tag.classList.add('crowded');
     }
   }
 
