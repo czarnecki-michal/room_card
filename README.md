@@ -60,7 +60,13 @@ otwierają popup z paskiem „teraz gra” i ostatnio odtwarzanymi playlistami.
   Całe mieszkanie pokazuje same pokoje: nazwę i temperaturę. **Klik w pokój**
   (w podłogę albo w nazwę) płynnie podlatuje kamerą do pokoju. Dopiero wtedy
   widać jego urządzenia, a ikony działają jak w 2D. **← Mieszkanie** albo klik
-  poza mieszkaniem wraca do całości. Włączone światła z HA świecą w scenie w
+  poza mieszkaniem wraca do całości.
+  W pokoju przy każdej ikonie pojawia się mały dymek ze stanem urządzenia i
+  jednym szybkim przyciskiem: przy głośniku co gra i play/pauza, przy
+  świetle przełącznik, przy termostacie temperatura z −/+, przy oczyszczaczu
+  PM2.5, przy zmywarce postęp. Dymki układają się tak, żeby nie zasłaniały
+  się nawzajem ani ikon. Klik w nazwę otwiera pełny popup. `bubbles: false`
+  wyłącza dymki. Włączone światła z HA świecą w scenie w
   swoim kolorze. Bez pliku `.sh3d` (stary `plan_data` / `plan.json`) karta ma
   tylko widok 2D.
   three.js jest w osobnym pliku `floorplan-twin.js` (~600 kB, HACS pobiera go
@@ -175,8 +181,8 @@ karty SD) – dla RPi używaj przełącznika pomocnika i blueprintu.
 
 **Nie widzisz nowych funkcji po aktualizacji?** Przeglądarka i aplikacja HA
 mocno trzymają stary plik karty w pamięci podręcznej. Sprawdź wersję: w
-edytorze karty, w prawym górnym rogu (np. `v0.10.0`), albo w konsoli
-przeglądarki (napis `FLOORPLAN-CARD 0.10.0`). Jeśli jest starsza:
+edytorze karty, w prawym górnym rogu (np. `v0.11.0`), albo w konsoli
+przeglądarki (napis `FLOORPLAN-CARD 0.11.0`). Jeśli jest starsza:
 HACS → Floorplan Card → ⋮ → **Redownload**. Potem zrób twarde odświeżenie
 (Ctrl+Shift+R). W aplikacji mobilnej: Ustawienia → Companion app →
 Debugowanie → **Wyczyść pamięć podręczną ramek**.
@@ -284,6 +290,7 @@ entities:
 | `entities[].room` | id pokoju, do którego należy ikona w 3D (domyślnie pokój, w którym stoi) |
 | `daylight` | `false`: widok 3D zawsze w świetle dziennym (domyślnie według `sun.sun`) |
 | `objects` | obiekty 3D dodane w karcie: `[{ name, model, x, y, angle, width, depth, height, elevation }]` (ustawia je edytor; wymiary w cm, kąt w stopniach) |
+| `bubbles` | `false` wyłącza dymki ze stanem przy ikonach w pokoju w 3D |
 | `twin_shadows` | `false` wyłącza cienie w 3D (szybciej na słabych tabletach) |
 | `twin_script` | własny adres `floorplan-twin.js`, gdy nie leży obok pliku karty |
 | `entities[].z` | wysokość ikony nad podłogą w 3D, w cm (domyślnie `110`) |
