@@ -3,13 +3,13 @@
 // /local/floorplan/floorplan-card.js as a "JavaScript module" dashboard resource.
 import { renderPlanSvg, viewBox, toPercent, escapeHtml } from './plan-render.js';
 import { moduleFor } from './modules/registry.js';
-import { wallPieces, faceShade, orbitFit, fitView, WALL_LEVELS, LEVEL_NAMES } from './plan3d.js';
+import { WALL_LEVELS, LEVEL_NAMES } from './plan3d.js';
 import { CARD_VERSION } from './version.js';
 import { badgeLabelSide } from './labels.js';
-import { furnitureBoxes } from './furniture.js';
 import { clusterPoints, ringPositions, ringRadius, springStep } from './cluster.js';
 import { placePopover } from './popover.js';
 import { roomAt, temperatureText } from './rooms.js';
+import { loadModel, modelUrl, configModel, withRoomNames } from './model-loader.js';
 import { miniPlayerRows } from './mini-player.js';
 import './modules/speaker.js';
 import { lightModule } from './modules/light.js';
@@ -18,13 +18,6 @@ import './modules/climate.js';
 import './modules/air.js';
 
 const HOLD_MS = 500;
-
-// Muted colours for furniture boxes in 3D (a piece's own Sweet Home colour wins).
-const FURNITURE_COLORS = {
-  bed: '#c9b9a6', sofa: '#7f91a8', armchair: '#7f91a8', chair: '#7d7368', desk: '#b59a7a', table: '#b59a7a',
-  storage: '#d6d0c6', bath: '#e8eef2', shower: '#dfe8ee', toilet: '#eef2f5', sink: '#e8eef2', appliance: '#c9cfd4',
-  hob: '#2b2f33', tv: '#23272c', plant: '#6f9a63', radiator: '#e3e6e8', rug: '#7d6a5a', lamp: '#f2d48a', other: '#a9a39a',
-};
 
 const CARD_STYLE = `
   :host { display:block; }
@@ -66,24 +59,12 @@ const CARD_STYLE = `
   .badge.lbl-right .lbl { top:50%; left:100%; transform:translateY(-50%); margin:0 0 0 4px; }
   .badge.lbl-left .lbl { top:50%; left:auto; right:100%; transform:translateY(-50%); margin:0 4px 0 0; }
   .rlabel { display:none; }
-  .stage.is3d svg .labels { display:none; }
-  .stage.is3d .rlabel { display:block; position:absolute; transform-origin:0 0; pointer-events:auto; cursor:pointer;
-                        transform: translateZ(var(--lab-lift,2px)) rotateZ(calc(-1 * var(--rot,0deg))) rotateX(calc(-1 * var(--tilt,50deg))) scale(var(--bs,1)) translate(-50%,-100%);
-                        padding:2px 8px; border-radius:9px; background:rgba(20,24,30,.72); color:rgba(255,255,255,.82);
-                        font:600 12px/1.4 system-ui, sans-serif; letter-spacing:.3px; white-space:nowrap; }
-  /* In 3D the label sits on top of the icon: below it, it would sink into furniture. */
-  .stage.is3d .badge .lbl, .stage.is3d .badge.lbl-above .lbl, .stage.is3d .badge.lbl-right .lbl, .stage.is3d .badge.lbl-left .lbl {
-                top:auto; bottom:100%; left:50%; right:auto; transform:translateX(-50%) translateZ(1px); margin:0 0 3px; }
-  /* Its own 3D plane: as overflow of the icon, Chromium's depth sort could drop it behind the walls. */
-  .stage.is3d .scene > .badge { transform-style:preserve-3d; }
   .rlabel .t { margin-left:6px; color:#ffcf9a; font-weight:700; }
   .rlabel .t:empty { display:none; }
   .room-temp { fill:#ffcf9a; font-weight:700; text-anchor:middle; dominant-baseline:middle; pointer-events:none; }
   /* 3D: the whole flat shows rooms (name, temperature); a tapped room zooms in and shows its devices. */
-  .stage.is3d:not(.focused) .scene > .badge, .stage.istwin:not(.focused) .scene > .badge,
-  .stage.focused .scene > .badge.out, .stage.is3d:not(.focused) .gplate, .stage.istwin:not(.focused) .gplate { display:none; }
+  .stage.istwin:not(.focused) .scene > .badge, .stage.focused .scene > .badge.out, .stage.istwin .gplate { display:none; }
   .stage.focused .rlabel, .stage.focused.istwin .rlabel { display:none; }
-  .stage.is3d .room { cursor:pointer; }
   .view-ctl .v-back { display:none; }
   .stage.focused .view-ctl .v-back { display:inline-block; }
   .stage.istwin .rlabel { display:block; position:absolute; transform:translate(-50%,-100%); pointer-events:auto; cursor:pointer;
@@ -98,12 +79,10 @@ const CARD_STYLE = `
   @keyframes fp-wiggle { 0%,100% { transform: rotate(-10deg); } 50% { transform: rotate(10deg); } }
   .badge.selected { outline:3px solid #ffd166; outline-offset:2px; }
   .gplate { position:absolute; transform:translate(-50%,-50%); pointer-events:none; z-index:1; }
-  .stage.is3d .gplate { transform-origin:0 0;
-        transform: translateZ(var(--lift,30px)) rotateZ(calc(-1 * var(--rot,0deg))) rotateX(calc(-1 * var(--tilt,50deg))) translate(-50%, calc(-50% - 19px)); }
   .gplate svg.goo { position:absolute; left:0; top:0; overflow:visible; }
   svg.goo g { fill: #3a4657; transition: fill .3s ease; }
   svg.goo g.active { fill: var(--primary-color, #4fa3ff); }
-  .gplate > .badge, .stage.is3d .gplate > .badge, .gplate > .badge:hover, .stage.is3d .gplate > .badge:hover {
+  .gplate > .badge, .gplate > .badge:hover {
         margin:0; pointer-events:auto; transform-origin:50% 50%; transform: translate(-50%,-50%) scale(var(--gs,1));
         transition: background .2s ease, color .2s ease; }
   .gplate > .badge.in-group.hidden { pointer-events:none; }
@@ -133,11 +112,9 @@ const CARD_STYLE = `
                         border:2px solid var(--primary-color, #4fa3ff); animation: fp-pulse 1.8s ease-out infinite; }
   @keyframes fp-pulse { from { transform:scale(1); opacity:.9; } to { transform:scale(1.9); opacity:0; } }
   .scene { position:relative; width:100%; }
-  .walls3d { display:none; }
   .view-ctl { position:absolute; top:8px; left:8px; display:flex; gap:6px; z-index:2; }
   .view-ctl .v3d { display:none; gap:4px; padding:3px; border-radius:12px; background:rgba(24,29,36,.85); }
-  .stage.is3d .view-ctl .v3d, .stage.istwin .view-ctl .v3d { display:flex; }
-  .view-ctl .v-twin.on { background: var(--primary-color, #4fa3ff); color:#fff; border-color:transparent; }
+  .stage.istwin .view-ctl .v3d { display:flex; }
   /* Digital twin: the three.js canvas under the badges, which follow the projected points. */
   .twin-host { display:none; }
   .stage.istwin { aspect-ratio: var(--ar); overflow:hidden; touch-action:none;
@@ -147,7 +124,7 @@ const CARD_STYLE = `
   .twin-host canvas { display:block; width:100%; height:100%; cursor:grab; }
   .twin-host canvas:active { cursor:grabbing; }
   .stage.istwin .scene { position:absolute; inset:0; pointer-events:none; }
-  .stage.istwin .scene > svg, .stage.istwin .walls3d { display:none; }
+  .stage.istwin .scene > svg { display:none; }
   .stage.istwin .scene > .badge { pointer-events:auto; }
   .stage.istwin .badge.behind { display:none; }
   .twin-status { position:absolute; left:50%; bottom:12px; transform:translateX(-50%); padding:5px 12px; border-radius:12px;
@@ -158,29 +135,6 @@ const CARD_STYLE = `
   .view-ctl .v3d button { border:0; background:none; padding:5px 8px; border-radius:9px; }
   .view-ctl .v3d button.on { background: var(--primary-color, #4fa3ff); color:#fff; }
   .view-ctl .v-mode { min-width:40px; }
-  .stage.is3d { aspect-ratio: var(--ar); overflow:hidden; perspective:1800px; perspective-origin:50% 50%; touch-action:none;
-                background: radial-gradient(ellipse at 50% 40%, #232b35, #15191f 75%); cursor:grab; }
-  .stage.is3d.dragging { cursor:grabbing; }
-  @media (max-width: 600px) { .stage.is3d { aspect-ratio: 0.95; } }
-  .stage.is3d .scene { position:absolute; left:0; top:var(--top,0); transform-style:preserve-3d; transform-origin:50% 50%;
-                       transform: translate(var(--tx,0), var(--ty,0)) scale(var(--s,1)) rotateX(var(--tilt,50deg)) rotateZ(var(--rot,0deg)); }
-  .stage.is3d svg.plan { background:transparent; overflow:visible; }
-  .stage.is3d .walls3d { display:block; position:absolute; inset:0; transform-style:preserve-3d; pointer-events:none; }
-  .face { position:absolute; transform-origin:0 0; }
-  .face.side { --fc:#aeb8c3; background: var(--fc); }
-  .face.top { background:#eef2f6; }
-  .face.furn { background: var(--fc); }
-  .face.furn.top { background: color-mix(in srgb, var(--fc), #fff 12%); }
-  /* Side shading from the camera angle, all in CSS (same formula as faceShade in plan3d.js):
-     no per-frame JS and no filter layers while orbiting. */
-  .css-shade .face.side { background: color-mix(in srgb, var(--fc),
-        #000 calc((0.45 - 0.4 * max(0, cos(var(--n, 0rad) + var(--rot, 0deg) + 135deg))) * 100%)); }
-  .face.glass { background: rgba(127,178,229,.32); border-top:1px solid rgba(190,220,255,.5); }
-  /* backdrop-filter would flatten the whole 3D scene in Chromium */
-  .stage.is3d .badge { margin:-38px 0 0 -19px; transform-origin:50% 100%; backdrop-filter:none; -webkit-backdrop-filter:none;
-                       transition: background .2s ease, color .2s ease;
-                       transform: translateZ(var(--lift,30px)) rotateZ(calc(-1 * var(--rot,0deg))) rotateX(calc(-1 * var(--tilt,50deg))) scale(var(--bs,1)); }
-  .stage.is3d .badge:hover { transform: translateZ(var(--lift,30px)) rotateZ(calc(-1 * var(--rot,0deg))) rotateX(calc(-1 * var(--tilt,50deg))) scale(calc(1.08 * var(--bs,1))); }
   .empty { padding:24px 16px; text-align:center; color: var(--secondary-text-color, #9aa4b1); }
   .mini { display:flex; flex-direction:column; gap:6px; padding:8px; }
   .mini:empty { display:none; }
@@ -199,6 +153,7 @@ const CARD_STYLE = `
                background: rgba(255,255,255,.08); }
   .mini button.pp { background: var(--primary-color, #4fa3ff); color:#fff; }
   .error { padding:16px; color: var(--error-color, #ff6b6b); }
+  .loading { padding:40px 16px; text-align:center; color: var(--secondary-text-color, #9aa4b1); font-size:.9rem; }
   .debug { position:absolute; left:8px; bottom:8px; padding:4px 10px; border-radius:8px; font:12px monospace;
            background:rgba(0,0,0,.7); color:#ffd166; pointer-events:none; }
 `;
@@ -257,14 +212,23 @@ class FloorplanCard extends HTMLElement {
     const prev = this._config;
     this._config = { ...config, entities };
     this.maEntryId = config.ma_config_entry_id || null;
-    const source = config.plan_data || config.plan || null;
-    const prevSource = prev ? prev.plan_data || prev.plan || null : undefined;
-    if (this._plan && source === prevSource) {
+    const source = this._sourceKey(config);
+    if (this._basePlan && prev && source === this._sourceKey(prev)) {
+      // Same file: only names, entities or options changed.
+      this._plan = withRoomNames(this._basePlan, this._config);
       this._render();
       return;
     }
     this._plan = null;
+    this._basePlan = null;
     this._load();
+  }
+
+  // What the plan comes from: the Sweet Home file (model), or an older plan_data / plan.json.
+  _sourceKey(config) {
+    const model = configModel(config);
+    if (model) return `model:${modelUrl(model)}`;
+    return config.plan_data || config.plan || null;
   }
 
   set hass(hass) {
@@ -283,31 +247,48 @@ class FloorplanCard extends HTMLElement {
 
   async _load() {
     const config = this._config;
+    const key = this._sourceKey(config);
     this.shadowRoot.innerHTML = `<style>${CARD_STYLE}</style><ha-card><div class="stage"></div><div class="mini"></div></ha-card>`;
     this._miniKey = null;
     const card = this.shadowRoot.querySelector('ha-card');
-    if (config.plan_data) {
-      this._plan = config.plan_data;
-      this._render();
+    const fail = (msg) => {
+      if (this._sourceKey(this._config) !== key) return;
+      card.innerHTML = `<div class="error">${escapeHtml(msg)}</div>`;
+    };
+    let base = null;
+    const model = configModel(config);
+    if (model) {
+      const stage = card.querySelector('.stage');
+      stage.innerHTML = '<div class="loading">Wczytywanie modelu Sweet Home…</div>';
+      try {
+        this._model = await loadModel(model, {
+          onProgress: (i, n) => { stage.firstChild.textContent = `Pierwsze wczytanie modelu: meble ${i}/${n}…`; },
+        });
+      } catch (err) {
+        fail(err.message);
+        return;
+      }
+      base = this._model.plan;
+    } else if (config.plan_data) {
+      this._model = null;
+      base = config.plan_data;
+    } else if (config.plan) {
+      this._model = null;
+      try {
+        const res = await fetch(config.plan, { cache: 'no-cache' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        base = await res.json();
+      } catch (err) {
+        fail(`Nie udało się wczytać planu: ${config.plan} (${err.message})`);
+        return;
+      }
+    } else {
+      card.innerHTML = '<div class="empty">Podaj w edytorze karty plik modelu Sweet Home 3D (.sh3d).</div>';
       return;
     }
-    if (!config.plan) {
-      card.innerHTML = '<div class="empty">Wczytaj plan w edytorze karty (plik .sh3d z Sweet Home 3D).</div>';
-      return;
-    }
-    const url = config.plan;
-    let plan;
-    try {
-      const res = await fetch(url, { cache: 'no-cache' });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      plan = await res.json();
-    } catch (err) {
-      if (this._config !== config) return;
-      card.innerHTML = `<div class="error">Nie udało się wczytać planu: ${escapeHtml(url)} (${escapeHtml(err.message)})</div>`;
-      return;
-    }
-    if (this._config.plan !== url || this._config.plan_data) return; // config changed meanwhile
-    this._plan = plan;
+    if (this._sourceKey(this._config) !== key) return; // config changed meanwhile
+    this._basePlan = base;
+    this._plan = withRoomNames(base, this._config);
     this._render();
   }
 
@@ -315,13 +296,13 @@ class FloorplanCard extends HTMLElement {
     const stage = this.shadowRoot.querySelector('.stage');
     this._clearGroups();
     this._twinShown = false;
-    if (this._twin && this._twin.url !== this._config.twin) this._disposeTwin();
+    if (this._twin && (!this._model || this._twin.url !== this._model.url)) this._disposeTwin();
     this._vb = null;
     this._groupKey = null;
     const glows = this._config.entities
       .filter((c) => typeof moduleFor(c).glow === 'function')
       .map((c) => ({ id: c.entity, x: c.x, y: c.y }));
-    stage.innerHTML = `<div class="scene">${renderPlanSvg(this._furniturePlan(), { glows, furniture: this._config.furniture !== false })}<div class="walls3d"></div></div>`;
+    stage.innerHTML = `<div class="scene">${renderPlanSvg(this._furniturePlan(), { glows, furniture: this._config.furniture !== false })}</div>`;
     const scene = stage.querySelector('.scene');
     this._glows = [...stage.querySelectorAll('circle.glow')].map((circle) => {
       const grad = stage.querySelector(circle.getAttribute('fill').replace(/^url\((.*)\)$/, '$1'));
@@ -329,8 +310,7 @@ class FloorplanCard extends HTMLElement {
       return { circle, conf, stops: grad ? [...grad.querySelectorAll('stop')] : [], entity: circle.dataset.entity };
     });
     const vb = viewBox(this._plan);
-    this._fit = null;
-    // Room names in 3D: upright tags standing on the floor (the flat SVG text would lie upside down).
+    // Room names in 3D: tags over the model (the flat SVG text is for 2D).
     for (const lbl of stage.querySelectorAll('svg .room-label')) {
       const tag = document.createElement('div');
       tag.className = 'rlabel';
@@ -368,15 +348,8 @@ class FloorplanCard extends HTMLElement {
         if (room) this._roomPicker(room.dataset.roomId);
         return;
       }
-      const mode = this._viewState().mode;
-      if (mode === 'twin' && room && room.classList.contains('rlabel')) {
-        this._focusRoom(room.dataset.roomId);
-        return;
-      }
-      if (mode !== '3d' || !target || target.closest('.badge, .view-ctl, .gplate, .sel-toggle, .selbar')) return;
-      // 3D: tap a room to fly into it, tap outside the flat to fly back out.
-      if (room) this._focusRoom(room.dataset.roomId);
-      else if (this._focus) this._focusRoom(null);
+      // 3D: a room tag flies into the room (taps on the model itself come through onPick).
+      if (this._viewState().mode === '3d' && room && room.classList.contains('rlabel')) this._focusRoom(room.dataset.roomId);
     });
     this._selected = this._selected || new Set();
     this._bindSelection(stage);
@@ -385,21 +358,20 @@ class FloorplanCard extends HTMLElement {
     this._updateBadges();
   }
 
-  // ---- 2D / light 3D view ("Sims" walls: high / medium / low) ----
+  // ---- views: the 2D plan and the 3D twin ----
 
   _viewState() {
     if (!this._view) {
       let saved = {};
       try { saved = JSON.parse(localStorage.getItem('floorplan-card-view') || '{}'); } catch (e) { saved = {}; }
       const c = this._config;
+      const mode = saved.mode || c.view;
       this._view = {
-        mode: saved.mode || (['3d', 'twin'].includes(c.view) ? c.view : '2d'),
+        mode: mode === '3d' || mode === 'twin' ? '3d' : '2d',
         level: saved.level || (WALL_LEVELS[c.walls] ? c.walls : 'medium'),
-        rot: typeof saved.rot === 'number' ? saved.rot : -30,
-        tilt: typeof saved.tilt === 'number' ? saved.tilt : 50,
       };
     }
-    if (this._view.mode === 'twin' && !this._config.twin) this._view.mode = '3d';
+    if (this._view.mode === '3d' && !this._model) this._view.mode = '2d';
     return this._view;
   }
 
@@ -409,67 +381,76 @@ class FloorplanCard extends HTMLElement {
 
   _setupView(stage, vb) {
     this._vb = vb;
-    // The tilted view is wider than tall: give 3D at least a 5:4 frame.
+    // The 3D view gets at least a 5:4 frame.
     stage.style.setProperty('--ar', `${Math.max(vb.w / vb.h, 1.25).toFixed(3)}`);
     const ctl = document.createElement('div');
     ctl.className = 'view-ctl';
-    ctl.innerHTML = `<button class="v-mode" title="Widok 2D / 3D"></button>${this._config.twin ? '<button class="v-twin" title="Bliźniak: model 3D z Sweet Home">Bliźniak</button>' : ''}
+    // 3D is the twin built from the Sweet Home file; without the file there is only the plan.
+    ctl.innerHTML = this._model ? `<button class="v-mode" title="Widok 2D / 3D"></button>
       <span class="v3d">${Object.keys(WALL_LEVELS)
         .map((l) => `<button class="v-level" data-level="${l}" title="Ściany: ${LEVEL_NAMES[l].toLowerCase()}">${LEVEL_NAMES[l]}</button>`)
         .join('')}
         <button class="v-rot" data-dir="-1" title="Obróć w lewo">⟲</button><button class="v-rot" data-dir="1" title="Obróć w prawo">⟳</button></span>
-        <button class="v-back" title="Pokaż całe mieszkanie">← Mieszkanie</button>`;
+        <button class="v-back" title="Pokaż całe mieszkanie">← Mieszkanie</button>` : '';
     stage.appendChild(ctl);
-    ctl.querySelector('.v-mode').addEventListener('click', () => {
-      const v = this._viewState();
-      v.mode = v.mode === '2d' ? '3d' : '2d';
-      this._zoom = null;
-      this._camTween = null;
-      this._saveView();
-      this._applyView();
-    });
-    ctl.querySelector('.v-back').addEventListener('click', () => this._focusRoom(null));
-    const twinBtn = ctl.querySelector('.v-twin');
-    if (twinBtn) twinBtn.addEventListener('click', () => {
-      const v = this._viewState();
-      v.mode = v.mode === 'twin' ? '3d' : 'twin';
-      this._saveView();
-      this._applyView();
-    });
-    ctl.querySelectorAll('.v-level').forEach((b) => b.addEventListener('click', () => {
-      this._viewState().level = b.dataset.level;
-      this._saveView();
-      this._wallsKey = null;
-      if (this._twin && this._twin.api && this._viewState().mode === 'twin') this._twin.api.setLevel(b.dataset.level);
-      this._applyView();
-    }));
-    ctl.querySelectorAll('.v-rot').forEach((b) => b.addEventListener('click', () => {
-      const v = this._viewState();
-      // Snap to the next 45° step in that direction, then tween there so that the
-      // walls, their shading and the upright icons all turn together.
-      const dir = Number(b.dataset.dir);
-      if (v.mode === 'twin') {
-        if (this._twin && this._twin.api) this._twin.api.rotate(dir * 45);
-        return;
-      }
-      const from = this._rotTween ? this._rotTween.to : v.rot;
-      const to = dir > 0 ? Math.floor(from / 45 + 1e-6) * 45 + 45 : Math.ceil(from / 45 - 1e-6) * 45 - 45;
-      this._tweenRot(to);
-    }));
-    this._bindOrbit(stage);
+    if (this._model) {
+      ctl.querySelector('.v-mode').addEventListener('click', () => {
+        const v = this._viewState();
+        v.mode = v.mode === '2d' ? '3d' : '2d';
+        this._saveView();
+        this._applyView();
+      });
+      ctl.querySelector('.v-back').addEventListener('click', () => this._focusRoom(null));
+      ctl.querySelectorAll('.v-level').forEach((b) => b.addEventListener('click', () => {
+        this._viewState().level = b.dataset.level;
+        this._saveView();
+        if (this._twin && this._twin.api) this._twin.api.setLevel(b.dataset.level);
+        this._applyView();
+      }));
+      ctl.querySelectorAll('.v-rot').forEach((b) => b.addEventListener('click', () => {
+        if (this._twin && this._twin.api) this._twin.api.rotate(Number(b.dataset.dir) * 45);
+      }));
+    }
     if (this._ro) this._ro.disconnect();
     if (typeof ResizeObserver !== 'undefined') {
       this._ro = new ResizeObserver(() => {
-        const mode = this._viewState().mode;
-        if (mode === '3d') this._applyView();
-        else if (mode === 'twin') {
+        if (this._viewState().mode === '3d') {
           if (this._twin && this._twin.api) this._twin.api.resize();
         } else this._layoutGroups();
         this._updateBadges();
       });
       this._ro.observe(stage);
     }
-    this._wallsKey = null;
+    this._applyView();
+  }
+
+  _applyView() {
+    const stage = this.shadowRoot.querySelector('.stage');
+    if (!stage || !this._vb) return;
+    const v = this._viewState();
+    const is3d = v.mode === '3d';
+    stage.classList.toggle('istwin', is3d);
+    stage.classList.toggle('focused', !!this._focus && is3d);
+    for (const { btn } of this._badges.values()) btn.classList.toggle('out', btn.dataset.room !== (this._focus || ''));
+    const ctl = stage.querySelector('.view-ctl');
+    const modeBtn = ctl && ctl.querySelector('.v-mode');
+    if (modeBtn) modeBtn.textContent = is3d ? '2D' : '3D';
+    if (ctl) ctl.querySelectorAll('.v-level').forEach((b) => b.classList.toggle('on', b.dataset.level === v.level));
+    this._layoutGroups();
+    if (is3d) this._showTwin(stage);
+    else if (this._twinShown) this._hideTwin();
+  }
+
+  // Flies into a room (its devices appear) or, with null, back out to the whole flat.
+  _focusRoom(id) {
+    if ((id || null) === (this._focus || null)) return;
+    this._focus = id || null;
+    const t = this._twin;
+    const room = id && this._plan.rooms.find((r) => r.id === id);
+    if (t && t.api) {
+      if (room) t.api.focusRoom(room.points);
+      else t.api.focusHome();
+    }
     this._applyView();
   }
 
@@ -487,12 +468,13 @@ class FloorplanCard extends HTMLElement {
       const status = document.createElement('div');
       status.className = 'twin-status';
       status.textContent = 'Wczytywanie bliźniaka…';
-      t = this._twin = { url: this._config.twin, host, status, api: null };
+      t = this._twin = { url: this._model.url, host, status, api: null };
       const script = this._twinScript();
       import(/* @vite-ignore */ script).then((mod) => {
         if (this._twin !== t) return;
         t.api = mod.createTwin(host, {
           url: t.url,
+          buffer: this._model.buffer,
           level: this._viewState().level,
           shadows: this._config.twin_shadows !== false,
           onFrame: () => this._placeTwinBadges(),
@@ -616,390 +598,8 @@ class FloorplanCard extends HTMLElement {
     t.status.remove();
   }
 
-  _tweenRot(to) {
-    const v = this._viewState();
-    const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (this._rotTween) cancelAnimationFrame(this._rotTween.raf);
-    if (reduce || typeof requestAnimationFrame !== 'function') {
-      v.rot = to;
-      this._rotTween = null;
-      this._saveView();
-      this._applyView();
-      return;
-    }
-    const t = { from: v.rot, to, start: performance.now(), raf: 0 };
-    this._rotTween = t;
-    const ease = (x) => 1 - Math.pow(1 - x, 3);
-    const step = (now) => {
-      const x = Math.min(1, (now - t.start) / 420);
-      v.rot = t.from + (t.to - t.from) * ease(x);
-      this._applyView();
-      if (x < 1) t.raf = requestAnimationFrame(step);
-      else {
-        this._rotTween = null;
-        this._saveView();
-        this._layoutGroups();
-      }
-    };
-    t.raf = requestAnimationFrame(step);
-  }
-
-  // Drag on the plan (not on an icon) orbits the camera in 3D.
-  _bindOrbit(stage) {
-    let start = null;
-    const pts = new Map(); // pointers down on the stage (two = pinch zoom)
-    let pinch = null;
-    const mid = () => {
-      const [a, b] = [...pts.values()];
-      const r = stage.getBoundingClientRect();
-      return { d: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2 - r.left, y: (a.y + b.y) / 2 - r.top };
-    };
-    const swallowClick = () => stage.addEventListener('click', (ev) => ev.stopPropagation(), { capture: true, once: true });
-    stage.addEventListener('wheel', (e) => {
-      if (this._viewState().mode !== '3d') return;
-      e.preventDefault();
-      const r = stage.getBoundingClientRect();
-      const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
-      this._zoomAt(Math.exp(-dy * 0.0015), e.clientX - r.left, e.clientY - r.top);
-    }, { passive: false });
-    stage.addEventListener('pointerdown', (e) => {
-      if (this._viewState().mode !== '3d' || e.button > 0) return;
-      if (e.target.closest('.view-ctl, .sel-toggle, .selbar')) return;
-      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (pts.size === 2) {
-        // Second finger: pinch to zoom (and move both to pan) instead of orbiting.
-        if (start && start.moved) stage.classList.remove('dragging');
-        start = null;
-        pinch = mid();
-        for (const id of pts.keys()) {
-          try { stage.setPointerCapture(id); } catch (err) { /* already released */ }
-        }
-        return;
-      }
-      if (pts.size > 2 || e.target.closest('.badge')) return;
-      if (this._rotTween) {
-        cancelAnimationFrame(this._rotTween.raf);
-        this._rotTween = null;
-      }
-      start = { x: e.clientX, y: e.clientY, rot: this._view.rot, tilt: this._view.tilt, moved: false, id: e.pointerId };
-    });
-    stage.addEventListener('pointermove', (e) => {
-      if (pts.has(e.pointerId)) pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (pinch && pts.size === 2) {
-        const m = mid();
-        this._zoomAt(m.d / (pinch.d || 1), m.x, m.y, m.x - pinch.x, m.y - pinch.y);
-        pinch = m;
-        pinch.used = true;
-        return;
-      }
-      if (!start || e.pointerId !== start.id) return;
-      const dx = e.clientX - start.x;
-      const dy = e.clientY - start.y;
-      if (!start.moved && Math.hypot(dx, dy) < 6) return;
-      if (!start.moved) {
-        start.moved = true;
-        stage.classList.add('dragging');
-        stage.setPointerCapture(e.pointerId);
-      }
-      // Grab the floor: dragging right moves the near side right.
-      this._view.rot = start.rot - dx * 0.4;
-      this._view.tilt = Math.max(15, Math.min(70, start.tilt - dy * 0.25));
-      this._applyView();
-    });
-    const end = (e) => {
-      pts.delete(e.pointerId);
-      if (pinch) {
-        if (pinch.used) swallowClick();
-        if (pts.size < 2) {
-          pinch = null;
-          this._layoutGroups();
-        }
-        return;
-      }
-      if (!start || e.pointerId !== start.id) return;
-      if (start.moved) {
-        stage.classList.remove('dragging');
-        this._saveView();
-        this._layoutGroups();
-        // Swallow the click that ends a drag (room picking, debug).
-        swallowClick();
-      }
-      start = null;
-    };
-    stage.addEventListener('pointerup', end);
-    stage.addEventListener('pointercancel', end);
-  }
-
-  _applyView() {
-    const stage = this.shadowRoot.querySelector('.stage');
-    if (!stage || !this._vb) return;
-    const v = this._viewState();
-    const is3d = v.mode === '3d';
-    const isTwin = v.mode === 'twin';
-    stage.classList.toggle('is3d', is3d);
-    stage.classList.toggle('istwin', isTwin);
-    stage.classList.toggle('focused', !!this._focus && (is3d || isTwin));
-    for (const { btn } of this._badges.values()) btn.classList.toggle('out', btn.dataset.room !== (this._focus || ''));
-    const ctl = stage.querySelector('.view-ctl');
-    ctl.querySelector('.v-mode').textContent = v.mode === '2d' ? '3D' : '2D';
-    const twinBtn = ctl.querySelector('.v-twin');
-    if (twinBtn) twinBtn.classList.toggle('on', isTwin);
-    ctl.querySelectorAll('.v-level').forEach((b) => b.classList.toggle('on', b.dataset.level === v.level));
-    if (isTwin) {
-      this._layoutGroups();
-      this._showTwin(stage);
-      return;
-    }
-    if (this._twinShown) this._hideTwin();
-    if (!is3d) {
-      this._layoutGroups();
-      return;
-    }
-    const W = stage.clientWidth;
-    const H = stage.clientHeight;
-    if (!W || !H) return;
-    const k = W / this._vb.w; // px per cm on the unscaled floor
-    const sh = this._vb.h * k; // the scene keeps the plan's proportions, centred in the frame
-    const key = `${v.level}|${Math.round(W)}`;
-    if (key !== this._wallsKey) {
-      this._wallsKey = key;
-      this._buildWalls(stage.querySelector('.walls3d'), k, v.level);
-    }
-    const bar = 48; // keep the toolbar row free
-    const fitKey = `${key}|${Math.round(H)}|${v.tilt.toFixed(1)}`;
-    if (!this._fit || this._fit.key !== fitKey) {
-      const zTop = (this._plan.wallHeight || 250) * (WALL_LEVELS[v.level] || 1) * k;
-      const points = [];
-      const at = (x, y) => [(x - this._vb.x) * k - W / 2, (y - this._vb.y) * k - sh / 2];
-      for (const w of this._plan.walls || []) {
-        for (const [x, y] of [at(w.x1, w.y1), at(w.x2, w.y2)]) points.push([x, y, 0], [x, y, zTop]);
-      }
-      for (const r of this._plan.rooms || []) for (const [x, y] of r.points) points.push([...at(x, y), 0]);
-      // One fit for every angle: orbiting turns the flat in place, it does not zoom or slide.
-      const fit = orbitFit({ W, H: H - bar, points, tilt: v.tilt, margin: 0.95 });
-      fit.ty += bar / 2;
-      this._fit = { key: fitKey, ...fit };
-    }
-    const fit = this._fit;
-    // The camera: the whole flat or the focused room, times the user's zoom; eased between the two.
-    let base = fit;
-    const room = this._focus && this._plan.rooms.find((r) => r.id === this._focus);
-    if (room) {
-      const rk = `${fitKey}|${room.id}|${v.rot.toFixed(1)}`;
-      if (!this._roomFitCache || this._roomFitCache.key !== rk) {
-        const zTop = (this._plan.wallHeight || 250) * (WALL_LEVELS[v.level] || 1) * k;
-        const pts = [];
-        for (const [x, y] of room.points) {
-          const px = (x - this._vb.x) * k - W / 2;
-          const py = (y - this._vb.y) * k - sh / 2;
-          pts.push([px, py, 0], [px, py, zTop]);
-        }
-        const rf = fitView({ W, H: H - bar, points: pts, rot: v.rot, tilt: v.tilt, margin: 0.8 });
-        rf.ty += bar / 2;
-        // Never zoom out past the whole flat, nor in so far the icons fill the screen.
-        rf.s = Math.min(rf.s, fit.s * 4);
-        this._roomFitCache = { key: rk, ...rf };
-      }
-      base = this._roomFitCache;
-    }
-    this._base = base;
-    const z = this._zoom || { f: 1, x: 0, y: 0 };
-    let cam = { s: base.s * z.f, tx: base.tx + z.x, ty: base.ty + z.y };
-    const tw = this._camTween;
-    if (tw) {
-      const x = Math.min(1, (performance.now() - tw.start) / 650);
-      const e = x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
-      cam = {
-        s: tw.from.s + (cam.s - tw.from.s) * e,
-        tx: tw.from.tx + (cam.tx - tw.from.tx) * e,
-        ty: tw.from.ty + (cam.ty - tw.from.ty) * e,
-      };
-      if (x >= 1) this._camTween = null;
-    }
-    this._cam = cam;
-    const st = stage.style;
-    st.setProperty('--top', `${Math.round((H - sh) / 2)}px`);
-    st.setProperty('--rot', `${v.rot}deg`);
-    st.setProperty('--tilt', `${v.tilt}deg`);
-    st.setProperty('--s', cam.s.toFixed(4));
-    st.setProperty('--tx', `${cam.tx.toFixed(1)}px`);
-    st.setProperty('--ty', `${cam.ty.toFixed(1)}px`);
-    // Icons and room tags keep their screen size while the flat is zoomed.
-    st.setProperty('--bs', (fit.s / cam.s).toFixed(4));
-    // Room names float just above the wall tops, so no wall ever cuts through them.
-    st.setProperty('--lab-lift', `${Math.round((this._plan.wallHeight || 250) * WALL_LEVELS[v.level] * k) + 3}px`);
-    // ...and above the tallest furniture (it is never cut), or a wardrobe next door hides them.
-    const furnTop = this._furnitureTop();
-    if (furnTop > (this._plan.wallHeight || 250) * WALL_LEVELS[v.level]) st.setProperty('--lab-lift', `${Math.round(furnTop * k) + 3}px`);
-    // Icons hover just above the cut walls and furniture (capped for high walls).
-    st.setProperty('--lift', `${Math.round((Math.min(100, (this._plan.wallHeight || 250) * WALL_LEVELS[v.level]) + 8) * k)}px`);
-    if (!this._cssShade) for (const f of this._faces || []) f.el.style.filter = `brightness(${faceShade(f.normal, v.rot).toFixed(2)})`;
-    // Groups depend on what overlaps on screen: re-cluster once the camera stops.
-    if (!this._rotTween && !this._camTween && !stage.classList.contains('dragging')) this._layoutGroups();
-  }
-
-  // Top (cm) of the tallest piece of furniture, capped at the wall height.
-  _furnitureTop() {
-    const key = `${this._config.furniture}`;
-    if (this._furnTop && this._furnTop.key === key && this._furnTop.plan === this._plan) return this._furnTop.top;
-    let top = 0;
-    if (this._config.furniture !== false) {
-      for (const b of furnitureBoxes(this._furniturePlan(), Infinity)) top = Math.max(top, b.z1);
-    }
-    top = Math.min(top, this._plan.wallHeight || 250);
-    this._furnTop = { key, plan: this._plan, top };
-    return top;
-  }
-
-  // Flies into a room (its devices appear) or, with null, back out to the whole flat.
-  _focusRoom(id) {
-    if ((id || null) === (this._focus || null)) return;
-    this._focus = id || null;
-    this._zoom = null;
-    this._groupKey = null;
-    const mode = this._viewState().mode;
-    if (mode === 'twin') {
-      const t = this._twin;
-      const room = id && this._plan.rooms.find((r) => r.id === id);
-      if (t && t.api) {
-        if (room) t.api.focusRoom(room.points);
-        else t.api.focusHome();
-      }
-      this._applyView();
-      return;
-    }
-    this._startCamTween();
-  }
-
-  _startCamTween() {
-    const stage = this.shadowRoot.querySelector('.stage');
-    this._camTween = { from: this._cam || { s: 1, tx: 0, ty: 0 }, start: performance.now() };
-    const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduce || typeof requestAnimationFrame !== 'function') this._camTween.start -= 1e6;
-    const step = () => {
-      this._applyView();
-      if (this._camTween) requestAnimationFrame(step);
-      else this._layoutGroups(true);
-    };
-    if (stage) step();
-  }
-
-  // Zoom by `f` keeping the screen point (px, py) (relative to the stage) where it is.
-  _zoomAt(f, px, py, panX = 0, panY = 0) {
-    const stage = this.shadowRoot.querySelector('.stage');
-    if (!stage || !this._base || !this._cam) return;
-    const z = this._zoom || { f: 1, x: 0, y: 0 };
-    const nf = Math.max(1, Math.min(6, z.f * f));
-    const g = nf / z.f;
-    const cx = stage.clientWidth / 2;
-    const cy = stage.clientHeight / 2;
-    const T = { x: this._base.tx + z.x, y: this._base.ty + z.y };
-    const nx = px - cx - g * (px - cx - T.x) + panX;
-    const ny = py - cy - g * (py - cy - T.y) + panY;
-    this._zoom = nf <= 1.001 ? null : { f: nf, x: nx - this._base.tx, y: ny - this._base.ty };
-    this._camTween = null;
-    this._applyView();
-  }
-
-  _buildWalls(host, k, level) {
-    const vb = this._vb;
-    const px = (v) => `${Math.round(v * k * 10) / 10}px`;
-    const faces = [];
-    const html = [];
-    for (const p of wallPieces(this._plan, level)) {
-      const { left, top } = toPercent(vb, p.x, p.y);
-      const a = `rotateZ(${p.angle}rad)`;
-      const pos = `left:${left}%;top:${top}%;`;
-      const h = p.z1 - p.z0;
-      if (p.glass) {
-        html.push(`<div class="face glass" style="${pos}width:${px(p.length)};height:${px(h)};transform:${a} translateZ(${px(p.z0)}) rotateX(90deg)"></div>`);
-        continue;
-      }
-      for (const side of [-1, 1]) {
-        faces.push({ normal: p.angle + (side * Math.PI) / 2 });
-        html.push(`<div class="face side" style="${pos}width:${px(p.length)};height:${px(h)};transform:${a} translateY(${px((side * p.thickness) / 2)}) translateZ(${px(p.z0)}) rotateX(90deg)"></div>`);
-      }
-      html.push(`<div class="face top" style="${pos}width:${px(p.length)};height:${px(p.thickness)};transform:${a} translateY(${px(-p.thickness / 2)}) translateZ(${px(p.z1)})"></div>`);
-    }
-    // Furniture keeps its full height at every wall level: only the walls are cut.
-    if (this._config.furniture !== false) {
-      for (const b of furnitureBoxes(this._furniturePlan(), Infinity)) this._boxFaces(b, px, faces, html);
-    }
-    host.innerHTML = html.join('');
-    const els = host.querySelectorAll('.face.side');
-    this._faces = faces.map((f, i) => ({ ...f, el: els[i] }));
-    for (const f of this._faces) f.el.style.setProperty('--n', `${f.normal.toFixed(3)}rad`);
-    if (this._cssShade === undefined) {
-      this._cssShade = typeof CSS !== 'undefined' && CSS.supports
-        && CSS.supports('width', 'calc(1px * cos(1rad + 1deg))')
-        && CSS.supports('color', 'color-mix(in srgb, red, #000 10%)');
-    }
-    host.classList.toggle('css-shade', this._cssShade);
-  }
-
-  // furniture: boxes ignores the model shapes (lighter 3D on slow phones).
   _furniturePlan() {
     return this._config.furniture === 'boxes' && this._plan.shapes ? { ...this._plan, shapes: undefined } : this._plan;
-  }
-
-  // A piece of furniture as a box: four sides (shaded like walls) and a lid.
-  _boxFaces(b, px, faces, html) {
-    const vb = this._vb;
-    const ca = Math.cos(b.angle);
-    const sa = Math.sin(b.angle);
-    const color = b.color || FURNITURE_COLORS[b.kind] || FURNITURE_COLORS.other;
-    const h = b.z1 - b.z0;
-    if (b.rings) return this._prismFaces(b, px, faces, html, color);
-    // Two "walls" through the centre: along the width (thick by depth) and along the depth (thick by width).
-    const runs = [
-      { angle: b.angle, len: b.w, thick: b.d, x: b.x - (ca * b.w) / 2, y: b.y - (sa * b.w) / 2 },
-      { angle: b.angle + Math.PI / 2, len: b.d, thick: b.w, x: b.x + (sa * b.d) / 2, y: b.y - (ca * b.d) / 2 },
-    ];
-    for (const r of runs) {
-      const { left, top } = toPercent(vb, r.x, r.y);
-      const pos = `left:${left}%;top:${top}%;--fc:${color};`;
-      for (const side of [-1, 1]) {
-        faces.push({ normal: r.angle + (side * Math.PI) / 2 });
-        html.push(`<div class="face side furn" style="${pos}width:${px(r.len)};height:${px(h)};transform:rotateZ(${r.angle}rad) translateY(${px((side * r.thick) / 2)}) translateZ(${px(b.z0)}) rotateX(90deg)"></div>`);
-      }
-    }
-    const r = runs[0];
-    const { left, top } = toPercent(vb, r.x, r.y);
-    html.push(`<div class="face top furn" style="left:${left}%;top:${top}%;--fc:${color};width:${px(r.len)};height:${px(r.thick)};transform:rotateZ(${r.angle}rad) translateY(${px(-r.thick / 2)}) translateZ(${px(b.z1)})"></div>`);
-  }
-
-  // A slice of a piece shaped like its Sweet Home model: one side face per outline
-  // edge and a lid cut to the outline (clip-path on the piece's rectangle).
-  _prismFaces(b, px, faces, html, color) {
-    const vb = this._vb;
-    const ca = Math.cos(b.angle);
-    const sa = Math.sin(b.angle);
-    const h = b.z1 - b.z0;
-    const world = ([u, v]) => {
-      const lx = u * b.w;
-      const ly = v * b.d;
-      return [b.x + lx * ca - ly * sa, b.y + lx * sa + ly * ca];
-    };
-    for (const ring of b.rings) {
-      let area = 0;
-      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) area += ring[j][0] * ring[i][1] - ring[i][0] * ring[j][1];
-      const pts = ring.map(world);
-      for (let i = 0; i < pts.length; i++) {
-        const [x1, y1] = pts[i];
-        const [x2, y2] = pts[(i + 1) % pts.length];
-        const len = Math.hypot(x2 - x1, y2 - y1);
-        if (len < 0.5) continue;
-        const ang = Math.atan2(y2 - y1, x2 - x1);
-        faces.push({ normal: ang + (area > 0 ? -Math.PI / 2 : Math.PI / 2) });
-        const { left, top } = toPercent(vb, x1, y1);
-        html.push(`<div class="face side furn" style="left:${left}%;top:${top}%;--fc:${color};width:${px(len)};height:${px(h)};transform:rotateZ(${ang}rad) translateZ(${px(b.z0)}) rotateX(90deg)"></div>`);
-      }
-      // Lid: the piece's rectangle (from its back-left corner) clipped to the ring.
-      const [cx, cy] = world([-0.5, -0.5]);
-      const { left, top } = toPercent(vb, cx, cy);
-      const clip = ring.map(([u, v]) => `${((u + 0.5) * 100).toFixed(1)}% ${((v + 0.5) * 100).toFixed(1)}%`).join(',');
-      html.push(`<div class="face top furn" style="left:${left}%;top:${top}%;--fc:${color};width:${px(b.w)};height:${px(b.d)};clip-path:polygon(${clip});transform:rotateZ(${b.angle}rad) translateZ(${px(b.z1)})"></div>`);
-    }
   }
 
   _updateMini() {
@@ -1109,13 +709,10 @@ class FloorplanCard extends HTMLElement {
     if (!scene || !this._vb) return;
     const c = this._config;
     const v = this._viewState();
-    const is3d = v.mode === '3d';
-    const on = !!c.group && !this._selecting && v.mode !== 'twin';
+    const on = !!c.group && !this._selecting && v.mode === '2d';
     const W = scene.clientWidth;
     const H = scene.clientHeight;
-    const key = !on || !W ? 'off'
-      : is3d ? `3d|${stage.clientWidth}x${stage.clientHeight}|${v.rot.toFixed(1)}|${v.tilt.toFixed(1)}|${v.level}|${this._focus}|${this._zoom ? this._zoom.f.toFixed(2) : 1}`
-        : `2d|${W}x${H}`;
+    const key = !on || !W ? 'off' : `2d|${W}x${H}`;
     if (!force && key === this._groupKey) return;
     this._groupKey = key;
     this._clearGroups();
@@ -1153,15 +750,14 @@ class FloorplanCard extends HTMLElement {
       scene.appendChild(plate);
       const blobs = plate.querySelector('g');
       const circle = () => blobs.appendChild(document.createElementNS(NS, 'circle'));
-      // Plate px per screen px (perspective in 3D), and where the plate's centre is on screen.
+      // Plate px per screen px, and where the plate's centre is on screen.
       const pr = plate.getBoundingClientRect();
       const f = pr.width / S || 1;
       const ox = pr.left + pr.width / 2;
       const oy = pr.top + pr.height / 2;
       const local = homes.map((p) => ({ x: (p.x - ox) / f, y: (p.y - oy) / f }));
-      // Ring around the blob; in 2D slots that would leave the card slide back in.
+      // Ring around the blob; slots that would leave the card slide back in.
       const ring = ringPositions(local, 0, 0, r).map((p) => {
-        if (is3d) return p;
         const sx = ox + p.x * f - stageBox.left;
         const sy = oy + p.y * f - stageBox.top;
         const pad = 22;
@@ -1507,6 +1103,10 @@ class FloorplanCard extends HTMLElement {
   }
 
   // Rooms of the plan, for popups that work per room.
+  get planBounds() {
+    return this._plan ? this._plan.bounds : null;
+  }
+
   get planRooms() {
     return (this._plan && this._plan.rooms) || [];
   }
@@ -1538,7 +1138,7 @@ class FloorplanCard extends HTMLElement {
 
   connectedCallback() {
     // Back on the page (dashboard view switch): the twin was released on disconnect.
-    if (this._vb && this._config && this._viewState().mode === 'twin') this._applyView();
+    if (this._vb && this._config && this._viewState().mode === '3d') this._applyView();
   }
 
   disconnectedCallback() {

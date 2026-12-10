@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  applyPlan, renameRoom, setRoomTemperature, addEntity, moveEntity, updateEntity, removeEntity,
+  setModel, renameRoom, setRoomTemperature, addEntity, moveEntity, updateEntity, removeEntity,
 } from '../../www/floorplan/floorplan-card-editor.js';
 
 const plan = (names = {}) => ({
@@ -13,38 +13,41 @@ const plan = (names = {}) => ({
 });
 const freeze = (o) => JSON.parse(JSON.stringify(o));
 
-test('applyPlan sets plan_data, drops plan url, keeps names and entities', () => {
-  const cfg = { plan: '/x.json', plan_data: plan({ a: 'Salon' }), entities: [{ entity: 'light.a', x: 1, y: 2 }] };
+test('setModel points the card at the .sh3d, moves old room names, drops the stored plan', () => {
+  const cfg = { plan: '/x.json', twin: '/local/old.sh3d', plan_data: plan({ a: 'Salon' }), entities: [{ entity: 'light.a', x: 1, y: 2 }] };
   const before = freeze(cfg);
-  const fresh = plan({ b: 'Z pliku' });
-  const out = applyPlan(cfg, fresh);
+  const out = setModel(cfg, ' homeassistant/www/m.sh3d ');
   assert.deepEqual(cfg, before);
-  assert.equal(out.plan, undefined);
-  assert.equal(out.plan_data.rooms[0].name, 'Salon');
-  assert.equal(out.plan_data.rooms[1].name, 'Z pliku');
+  assert.equal(out.model, 'homeassistant/www/m.sh3d');
+  assert.equal('plan' in out || 'plan_data' in out || 'twin' in out, false);
+  assert.deepEqual(out.room_names, { a: 'Salon' });
   assert.deepEqual(out.entities, cfg.entities);
+  // Names given in the card are not overwritten; an empty path removes the model.
+  assert.deepEqual(setModel({ ...cfg, room_names: { a: 'Mój salon' } }, 'm.sh3d').room_names, { a: 'Mój salon' });
+  assert.equal('model' in setModel(out, ''), false);
 });
 
-test('renameRoom', () => {
-  const cfg = { plan_data: plan(), entities: [] };
-  const out = renameRoom(cfg, 'b', 'Kuchnia');
-  assert.equal(out.plan_data.rooms[1].name, 'Kuchnia');
-  assert.equal(cfg.plan_data.rooms[1].name, null);
-  assert.equal(renameRoom(out, 'b', '').plan_data.rooms[1].name, null);
+test('renameRoom keeps names in room_names', () => {
+  const cfg = { entities: [] };
+  const out = renameRoom(cfg, 'b', ' Kuchnia ');
+  assert.deepEqual(out.room_names, { b: 'Kuchnia' });
+  assert.equal(cfg.room_names, undefined);
+  assert.equal('room_names' in renameRoom(out, 'b', ''), false);
 });
 
 test('addEntity at plan center, no duplicates', () => {
-  const cfg = { plan_data: plan(), entities: [] };
-  const out = addEntity(cfg, 'light.a');
+  const cfg = { entities: [] };
+  const out = addEntity(cfg, 'light.a', plan().bounds);
   assert.deepEqual(out.entities, [{ entity: 'light.a', x: 100, y: 51 }]);
   assert.equal(cfg.entities.length, 0);
-  assert.equal(addEntity(out, 'light.a'), out);
+  assert.equal(addEntity(out, 'light.a', plan().bounds), out);
 });
 
 test('moveEntity clamps to bounds and rounds', () => {
-  const cfg = { plan_data: plan(), entities: [{ entity: 'light.a', x: 1, y: 1 }] };
-  assert.deepEqual(moveEntity(cfg, 0, 99999, -5).entities[0], { entity: 'light.a', x: 200, y: 0 });
-  assert.deepEqual(moveEntity(cfg, 0, 10.6, 20.4).entities[0], { entity: 'light.a', x: 11, y: 20 });
+  const cfg = { entities: [{ entity: 'light.a', x: 1, y: 1 }] };
+  const b = plan().bounds;
+  assert.deepEqual(moveEntity(cfg, 0, 99999, -5, b).entities[0], { entity: 'light.a', x: 200, y: 0 });
+  assert.deepEqual(moveEntity(cfg, 0, 10.6, 20.4, b).entities[0], { entity: 'light.a', x: 11, y: 20 });
   assert.equal(cfg.entities[0].x, 1);
 });
 

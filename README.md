@@ -42,60 +42,41 @@ otwierają popup z paskiem „teraz gra” i ostatnio odtwarzanymi playlistami.
   Gdy grzejnik grzeje (`hvac_action: heating`), ikona robi się pomarańczowa
   (bez animacji i poświaty). Popup ma przełącznik
   wł./wył., temperaturę zadaną −/+, tryby (wył./grzanie/auto) i presety.
-- **Widok 3D (jak w Simsach):** przycisk **3D** w lewym górnym rogu stawia
-  ściany z modelu Sweet Home 3D (z otworami drzwi i szybami okien). Wysokość
-  ścian: **Wysokie** (pełne), **Średnie** (~95 cm, widać wnętrza) albo
-  **Niskie** (~30 cm). Obracasz przyciskami ⟲ ⟳ albo przeciągając po planie
-  (w poziomie obrót, w pionie pochylenie). Ikony zawsze patrzą w stronę
-  kamery. Wybór widoku zapamiętuje przeglądarka.
-  Całe mieszkanie w 3D pokazuje same pokoje: nazwę i temperaturę, bez ikon
-  urządzeń. **Klik w pokój** (albo w jego nazwę) płynnie przybliża kamerę do
-  pokoju. Dopiero wtedy widać jego urządzenia, a ikony działają jak w 2D.
-  **← Mieszkanie** albo klik poza mieszkaniem wraca do całości. **Kółko myszy
-  albo szczypnięcie** przybliża widok w miejscu kursora, a dwoma palcami można
-  też przesuwać. Bliźniak działa tak samo: klik w pokój podlatuje do niego
-  kamerą.
+- **Widok 3D = bliźniak mieszkania:** przycisk **3D** w lewym górnym rogu
+  buduje mieszkanie w WebGL (three.js) prosto z pliku Sweet Home 3D. Są
+  podłogi z teksturami, ściany w kolorach z modelu z otworami drzwi i okien,
+  wszystkie meble, lampy, drzwi i okna jako modele 3D z materiałami oraz
+  cienie. Wysokość ścian: **Wysokie**, **Średnie** albo **Niskie**. Meble
+  zostają w pełnej wysokości. Obracasz przeciąganiem albo przyciskami ⟲ ⟳,
+  przybliżasz kółkiem albo szczypnięciem, przesuwasz dwoma palcami. Pierwszy
+  kadr jest ustawiony jak widok z lotu ptaka zapisany w Sweet Home.
+  Całe mieszkanie pokazuje same pokoje: nazwę i temperaturę. **Klik w pokój**
+  (w podłogę albo w nazwę) płynnie podlatuje kamerą do pokoju. Dopiero wtedy
+  widać jego urządzenia, a ikony działają jak w 2D. **← Mieszkanie** albo klik
+  poza mieszkaniem wraca do całości. Włączone światła z HA świecą w scenie w
+  swoim kolorze. Bez pliku `.sh3d` (stary `plan_data` / `plan.json`) karta ma
+  tylko widok 2D.
+  three.js jest w osobnym pliku `floorplan-twin.js` (~600 kB, HACS pobiera go
+  razem z kartą). Wczytuje się dopiero po kliknięciu **3D**, więc plan 2D się
+  nie spowalnia.
 - **Temperatura pokoju (`room_temperatures`, albo pole 🌡 przy pokoju w
   edytorze):** do każdego pokoju możesz przypiąć czujnik temperatury
   (`sensor.*`) albo termostat (`climate.*`, liczy się jego aktualna
   temperatura). Temperatura pojawia się pod nazwą pokoju w 2D i obok nazwy
-  w 3D i w bliźniaku.
-- **Meble z Sweet Home 3D:** plan pokazuje meble i lampy z modelu jako
-  proste symbole widziane z góry: łóżko z poduszkami, kanapa z oparciem,
-  wanna, WC, umywalka, płyta grzewcza, krzesła, szafy. Szafki wiszące i lampy
-  pod sufitem są przerywane. W 3D meble są bryłami w swoich kolorach z modelu,
-  przyciętymi do wybranej wysokości ścian.
-- **Kształty mebli z modeli 3D:** przy wczytywaniu `.sh3d` edytor czyta też
-  modele mebli (OBJ i Collada z pliku) i wylicza ich obrys z góry oraz w trzech
-  warstwach wysokości. W 2D krzesła, fotele, stoły czy telewizory mają swój
-  prawdziwy kształt. W 3D kanapa ma niskie siedzisko i wyższe oparcie, krzesło
-  siedzisko i oparcie, stół blat. Meble, które z góry są zwykłym prostokątem,
-  zostają prostymi bryłami. Wczytanie dużego modelu trwa kilka sekund (postęp
-  widać w edytorze). Plan wczytany starszą wersją karty: wczytaj plik `.sh3d`
-  ponownie, żeby dostać wysokości, lampy i kształty. `furniture: boxes` używa
-  samych prostych brył (lżejsze 3D), `furniture: false` ukrywa meble.
-  Skrypt `tools/sh3d_to_plan.py` kształtów nie liczy, robi to tylko edytor.
+  w 3D.
+- **Meble z Sweet Home 3D:** plan 2D pokazuje meble i lampy z modelu
+  widziane z góry. Kształt każdego mebla jest liczony z jego modelu 3D (OBJ i
+  Collada z pliku), więc krzesła, fotele, stoły czy telewizory mają swój
+  prawdziwy obrys. Meble bez modelu dostają symbol: łóżko z poduszkami, wanna,
+  WC, umywalka, płyta grzewcza. Szafki wiszące i lampy pod sufitem są
+  przerywane. `furniture: boxes` rysuje same prostokąty, `furniture: false`
+  ukrywa meble.
 - **Grupowanie ikon (`group: true`, albo „Opcje” w edytorze):** ikony leżące
   blisko siebie zlewają się w jedną kroplę z licznikiem i ikoną włączonego
   urządzenia. Klik „rozlewa” ją: ikony wypływają jak gęsty płyn, rozciągają
   szyjki i odrywają się na okręgu wokół kropli. Klik obok (albo ✕ w środku)
-  wciąga je z powrotem. Grupowanie działa w 2D i 3D (w 3D liczy się na nowo po
-  obróceniu widoku) oraz po zmianie szerokości karty, więc na telefonie łączy
-  więcej ikon niż na monitorze.
-- **Bliźniak 3D (`twin: /local/mieszkanie.sh3d`):** przycisk **Bliźniak** buduje
-  mieszkanie w WebGL (three.js) prosto z pliku Sweet Home 3D. Nie trzeba niczego
-  eksportować. Bliźniak ma podłogi z teksturami (parkiet, płytki), ściany w
-  kolorach z modelu z prawdziwymi otworami drzwi i okien oraz wszystkie meble,
-  lampy, drzwi i okna jako modele 3D z materiałami. Ma też cienie. Ikony encji
-  stoją w scenie i działają jak zwykle. Włączone światła z HA świecą w swoim
-  kolorze. Widok obraca się przeciąganiem, przybliża kółkiem lub szczypnięciem,
-  a dwoma palcami się przesuwa. Przyciski Wysokie/Średnie/Niskie przycinają
-  ściany, a z nimi drzwi i okna. Pierwszy kadr jest ustawiony jak widok z
-  lotu ptaka zapisany w Sweet Home.
-  Plik `.sh3d` wrzuć do `/config/www/` (np. przez File editor albo Samba) i
-  wpisz `/local/nazwa.sh3d` w „Opcjach” edytora. three.js jest w osobnym pliku
-  `floorplan-twin.js` (~600 kB, HACS pobiera go razem z kartą). Wczytuje się
-  dopiero po kliknięciu **Bliźniak**, więc zwykły plan się nie spowalnia.
+  wciąga je z powrotem. Grupowanie działa w 2D i liczy się na nowo po zmianie
+  szerokości karty, więc na telefonie łączy więcej ikon niż na monitorze.
 - **Oczyszczacz powietrza / wiatrak (`fan.*`, np. Klarta przez Tuya):** ikona
   pokazuje PM2.5, gdy urządzenie ma taki czujnik (zwykły wiatrak się kręci).
   Popup: wł./wył., tryby (Auto, Sen, Ręczny…), prędkość, oscylacja.
@@ -157,27 +138,40 @@ karty SD) – dla RPi używaj przełącznika pomocnika i blueprintu.
 
 **Nie widzisz nowych funkcji po aktualizacji?** Przeglądarka i aplikacja HA
 mocno trzymają stary plik karty w pamięci podręcznej. Sprawdź wersję: w
-edytorze karty, w prawym górnym rogu (np. `v0.5.0`), albo w konsoli
-przeglądarki (napis `FLOORPLAN-CARD 0.5.0`). Jeśli jest starsza:
+edytorze karty, w prawym górnym rogu (np. `v0.6.0`), albo w konsoli
+przeglądarki (napis `FLOORPLAN-CARD 0.6.0`). Jeśli jest starsza:
 HACS → Floorplan Card → ⋮ → **Redownload**. Potem zrób twarde odświeżenie
 (Ctrl+Shift+R). W aplikacji mobilnej: Ustawienia → Companion app →
 Debugowanie → **Wyczyść pamięć podręczną ramek**.
 
-## Najprościej: edytor wizualny
+## Najprościej: plik z Sweet Home + edytor wizualny
 
 1. Zainstaluj kartę (HACS albo ręcznie, punkt 2 niżej).
-2. Na dashboardzie wybierz **Dodaj kartę → Floorplan Card**.
-3. W edytorze kliknij **Wczytaj plik .sh3d** i wskaż swój model z Sweet Home 3D.
-   Plik jest przetwarzany w przeglądarce, a plan zapisuje się w konfiguracji
-   karty (`plan_data`). Nie trzeba niczego kopiować na serwer.
-4. Nadaj nazwy pokojom. Kliknięcie pokoju na podglądzie przenosi do jego pola.
-5. Dodaj encje i przeciągnij ich ikony w miejsca, gdzie stoją. Opcjonalnie
+2. Wrzuć plik `.sh3d` z Sweet Home 3D do folderu **www** w konfiguracji Home
+   Assistant. W dodatku **File editor** to folder `homeassistant/www/`: kliknij
+   ikonę folderu, wejdź do `www` (jeśli go nie ma, utwórz go i uruchom Home
+   Assistant ponownie) i użyj **Upload file**. Samba albo SSH też działają,
+   ważne, żeby plik był w `config/www/`.
+3. Na dashboardzie wybierz **Dodaj kartę → Floorplan Card**.
+4. W polu **Plik Sweet Home 3D** wpisz ścieżkę tak, jak widzisz ją w File
+   editorze, np. `homeassistant/www/mieszkanie.sh3d`. Wystarczy też sama nazwa
+   `mieszkanie.sh3d` albo adres `/local/mieszkanie.sh3d`.
+5. Nadaj nazwy pokojom i przypnij im czujniki temperatury. Kliknięcie pokoju
+   na podglądzie przenosi do jego pola.
+6. Dodaj encje i przeciągnij ich ikony w miejsca, gdzie stoją. Opcjonalnie
    ustaw nazwę i ikonę.
-6. Zapisz kartę.
+7. Zapisz kartę.
 
-Ponowne wczytanie zmienionego modelu zachowuje encje oraz nazwy pokoi.
+Z tego jednego pliku karta rysuje plan 2D i buduje widok 3D. Po zmianie
+mieszkania w Sweet Home wystarczy podmienić plik w `www`. Encje, nazwy pokoi i
+temperatury zostają. Plan 2D (kształty mebli) liczy się przy pierwszym
+otwarciu i potem jest pamiętany w przeglądarce, aż plik się zmieni.
 
-## 1. (Alternatywa) Wygeneruj plan skryptem
+Karta skonfigurowana starszą wersją (plan wczytany przyciskiem do
+konfiguracji, `plan_data`) dalej działa, ale tylko w 2D. Wpisanie ścieżki do
+pliku w edytorze przenosi nazwy pokoi i usuwa zapisany plan z konfiguracji.
+
+## 1. (Alternatywa, tylko 2D) Wygeneruj plan skryptem
 
 ```bash
 python3 tools/sh3d_to_plan.py ~/model.sh3d -o www/floorplan/plan.json \
@@ -191,9 +185,8 @@ python3 tools/sh3d_to_plan.py ~/model.sh3d -o www/floorplan/plan.json \
 
 ## 2. Instalacja ręczna (bez HACS)
 
-1. Skopiuj `dist/floorplan-card.js` (i `dist/floorplan-twin.js`, jeśli chcesz
-   bliźniaka) do `/config/www/floorplan/`. Jeśli
-   używasz `plan: URL` zamiast edytora, skopiuj tam też `plan.json`.
+1. Skopiuj `dist/floorplan-card.js` i `dist/floorplan-twin.js` (widok 3D) do
+   `/config/www/floorplan/`.
 2. Wejdź w **Ustawienia → Pulpity → ⋮ → Zasoby → Dodaj zasób**:
    - URL: `/local/floorplan/floorplan-card.js?v=1`
    - Typ: **Moduł JavaScript**
@@ -204,7 +197,11 @@ python3 tools/sh3d_to_plan.py ~/model.sh3d -o www/floorplan/plan.json \
 
 ```yaml
 type: custom:floorplan-card
-plan: /local/floorplan/plan.json
+model: homeassistant/www/mieszkanie.sh3d   # albo /local/mieszkanie.sh3d
+room_names:
+  room-5022d2c1-0bc4-42df-8b38-fb1e71981745: Salon z aneksem
+room_temperatures:
+  room-5022d2c1-0bc4-42df-8b38-fb1e71981745: sensor.temperatura_salon
 debug: true            # klik w plan pokazuje współrzędne x/y – wyłącz po ustawieniu ikon
 entities:
   - entity: media_player.satellite1
@@ -222,8 +219,10 @@ entities:
 
 | Opcja | Opis |
 |---|---|
-| `plan_data` | plan zapisany w konfiguracji (ustawia go edytor) |
-| `plan` | URL do `plan.json`, gdy nie ma `plan_data` |
+| `model` | plik Sweet Home 3D w folderze www: `homeassistant/www/x.sh3d`, `x.sh3d` albo `/local/x.sh3d`. Z niego jest plan 2D i widok 3D |
+| `room_names` | `{ id_pokoju: nazwa }`: nazwy pokoi (ustawia je edytor; wygrywają z nazwami z Sweet Home) |
+| `plan_data` | starszy sposób: plan zapisany w konfiguracji (tylko 2D) |
+| `plan` | starszy sposób: URL do `plan.json` (tylko 2D) |
 | `entities[].entity` | id encji (wymagane) |
 | `entities[].x`, `y` | pozycja w cm, w układzie modelu Sweet Home (wymagane) |
 | `entities[].name` | nazwa w popupie (domyślnie `friendly_name`) |
@@ -231,16 +230,15 @@ entities:
 | `entities[].type` | wymuszenie modułu: `speaker` albo `default` |
 | `entities[].power_entity` | głośniki: `input_boolean` lub `switch` blokady albo zasilania (patrz „Przełącznik głośnika i blokada na noc”) |
 | `entities[].rooms` | odkurzacz: `{ id_pokoju_planu: id_segmentu }`, nadpisuje łączenie po nazwie |
-| `view` | domyślny widok: `2d` (domyślnie), `3d` albo `twin` |
+| `view` | domyślny widok: `2d` (domyślnie) albo `3d` |
 | `room_temperatures` | `{ id_pokoju: sensor.… / climate.… }`: temperatura pokazywana przy nazwie pokoju (ustawia ją edytor) |
 | `entities[].room` | id pokoju, do którego należy ikona w 3D (domyślnie pokój, w którym stoi) |
-| `twin` | URL pliku `.sh3d` dla bliźniaka 3D, np. `/local/mieszkanie.sh3d` |
-| `twin_shadows` | `false` wyłącza cienie w bliźniaku (szybciej na słabych tabletach) |
+| `twin_shadows` | `false` wyłącza cienie w 3D (szybciej na słabych tabletach) |
 | `twin_script` | własny adres `floorplan-twin.js`, gdy nie leży obok pliku karty |
-| `entities[].z` | wysokość ikony nad podłogą w bliźniaku, w cm (domyślnie `110`) |
+| `entities[].z` | wysokość ikony nad podłogą w 3D, w cm (domyślnie `110`) |
 | `walls` | domyślna wysokość ścian w 3D: `high`, `medium` (domyślnie) albo `low` |
-| `group` | `true` łączy ikony leżące blisko siebie w jedną „kroplę” z licznikiem; klik rozlewa ją na pojedyncze ikony (tylko widok 2D) |
-| `furniture` | `false` ukrywa meble z modelu, `boxes` rysuje je jako proste bryły bez kształtów z modeli 3D (domyślnie pokazane z kształtami) |
+| `group` | `true` łączy ikony leżące blisko siebie w jedną „kroplę” z licznikiem; klik rozlewa ją na pojedyncze ikony (widok 2D) |
+| `furniture` | plan 2D: `false` ukrywa meble, `boxes` rysuje same prostokąty (domyślnie kształty z modeli 3D) |
 | `group_distance` | odległość w pikselach ekranu, poniżej której ikony się łączą (domyślnie `44`) |
 | `entities[].related` | oczyszczacz/nawilżacz: dodatkowe encje do pokazania w popupie |
 | `ma_config_entry_id` | id wpisu Music Assistant (domyślnie wykrywany automatycznie) |

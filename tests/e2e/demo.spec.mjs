@@ -422,100 +422,10 @@ try {
     if (shots) await page.screenshot({ path: `${shots}/humidifier-popup.png` });
     await page.keyboard.press('Escape');
   });
-  await check('3D view: walls, levels, rotation, icons still work', async () => {
-    const stage = card(page, '.stage');
-    assert.equal(await card(page, '.view-ctl .v-mode').innerText(), '3D');
-    await card(page, '.view-ctl .v-mode').click();
-    assert.ok(await stage.evaluate((x) => x.classList.contains('is3d')));
-    assert.ok(await card(page, '.walls3d .face.side').count() > 20);
-    assert.ok(await card(page, '.walls3d .face.glass').count() > 0, 'windows have glass');
-    // Furniture: boxes and model-shaped slabs (lids cut to the outline).
-    assert.ok(await card(page, '.walls3d .face.furn').count() > 100);
-    assert.ok(await card(page, '.walls3d .face.furn.top[style*="clip-path"]').count() > 5, 'shaped lids');
-    assert.ok(await card(page, '.v-level[data-level="medium"]').evaluate((b) => b.classList.contains('on')), 'medium by default');
-    const maxH = (sel = '.walls3d .face.side:not(.furn)') => card(page, sel).evaluateAll((els) => Math.max(...els.map((e) => parseFloat(e.style.height))));
-    const furnH = () => maxH('.walls3d .face.side.furn');
-    const medium = await maxH();
-    await card(page, '.v-level[data-level="high"]').click();
-    const high = await maxH();
-    const furnHigh = await furnH();
-    const glassHigh = await card(page, '.walls3d .face.glass').count();
-    await card(page, '.v-level[data-level="low"]').click();
-    const low = await maxH();
-    assert.ok(high > medium && medium > low, `${high} > ${medium} > ${low}`);
-    assert.equal(await furnH(), furnHigh, 'low walls keep the furniture whole');
-    assert.ok(furnHigh > low * 2, 'tall furniture stands above low walls');
-    assert.ok(await card(page, '.walls3d .face.glass').count() < glassHigh, 'low walls hide regular windows');
-    await card(page, '.v-level[data-level="medium"]').click();
-    const rot = () => stage.evaluate((x) => x.style.getPropertyValue('--rot'));
-    const r0 = parseFloat(await rot());
-    const scale = () => stage.evaluate((x) => [x.style.getPropertyValue('--s'), x.style.getPropertyValue('--tx'), x.style.getPropertyValue('--ty')].join());
-    const s0 = await scale();
-    await card(page, '.v-rot[data-dir="1"]').click();
-    await page.waitForTimeout(600);
-    const r1 = parseFloat(await rot());
-    assert.ok(r1 > r0 && r1 % 45 === 0 && r1 - r0 <= 45, `${r0} -> ${r1}`);
-    assert.equal(await scale(), s0, 'rotation turns the flat in place (no zoom / slide)');
-    // Room names stand upright above the walls.
-    assert.equal(await card(page, '.rlabel').count(), 8);
-    assert.ok(await card(page, '.rlabel').first().isVisible());
-    // Drag on the floor orbits the camera: grabbing and moving right turns it the other way round.
-    const box = await stage.boundingBox();
-    await page.mouse.move(box.x + 30, box.y + box.height - 30);
-    await page.mouse.down();
-    await page.mouse.move(box.x + 130, box.y + box.height - 30, { steps: 5 });
-    await page.mouse.up();
-    assert.ok(Math.abs(parseFloat(await rot()) - (r1 - 40)) < 2, await rot());
-    assert.equal(await scale(), s0);
-    await page.waitForTimeout(500);
-    if (shots) await page.screenshot({ path: `${shots}/plan-3d.png` });
-    // The whole flat shows rooms with their temperature, no device icons.
-    assert.equal(await card(page, 'button.badge[data-entity="climate.salon"]').isVisible(), false);
-    assert.match(await card(page, '.rlabel').filter({ hasText: 'Salon' }).innerText(), /Salon z aneksem\s*20\.4°/);
-    assert.match(await card(page, '.rlabel').filter({ hasText: 'Sypialnia' }).innerText(), /21\.6°/);
-    // Tapping a room flies into it (smoothly) and shows only its devices.
-    const sNum = async () => Number((await scale()).split(',')[0]);
-    const before = await sNum();
-    await card(page, '.rlabel').filter({ hasText: 'Salon' }).click();
-    const seen = [];
-    for (let i = 0; i < 25; i++) {
-      seen.push(await sNum());
-      await page.waitForTimeout(40);
-    }
-    await page.waitForTimeout(300);
-    const inRoom = await sNum();
-    assert.ok(seen.some((x) => x > before + 0.01 && x < inRoom - 0.01), `eased: ${before} -> ${seen.join(' ')} -> ${inRoom}`);
-    assert.ok(inRoom > before * 1.3, `${before} -> ${inRoom}`);
-    assert.ok(await card(page, 'button.badge[data-entity="climate.salon"]').isVisible());
-    assert.ok(await card(page, 'button.badge[data-entity="light.salon"]').isVisible());
-    assert.equal(await card(page, 'button.badge[data-entity="light.sypialnia"]').isVisible(), false);
-    assert.equal(await card(page, '.rlabel').first().isVisible(), false);
-    // Icons keep their screen size in the zoomed flat.
-    const bw = await card(page, 'button.badge[data-entity="light.salon"]').evaluate((b) => b.getBoundingClientRect().width);
-    assert.ok(bw > 25 && bw < 60, `badge ${bw}px`);
-    if (shots) await page.screenshot({ path: `${shots}/plan-3d-room.png` });
-    // Wheel zooms further (towards the pointer).
-    const sb = await stage.boundingBox();
-    await page.mouse.move(sb.x + sb.width / 2, sb.y + sb.height / 2);
-    await page.mouse.wheel(0, -300);
-    await page.waitForTimeout(100);
-    assert.ok(await sNum() > inRoom * 1.2, 'wheel zoom');
-    // Icons stay clickable and open their popup.
-    await card(page, 'button.badge[data-entity="climate.salon"]').click();
-    await popup(page, '.plus').waitFor();
-    await page.keyboard.press('Escape');
-    // Back to the whole flat.
-    await card(page, '.v-back').click();
-    await page.waitForTimeout(900);
-    assert.ok(Math.abs(await sNum() - before) < 0.01, 'back to the flat');
-    assert.equal(await card(page, '.v-back').isVisible(), false);
-    // The choice is remembered.
-    assert.match(await page.evaluate(() => localStorage.getItem('floorplan-card-view')), /"mode":"3d"/);
-    await card(page, '.view-ctl .v-mode').click();
-    assert.equal(await stage.evaluate((x) => x.classList.contains('is3d')), false);
-    // On the 2D plan the temperature sits under the room name; every icon is back.
+  await check('a plan without the Sweet Home file has no 3D, temperatures sit under room names', async () => {
+    assert.equal(await card(page, '.view-ctl .v-mode').count(), 0, '3D is the twin: it needs the file');
     assert.equal(await card(page, 'svg text.room-temp').count(), 2);
-    assert.ok(await card(page, 'button.badge[data-entity="light.sypialnia"]').isVisible());
+    assert.match(await card(page, 'svg text.room-temp').first().textContent(), /°$/);
   });
   await check('vacuum without rooms explains why', async () => {
     await page.evaluate(() => { window.__noMaps = true; });
@@ -619,38 +529,6 @@ try {
     await popup(grp, '.fp-pop').waitFor();
     assert.equal(await cl.getAttribute('aria-expanded'), 'true');
   });
-  await check('grouping works in 3D too, members stay close to the blob', async () => {
-    await grp.keyboard.press('Escape');
-    await card(grp, '.v-mode').click();
-    // The whole flat shows no devices (so no groups either); a room shows its own, grouped.
-    await grp.waitForTimeout(200);
-    assert.equal(await card(grp, 'button.badge.cluster').evaluateAll((els) => els.filter((e) => e.getClientRects().length).length), 0);
-    await card(grp, '.rlabel').filter({ hasText: 'Sypialnia' }).click();
-    await grp.waitForTimeout(900);
-    const cl = card(grp, 'button.badge.cluster').first();
-    await cl.waitFor();
-    assert.ok(await card(grp, '.gplate svg.goo circle').count() > 0);
-    await cl.click();
-    await grp.waitForFunction(() => !document.querySelector('floorplan-card')._raf, null, { timeout: 4000 });
-    const c = await cl.boundingBox();
-    const ids = await card(grp, '.gplate button.badge.in-group:not(.hidden)').evaluateAll((els) => els.map((e) => e.dataset.entity));
-    assert.ok(ids.length >= 2, `${ids}`);
-    for (const id of ids) {
-      const b = await card(grp, `button.badge[data-entity="${id}"]`).boundingBox();
-      const d = Math.hypot(b.x + b.width / 2 - (c.x + c.width / 2), b.y + b.height / 2 - (c.y + c.height / 2));
-      // Measured in badge sizes: the 3D view scales everything.
-      const rel = d / b.width;
-      assert.ok(rel > 0.8 && rel < 2.2, `${id} is ${rel.toFixed(2)} badges from the centre`);
-    }
-    await card(grp, `button.badge[data-entity="${ids[0]}"]`).click();
-    await popup(grp, '.fp-pop').waitFor();
-    await grp.keyboard.press('Escape');
-    if (shots) await grp.screenshot({ path: path.join(shots, 'group-3d.png') });
-    await card(grp, '.v-mode').click();
-    assert.ok(await card(grp, 'button.badge.cluster').count() > 0);
-    assert.deepEqual(grpErrors, []);
-  });
-
   const inline = await browser.newPage();
   await inline.goto(`${base}?inline=1`);
   await check('inline plan_data renders 8 rooms', async () => {
@@ -664,7 +542,7 @@ try {
   await empty.goto(`${base}?empty=1`);
   await check('empty config shows prompt', async () => {
     await card(empty, '.empty').waitFor({ timeout: 3000 });
-    assert.match(await card(empty, '.empty').innerText(), /Wczytaj plan w edytorze karty/);
+    assert.match(await card(empty, '.empty').innerText(), /Podaj w edytorze karty plik modelu Sweet Home 3D/);
     assert.deepEqual(emptyErrors, []);
   });
 
@@ -674,15 +552,32 @@ try {
   const twin = await browser.newPage({ viewport: { width: 1000, height: 900 } });
   const twinErrors = [];
   twin.on('pageerror', (e) => twinErrors.push(e.message));
-  await twin.route((u) => new URL(u).pathname === '/twin-test.sh3d', (r) => r.fulfill({ path: twinFile, contentType: 'application/octet-stream' }));
+  let twinFetches = 0;
+  await twin.route((u) => new URL(u).pathname === '/local/twin-test.sh3d', (r) => {
+    twinFetches++;
+    return r.fulfill({ path: twinFile, contentType: 'application/octet-stream' });
+  });
   if (DIST) {
     const twinDist = (await import('node:fs')).readFileSync(path.join(root, 'dist/floorplan-twin.js'), 'utf8');
     await twin.route('**/www/floorplan/floorplan-twin.js*', (r) => r.fulfill({ body: twinDist, contentType: 'text/javascript' }));
   }
-  await twin.goto(`${base}?twin=/twin-test.sh3d`);
-  await twin.evaluate(() => localStorage.removeItem('floorplan-card-view'));
-  await check('twin: Sweet Home model rebuilt in WebGL with badges on top', async () => {
-    await card(twin, '.v-twin').click();
+  // Typed the way the File editor shows it: homeassistant/www/… is served as /local/…
+  await twin.goto(`${base}?model=homeassistant/www/twin-test.sh3d`);
+  await twin.evaluate(() => localStorage.clear());
+  await twin.reload();
+  await check('model file: the 2D plan comes from the .sh3d, once, then from the cache', async () => {
+    await card(twin, 'svg.plan').waitFor({ timeout: 10000 });
+    assert.equal(await card(twin, 'path.room').count(), 2);
+    assert.ok(await card(twin, 'svg .furn').count() >= 3);
+    assert.ok(await twin.evaluate(() => Object.keys(localStorage).some((k) => k === 'floorplan-plan:/local/twin-test.sh3d')));
+    await twin.reload();
+    await card(twin, 'svg.plan').waitFor({ timeout: 10000 });
+    assert.equal(await card(twin, 'path.room').count(), 2);
+    assert.equal(await card(twin, '.view-ctl .v-mode').innerText(), '3D');
+  });
+  await check('3D is the twin: Sweet Home model rebuilt in WebGL with badges on top', async () => {
+    const fetchesBefore = twinFetches;
+    await card(twin, '.v-mode').click();
     await card(twin, '.twin-host canvas').waitFor({ timeout: 5000 });
     await twin.waitForFunction(() => {
       const c = document.querySelector('floorplan-card');
@@ -695,10 +590,11 @@ try {
     assert.ok(info.walls >= 5, `walls ${info.walls}`);
     assert.ok(info.lights >= 1, 'a light that is on in HA lights the twin');
     assert.ok(await card(twin, '.stage.istwin').count() === 1);
-    assert.equal(await card(twin, '.v-twin.on').count(), 1);
+    assert.equal(twinFetches, fetchesBefore, 'the twin reuses the bytes the plan was read from');
+    assert.equal(await card(twin, '.view-ctl .v-mode').innerText(), '2D');
     // The whole flat: room tags (with temperatures) over the model, no device icons.
     const tags = () => card(twin, '.rlabel').evaluateAll((els) => els.filter((e) => e.getClientRects().length).map((e) => e.textContent));
-    assert.ok((await tags()).some((t) => /Salon z aneksem\s*20\.4°/.test(t)), String(await tags()));
+    assert.ok((await tags()).some((t) => /^Salon\s*20\.4°/.test(t)), String(await tags()));
     assert.equal(await card(twin, '.scene > .badge').evaluateAll((els) => els.filter((e) => e.getClientRects().length).length), 0);
     const camPos = () => twin.evaluate(() => document.querySelector('floorplan-card')._twin.api.cameraState());
     const home = await camPos();
@@ -737,6 +633,13 @@ try {
     assert.equal(await card(twin, '.stage.istwin').count(), 0);
     assert.ok((await pos()).every((b) => b.left.endsWith('%')));
     assert.deepEqual(twinErrors, []);
+  });
+
+  const missing = await browser.newPage();
+  await missing.goto(`${base}?model=brak.sh3d`);
+  await check('a missing model file says where to put it', async () => {
+    await card(missing, '.error').waitFor({ timeout: 5000 });
+    assert.match(await card(missing, '.error').innerText(), /\/local\/brak\.sh3d.*homeassistant\/www/s);
   });
 
   await browser.close();

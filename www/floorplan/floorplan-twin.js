@@ -112,7 +112,7 @@ async function loadModel(archive, name) {
 
 const SHADOW_SIZE = 2048;
 
-export function createTwin(host, { url, level = 'medium', shadows = true, onFrame, onStatus, onPick } = {}) {
+export function createTwin(host, { url, buffer: given, level = 'medium', shadows = true, onFrame, onStatus, onPick } = {}) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: false });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -545,9 +545,13 @@ export function createTwin(host, { url, level = 'medium', shadows = true, onFram
 
   const ready = (async () => {
     status({ phase: 'download' });
-    const res = await fetch(url, { cache: 'no-cache' });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const buffer = await res.arrayBuffer();
+    // The card hands over the bytes it already downloaded for the 2D plan.
+    let buffer = given;
+    if (!buffer) {
+      const res = await fetch(url, { cache: 'no-cache' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      buffer = await res.arrayBuffer();
+    }
     archive = new Archive(buffer);
     const xml = await archive.text('Home.xml');
     if (!xml) throw new Error('To nie jest plik Sweet Home 3D (brak Home.xml)');

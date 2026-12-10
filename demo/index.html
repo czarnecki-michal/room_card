@@ -47,8 +47,15 @@
       room_temperatures: {
         'room-5022d2c1-0bc4-42df-8b38-fb1e71981745': 'climate.salon',
         'room-43951100-fd85-4e66-a830-6e5333b2ea1d': 'sensor.smartmi_temperature',
+        r1: 'climate.salon', // rooms of the generated test model
+        r2: 'sensor.smartmi_temperature',
       },
-      ...(params.get('twin') ? { twin: params.get('twin') } : {}),
+      // ?model=/file.sh3d: plan and 3D twin from a Sweet Home file (instead of plan.json).
+      ...(params.get('model') ? {
+        model: params.get('model'),
+        // The test model's rooms have no names in Sweet Home: name them like the user does in the editor.
+        room_names: Object.fromEntries((await (await fetch('../www/floorplan/plan.json')).json()).rooms.map((r) => [r.id, r.name])),
+      } : {}),
       entities: [
         { entity: 'media_player.salon', x: 1420, y: 1380, name: 'Salon', power_entity: 'input_boolean.glosnik_salon' },
         { entity: 'media_player.satellite1', x: 1455, y: 560 },

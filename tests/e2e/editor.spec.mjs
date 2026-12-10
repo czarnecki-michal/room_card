@@ -40,6 +40,14 @@ try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   page.setDefaultTimeout(3000);
   await useDist(page);
+  // Files "in Home Assistant's www folder".
+  await page.route((u) => new URL(u).pathname.startsWith('/local/'), (r) => {
+    const name = new URL(r.request().url()).pathname.slice('/local/'.length);
+    if (name === 't.sh3d') return r.fulfill({ body: fixture, contentType: 'application/octet-stream' });
+    if (name === 'zly.sh3d') return r.fulfill({ body: 'nope', contentType: 'application/octet-stream' });
+    if (name === 'real.sh3d' && realModel) return r.fulfill({ path: realModel, contentType: 'application/octet-stream' });
+    return r.fulfill({ status: 404, body: 'not found' });
+  });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(url);
@@ -47,28 +55,42 @@ try {
   const last = () => page.evaluate(() => window.__lastConfig());
   const count = () => page.evaluate(() => window.__configs.length);
 
-  await check('starts without plan', async () => {
-    await ed('.status').waitFor();
-    assert.match(await ed('.status').innerText(), /Brak planu/);
+  const setModel = async (value) => {
+    await ed('input.opt-model').fill(value);
+    await ed('input.opt-model').press('Enter');
+    await ed('input.opt-model').blur();
+  };
+  await check('starts without plan, explains where the file goes', async () => {
+    await ed('input.opt-model').waitFor();
+    assert.match(await ed('.hint').first().innerText(), /homeassistant\/www\//);
+    assert.equal(await ed('input[type=file]').count(), 0, 'no upload: the card reads the file itself');
   });
-  await check('non-zip file shows error, no config change', async () => {
-    await ed('input[type=file]').setInputFiles({ name: 'x.sh3d', mimeType: 'application/octet-stream', buffer: Buffer.from('nope') });
+  await check('a file that is not Sweet Home shows an error', async () => {
+    await setModel('homeassistant/www/zly.sh3d');
     await ed('.error').waitFor();
     assert.match(await ed('.error').innerText(), /To nie jest plik Sweet Home 3D \(brak Home.xml\)/);
-    assert.equal(await count(), 0);
   });
-  await check('loading sh3d sets plan_data', async () => {
-    await ed('input[type=file]').setInputFiles({ name: 't.sh3d', mimeType: 'application/octet-stream', buffer: fixture });
-    await ed('.status').filter({ hasText: '2 pokoje' }).waitFor();
+  await check('a missing file says where to put it', async () => {
+    await setModel('homeassistant/www/brak.sh3d');
+    await ed('.error').filter({ hasText: 'brak.sh3d' }).waitFor();
+    assert.match(await ed('.error').innerText(), /\/local\/brak\.sh3d.*homeassistant\/www/s);
+  });
+  await check('the model path loads the plan (preview and card), nothing big in the config', async () => {
+    await setModel('homeassistant/www/t.sh3d');
+    await ed('.status').filter({ hasText: '2 pokoje' }).waitFor({ timeout: 5000 });
     const cfg = await last();
-    assert.equal(cfg.plan_data.rooms.length, 2);
+    assert.equal(cfg.model, 'homeassistant/www/t.sh3d');
+    assert.equal('plan_data' in cfg, false);
+    assert.match(await ed('.status').innerText(), /\/local\/t\.sh3d/);
+    await page.locator('floorplan-card path.room').nth(1).waitFor();
     assert.equal(await page.locator('floorplan-card path.room').count(), 2);
   });
   await check('rename room', async () => {
     await ed('input.room-name[data-room-id="room-a"]').fill('Salon');
     await ed('input.room-name[data-room-id="room-a"]').press('Enter');
     await ed('input.room-name[data-room-id="room-a"]').blur();
-    assert.equal((await last()).plan_data.rooms[0].name, 'Salon');
+    assert.deepEqual((await last()).room_names, { 'room-a': 'Salon' });
+    await page.locator('floorplan-card svg .room-label').filter({ hasText: 'Salon' }).waitFor();
   });
   await check('Tab after renaming keeps focus flow and updates preview label', async () => {
     await ed('input.room-name[data-room-id="room-a"]').fill('Salon2');
@@ -122,8 +144,9 @@ try {
     await page.mouse.move(5, 5, { steps: 5 });
     await page.mouse.up();
     const cfg = await last();
-    assert.equal(cfg.entities[0].x, Math.round(cfg.plan_data.bounds.minX));
-    assert.equal(cfg.entities[0].y, Math.round(cfg.plan_data.bounds.minY));
+    const bounds = await page.evaluate(() => document.querySelector('floorplan-card').planBounds);
+    assert.equal(cfg.entities[0].x, Math.round(bounds.minX));
+    assert.equal(cfg.entities[0].y, Math.round(bounds.minY));
   });
   await check('entity name and icon', async () => {
     await ed('.ent .ent-name').fill('Lampa');
@@ -135,13 +158,13 @@ try {
     assert.equal(e.name, 'Lampa');
     assert.equal(e.icon, 'mdi:lamp');
   });
-  await check('reloading sh3d keeps entities and names', async () => {
-    await ed('input[type=file]').setInputFiles({ name: 't.sh3d', mimeType: 'application/octet-stream', buffer: fixture });
-    await page.waitForFunction(() => window.__configs.at(-1).plan_data && window.__configs.length > 0);
-    await page.waitForTimeout(300);
+  await check('another spelling of the same file keeps entities and names', async () => {
+    await setModel('/local/t.sh3d');
+    await ed('.status').filter({ hasText: '2 pokoje' }).waitFor();
     const cfg = await last();
-    assert.equal(cfg.plan_data.rooms[0].name, 'Salon');
+    assert.equal(cfg.room_names['room-a'], 'Salon');
     assert.equal(cfg.entities.length, 1);
+    assert.equal(await ed('input.room-name[data-room-id="room-a"]').inputValue(), 'Salon');
   });
   await check('vacuum: link plan rooms to Roborock rooms', async () => {
     await ed('input.add-entity').fill('vacuum.robot');
@@ -166,8 +189,8 @@ try {
   await check('no page errors', async () => assert.deepEqual(errors, []));
 
   if (shots && realModel) {
-    await ed('input[type=file]').setInputFiles(realModel);
-    await ed('.status').filter({ hasText: '8 pokoi' }).waitFor({ timeout: 10000 });
+    await setModel('homeassistant/www/real.sh3d');
+    await ed('.status').filter({ hasText: '8 pokoi' }).waitFor({ timeout: 20000 });
     for (const id of ['media_player.salon', 'media_player.satellite1', 'light.salon']) {
       await ed('input.add-entity').fill(id);
       await ed('button.add-btn').click();

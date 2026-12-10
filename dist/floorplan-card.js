@@ -220,35 +220,7 @@ function furnitureSvg(plan) {
     return `<g class="furn k-${kind}${high}" transform="translate(${n(f.x)} ${n(f.y)})${deg ? ` rotate(${deg})` : ""}">${body}</g>`;
   }).join("");
 }
-function furnitureBoxes(plan, cut) {
-  const out = [];
-  for (const f of plan.furniture || []) {
-    const kind = furnitureKind(f);
-    if (!(f.width > 0 && f.depth > 0) || isTiny(f)) continue;
-    if (kind === "curtain" || kind === "lamp" && (f.elevation || 0) > 60) continue;
-    const z0 = f.elevation || 0;
-    const h = f.height || DEFAULT_HEIGHT[kind] || 70;
-    const base = { x: f.x, y: f.y, angle: f.angle || 0, w: f.width, d: f.depth, kind, color: f.color || null };
-    const shape = shapeOf(plan, f);
-    const bands = shape && Array.isArray(shape.bands) && shape.bands.length === 3 ? shape.bands : ["box", "box", "box"];
-    const slabs = [];
-    bands.forEach((b, i) => {
-      if (Array.isArray(b) && !b.length) return;
-      const lo = z0 + h * i / 3;
-      const hi = z0 + h * (i + 1) / 3;
-      const last = slabs[slabs.length - 1];
-      if (b === "box" && last && last.rings === null && Math.abs(last.z1 - lo) < 1e-6) last.z1 = hi;
-      else slabs.push({ z0: lo, z1: hi, rings: b === "box" ? null : b });
-    });
-    for (const s of slabs) {
-      const z1 = Math.min(s.z1, cut);
-      if (z1 - s.z0 < 0.5) continue;
-      out.push({ ...base, z0: s.z0, z1, rings: s.rings });
-    }
-  }
-  return out.sort((a, b) => a.z0 - b.z0);
-}
-var KINDS, DEFAULT_HEIGHT, n, SYMBOL_KINDS, ringsPath;
+var KINDS, n, SYMBOL_KINDS, ringsPath;
 var init_furniture = __esm({
   "www/floorplan/furniture.js"() {
     KINDS = [
@@ -272,28 +244,6 @@ var init_furniture = __esm({
       ["rug", /rug|carpet|dywan/i],
       ["storage", /wardrobe|szaf|armoire|garderob|cabinet|dresser|komod|bookcase|regał|regal|shelf|półk|polk|besta|cucina|kitchen|szuflad|cassett|counter|blat|drawer/i]
     ];
-    DEFAULT_HEIGHT = {
-      bed: 55,
-      sofa: 85,
-      armchair: 85,
-      chair: 85,
-      desk: 75,
-      table: 75,
-      bath: 60,
-      shower: 200,
-      toilet: 75,
-      sink: 85,
-      hob: 2,
-      appliance: 90,
-      tv: 60,
-      plant: 90,
-      curtain: 220,
-      radiator: 60,
-      rug: 1,
-      storage: 200,
-      lamp: 40,
-      other: 70
-    };
     n = (v) => Math.round(v * 10) / 10;
     SYMBOL_KINDS = /* @__PURE__ */ new Set(["bed", "bath", "hob", "sink", "lamp", "curtain", "radiator", "rug"]);
     ringsPath = (rings, w, d) => rings.map((r) => `M${r.map(([u, v]) => `${n(u * w)} ${n(v * d)}`).join(" L")}Z`).join(" ");
@@ -454,7 +404,7 @@ var init_registry = __esm({
 var CARD_VERSION;
 var init_version = __esm({
   "www/floorplan/version.js"() {
-    CARD_VERSION = "0.5.0";
+    CARD_VERSION = "0.6.0";
   }
 });
 
@@ -496,278 +446,6 @@ function temperatureEntities(states) {
 var init_rooms = __esm({
   "www/floorplan/rooms.js"() {
     init_labels();
-  }
-});
-
-// www/floorplan/modules/popup-style.js
-var BASE_STYLE;
-var init_popup_style = __esm({
-  "www/floorplan/modules/popup-style.js"() {
-    BASE_STYLE = `
-  :host { display:block; color: var(--primary-text-color, #e6e9ee); }
-  .head { display:flex; align-items:center; gap:10px; margin-right:36px; }
-  .head h2 { flex:1; margin:0; font-size:1rem; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .sub { font-size:.8rem; opacity:.65; font-weight:400; }
-  .label { font-size:.72rem; text-transform:uppercase; letter-spacing:.08em; opacity:.6; margin:14px 0 6px; }
-  .btns { display:grid; grid-template-columns: repeat(auto-fit, minmax(68px, 1fr)); gap:8px; }
-  .btns button, .chips button { font:inherit; color:inherit; border:0; cursor:pointer; border-radius:12px;
-         background: rgba(255,255,255,.07); padding:10px 4px 8px; display:flex; flex-direction:column; align-items:center;
-         gap:4px; font-size:.75rem; }
-  .btns button:hover, .chips button:hover { background: rgba(255,255,255,.12); }
-  .btns button.primary { background: var(--primary-color, #4fa3ff); color:#fff; }
-  .chips { display:flex; flex-wrap:wrap; gap:6px; }
-  .chips button { flex-direction:row; padding:6px 12px; border-radius:16px; font-size:.8rem; }
-  .power { width:48px; height:28px; border-radius:14px; border:0; cursor:pointer; position:relative; flex:none;
-           background: rgba(255,255,255,.15); transition: background .2s; padding:0; }
-  .power::after { content:''; position:absolute; top:3px; left:3px; width:22px; height:22px; border-radius:50%;
-                  background:#fff; transition: transform .2s; }
-  .power.on { background: var(--accent, var(--primary-color, #4fa3ff)); }
-  .power.on::after { transform: translateX(20px); }
-  .chips button.on { background: var(--accent, var(--primary-color, #4fa3ff)); color:#fff; }
-`;
-  }
-});
-
-// www/floorplan/modules/vacuum.js
-function vacuumInfo(stateObj) {
-  const a = stateObj && stateObj.attributes || {};
-  const state = stateObj ? stateObj.state : "unavailable";
-  return {
-    status: STATUS[state] || state,
-    battery: typeof a.battery_level === "number" ? a.battery_level : null,
-    cleaning: state === "cleaning",
-    docked: state === "docked",
-    fanSpeed: a.fan_speed || null,
-    fanSpeeds: a.fan_speed_list || []
-  };
-}
-function parseMaps(response, entity) {
-  const r = response && (response[entity] || response) || {};
-  const out = [];
-  for (const m of r.maps || []) {
-    for (const [seg, name] of Object.entries(m.rooms || {})) out.push({ segment: Number(seg), name, map: m.name || "" });
-  }
-  return out;
-}
-function vacuumRooms(planRooms, conf, segments = []) {
-  const byId = new Map(planRooms.map((r) => [r.id, r]));
-  const out = [];
-  const seen = /* @__PURE__ */ new Set();
-  for (const [roomId, seg] of Object.entries(conf.rooms || {})) {
-    const segment = Number(seg);
-    if (!Number.isFinite(segment) || seen.has(segment)) continue;
-    seen.add(segment);
-    const room = byId.get(roomId);
-    out.push({ segment, roomId: room ? roomId : null, name: room ? room.name : roomId });
-  }
-  const taken = new Set(out.map((r) => r.roomId));
-  const rest = segments.filter((x) => !seen.has(x.segment) && seen.add(x.segment));
-  const match = /* @__PURE__ */ new Map();
-  const passes = [(a, b) => a === b, (a, b) => a.startsWith(b + " ") || b.startsWith(a + " ")];
-  for (const same of passes) {
-    for (const x of rest) {
-      if (match.has(x.segment)) continue;
-      const room = planRooms.find((r) => !taken.has(r.id) && r.name && same(normName(r.name), normName(x.name)));
-      if (room) {
-        taken.add(room.id);
-        match.set(x.segment, room);
-      }
-    }
-  }
-  for (const x of rest) {
-    const room = match.get(x.segment);
-    out.push({ segment: x.segment, roomId: room ? room.id : null, name: room ? room.name : x.name });
-  }
-  const order = (r) => r.roomId ? planRooms.findIndex((p) => p.id === r.roomId) : 1e6;
-  return out.sort((a, b) => order(a) - order(b));
-}
-function segmentCleanCall(entity, segments, repeat = 1) {
-  const params = { segments: [...segments] };
-  if (repeat > 1) params.repeat = repeat;
-  return ["vacuum", "send_command", { entity_id: entity, command: "app_segment_clean", params: [params] }];
-}
-async function fetchSegments(hass, entity, timeoutMs = 1e4) {
-  let timer;
-  const timeout = new Promise((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`brak odpowiedzi po ${Math.round(timeoutMs / 1e3)} s`)), timeoutMs);
-  });
-  let res;
-  try {
-    res = await Promise.race([hass.callWS({
-      type: "call_service",
-      domain: "roborock",
-      service: "get_maps",
-      target: { entity_id: entity },
-      return_response: true
-    }), timeout]);
-  } finally {
-    clearTimeout(timer);
-  }
-  return parseMaps(res && res.response, entity);
-}
-var STATUS, normName, vacuumModule, STYLE3;
-var init_vacuum = __esm({
-  "www/floorplan/modules/vacuum.js"() {
-    init_registry();
-    init_plan_render();
-    init_popup_style();
-    STATUS = {
-      cleaning: "Sprz\u0105ta",
-      docked: "W stacji",
-      returning: "Wraca do stacji",
-      paused: "Pauza",
-      idle: "Bezczynny",
-      error: "B\u0142\u0105d",
-      unavailable: "Niedost\u0119pny"
-    };
-    normName = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ł/g, "l").replace(/Ł/g, "l").toLowerCase().replace(/\s+/g, " ").trim();
-    vacuumModule = {
-      badge(stateObj, conf) {
-        if (!stateObj) return { icon: "mdi:help", active: false, pulse: false, unavailable: true };
-        const info = vacuumInfo(stateObj);
-        return {
-          icon: conf.icon || "mdi:robot-vacuum",
-          active: info.cleaning || stateObj.state === "returning",
-          pulse: false,
-          unavailable: stateObj.state === "unavailable",
-          anim: info.cleaning ? "clean" : null,
-          label: info.battery === null ? null : `${info.battery}%`
-        };
-      },
-      tap(ctx) {
-        const el = document.createElement("floorplan-vacuum-popup");
-        el.conf = ctx.conf;
-        el.card = ctx.card;
-        el.hass = ctx.hass;
-        if (ctx.card.openPopup(el, ctx.anchor)) el.load();
-      }
-    };
-    registerModule("vacuum", vacuumModule);
-    STYLE3 = BASE_STYLE + `
-  .bat { display:flex; align-items:center; gap:6px; font-size:.8rem; opacity:.8; }
-  .bat .bar { width:28px; height:12px; border:1.5px solid currentColor; border-radius:3px; position:relative; }
-  .bat .bar i { position:absolute; left:1px; top:1px; bottom:1px; background:#4ade80; border-radius:1px; }
-  .bat .bar.low i { background:#f87171; }
-  .hint { font-size:.75rem; opacity:.55; margin:-2px 0 8px; }
-  .rooms-row { display:flex; gap:8px; margin-top:10px; align-items:center; }
-  .rooms-row .go { flex:1; font:inherit; border:0; border-radius:12px; padding:10px; cursor:pointer;
-                   background: var(--primary-color, #4fa3ff); color:#fff; font-size:.85rem; }
-  .rooms-row .go:disabled { opacity:.35; cursor:default; }
-  .chips button.rep { padding:6px 10px; }
-  .msg { font-size:.8rem; opacity:.6; }
-`;
-    if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-vacuum-popup")) {
-      class FloorplanVacuumPopup extends HTMLElement {
-        constructor() {
-          super();
-          this.attachShadow({ mode: "open" });
-          this._segments = null;
-          this._sel = /* @__PURE__ */ new Set();
-          this._repeat = 1;
-        }
-        set hass(hass) {
-          this._hass = hass;
-          this._render();
-        }
-        async load() {
-          if (this.card && this.card.setRoomPicker) {
-            this.card.setRoomPicker((roomId) => {
-              const r = this._rooms().find((x) => x.roomId === roomId);
-              if (r) this._toggle(r.segment);
-            });
-          }
-          try {
-            this._segments = await fetchSegments(this._hass, this.conf.entity);
-          } catch (err) {
-            console.info("floorplan-card: roborock.get_maps unavailable", err);
-            this._segments = [];
-            this._segError = err && (err.message || err.code) || String(err);
-          }
-          this._key = null;
-          this._render();
-        }
-        onPopupClose() {
-          if (this.card && this.card.setRoomPicker) {
-            this.card.setRoomPicker(null);
-            this.card.highlightRooms([]);
-          }
-        }
-        _rooms() {
-          return vacuumRooms(this.card && this.card.planRooms || [], this.conf, this._segments || []);
-        }
-        _toggle(segment) {
-          if (this._sel.has(segment)) this._sel.delete(segment);
-          else this._sel.add(segment);
-          this._key = null;
-          this._render();
-        }
-        _call(service, data = {}) {
-          Promise.resolve(this._hass.callService("vacuum", service, { entity_id: this.conf.entity, ...data })).catch((err) => console.warn("floorplan-card: vacuum call failed", err));
-        }
-        _roomsHtml() {
-          const rooms = this._rooms();
-          if (this._segments === null && !rooms.length) return '<div class="label">Sprz\u0105taj pokoje</div><div class="msg">\u0141adowanie pokoi\u2026</div>';
-          if (!rooms.length) {
-            const why = this._segError ? `Nie uda\u0142o si\u0119 pobra\u0107 pokoi z odkurzacza (roborock.get_maps: ${escapeHtml(this._segError)}).` : "Odkurzacz nie zwr\xF3ci\u0142 \u017Cadnych pokoi \u2013 czy mapa w aplikacji Roborock ma podzielone pokoje?";
-            return `<div class="label">Sprz\u0105taj pokoje</div><div class="msg rooms-msg">${why}
-          Mo\u017Cesz przypisa\u0107 pokoje r\u0119cznie w edytorze karty: wiersz odkurzacza \u2192 \u201EPokoje do sprz\u0105tania\u201D.</div>`;
-          }
-          const n3 = this._sel.size;
-          return `<div class="label">Sprz\u0105taj pokoje</div>
-        <div class="hint">Kliknij pokoje tutaj albo na planie.</div>
-        <div class="chips rooms">${rooms.map((r) => `<button data-seg="${r.segment}" class="${this._sel.has(r.segment) ? "on" : ""}">${escapeHtml(r.name)}</button>`).join("")}</div>
-        <div class="rooms-row">
-          <div class="chips"><button class="rep ${this._repeat > 1 ? "on" : ""}" title="Dwa przej\u015Bcia">2\xD7</button></div>
-          <button class="go" ${n3 ? "" : "disabled"}>${n3 ? `Sprz\u0105taj zaznaczone (${n3})` : "Zaznacz pokoje"}</button>
-        </div>`;
-        }
-        _render() {
-          const st = this._hass.states[this.conf.entity];
-          const info = vacuumInfo(st);
-          const key = JSON.stringify(info);
-          if (key === this._key) return;
-          const rooms = this._rooms();
-          if (this.card && this.card.highlightRooms) {
-            this.card.highlightRooms(rooms.filter((r) => this._sel.has(r.segment) && r.roomId).map((r) => r.roomId));
-          }
-          this._key = key;
-          const name = this.conf.name || st && st.attributes.friendly_name || this.conf.entity;
-          const b = (svc, icon, label, primary = false) => `<button data-svc="${svc}" class="${primary ? "primary" : ""}"><ha-icon icon="${icon}"></ha-icon>${label}</button>`;
-          this.shadowRoot.innerHTML = `<style>${STYLE3}</style>
-        <div class="head"><h2>${escapeHtml(name)}<div class="sub status">${escapeHtml(info.status)}</div></h2>
-          ${info.battery === null ? "" : `<span class="bat"><span class="bar ${info.battery < 20 ? "low" : ""}"><i style="width:${Math.max(2, info.battery * 0.24)}px"></i></span>${info.battery}%</span>`}
-        </div>
-        <div class="label">Sterowanie</div>
-        <div class="btns">
-          ${info.cleaning ? b("pause", "mdi:pause", "Pauza", true) : b("start", "mdi:play", "Start", true)}
-          ${b("stop", "mdi:stop", "Stop")}
-          ${b("return_to_base", "mdi:home-import-outline", "Do stacji")}
-          ${b("locate", "mdi:map-marker-radius", "Zlokalizuj")}
-        </div>
-        ${info.fanSpeeds.length ? `<div class="label">Moc ssania</div><div class="chips">${info.fanSpeeds.map((f) => `<button data-fan="${escapeHtml(f)}" class="${f === info.fanSpeed ? "on" : ""}">${escapeHtml(f)}</button>`).join("")}</div>` : ""}
-        ${this._roomsHtml()}`;
-          this.shadowRoot.querySelectorAll("button[data-svc]").forEach((btn) => btn.addEventListener("click", () => this._call(btn.dataset.svc)));
-          this.shadowRoot.querySelectorAll("button[data-seg]").forEach((btn) => btn.addEventListener("click", () => this._toggle(Number(btn.dataset.seg))));
-          const rep = this.shadowRoot.querySelector(".rep");
-          if (rep) rep.addEventListener("click", () => {
-            this._repeat = this._repeat > 1 ? 1 : 2;
-            this._key = null;
-            this._render();
-          });
-          const go = this.shadowRoot.querySelector(".go");
-          if (go) go.addEventListener("click", () => {
-            const segs = rooms.filter((r) => this._sel.has(r.segment)).map((r) => r.segment);
-            const [d, svc, data] = segmentCleanCall(this.conf.entity, segs, this._repeat);
-            Promise.resolve(this._hass.callService(d, svc, data)).catch((err) => console.warn("floorplan-card: segment clean failed", err));
-            this._sel.clear();
-            this._key = null;
-            this._render();
-          });
-          this.shadowRoot.querySelectorAll("button[data-fan]").forEach((btn) => btn.addEventListener("click", () => this._call("set_fan_speed", { fan_speed: btn.dataset.fan })));
-        }
-      }
-      customElements.define("floorplan-vacuum-popup", FloorplanVacuumPopup);
-    }
   }
 });
 
@@ -1247,12 +925,12 @@ function rgb(argb) {
 function furniturePiece(a, light) {
   const piece = {
     name: a.name ?? null,
-    x: r12(num(a, "x")),
-    y: r12(num(a, "y")),
-    width: r12(num(a, "width")),
-    depth: r12(num(a, "depth")),
-    height: r12(num(a, "height")),
-    elevation: r12(num(a, "elevation")),
+    x: r1(num(a, "x")),
+    y: r1(num(a, "y")),
+    width: r1(num(a, "width")),
+    depth: r1(num(a, "depth")),
+    height: r1(num(a, "height")),
+    elevation: r1(num(a, "elevation")),
     angle: num(a, "angle")
   };
   if (a.catalogId) piece.catalog = a.catalogId;
@@ -1295,22 +973,22 @@ function extractPlan(xml, names = {}) {
       xs.push(x1 - half, x1 + half, x2 - half, x2 + half);
       ys.push(y1 - half, y1 + half, y2 - half, y2 + half);
       walls.push({
-        x1: r12(x1),
-        y1: r12(y1),
-        x2: r12(x2),
-        y2: r12(y2),
-        thickness: r12(thickness),
-        height: r12(num(a, "height", wallHeight)),
+        x1: r1(x1),
+        y1: r1(y1),
+        x2: r1(x2),
+        y2: r1(y2),
+        thickness: r1(thickness),
+        height: r1(num(a, "height", wallHeight)),
         arc: a.arcExtent === void 0 ? null : Number(a.arcExtent)
       });
     } else if (tag === "doorOrWindow" && a.visible !== "false") {
       openings.push({
         kind: WINDOW_RE.test(`${a.name || ""} ${a.catalogId || ""}`) ? "window" : "door",
         name: a.name ?? null,
-        x: r12(num(a, "x")),
-        y: r12(num(a, "y")),
-        width: r12(num(a, "width")),
-        depth: r12(num(a, "depth")),
+        x: r1(num(a, "x")),
+        y: r1(num(a, "y")),
+        width: r1(num(a, "width")),
+        depth: r1(num(a, "depth")),
         angle: num(a, "angle")
       });
     } else if (FURNITURE_TAGS.has(tag) && a.visible !== "false") {
@@ -1331,11 +1009,11 @@ function extractPlan(xml, names = {}) {
       id,
       index,
       name: names[id] || names[String(index)] || rr.a.name || null,
-      points: rr.pts.map(([x, y]) => [r12(x), r12(y)]),
-      center: [r12(cx), r12(cy)]
+      points: rr.pts.map(([x, y]) => [r1(x), r1(y)]),
+      center: [r1(cx), r1(cy)]
     });
   });
-  const bounds = xs.length ? { minX: r12(Math.min(...xs)), minY: r12(Math.min(...ys)), maxX: r12(Math.max(...xs)), maxY: r12(Math.max(...ys)) } : { minX: 0, minY: 0, maxX: 0, maxY: 0 };
+  const bounds = xs.length ? { minX: r1(Math.min(...xs)), minY: r1(Math.min(...ys)), maxX: r1(Math.max(...xs)), maxY: r1(Math.max(...ys)) } : { minX: 0, minY: 0, maxX: 0, maxY: 0 };
   return { version: 1, unit: "cm", wallHeight, bounds, rooms, walls, openings, furniture };
 }
 function furnitureModels(xml) {
@@ -1399,7 +1077,7 @@ async function sh3dToPlan(buffer, names = {}, { shapes = false, onProgress } = {
   if (shapes) await addFurnitureShapes(plan, xml, buffer, { onProgress });
   return plan;
 }
-var NOT_SH3D, ZIP_INDEX, ENTITIES, num, r12, WINDOW_RE, FURNITURE_TAGS;
+var NOT_SH3D, ZIP_INDEX, ENTITIES, num, r1, WINDOW_RE, FURNITURE_TAGS;
 var init_sh3d = __esm({
   "www/floorplan/sh3d.js"() {
     init_model_outline();
@@ -1407,9 +1085,370 @@ var init_sh3d = __esm({
     ZIP_INDEX = /* @__PURE__ */ new WeakMap();
     ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
     num = (a, key, def = 0) => a[key] === void 0 ? def : Number(a[key]);
-    r12 = (v) => Math.round(v * 10) / 10;
+    r1 = (v) => Math.round(v * 10) / 10;
     WINDOW_RE = /okno|window/i;
     FURNITURE_TAGS = /* @__PURE__ */ new Set(["pieceOfFurniture", "light", "shelfUnit"]);
+  }
+});
+
+// www/floorplan/model-loader.js
+function modelUrl(path) {
+  let p = String(path || "").trim().replace(/\\/g, "/");
+  if (!p) return null;
+  if (/^(https?:|blob:|data:)/i.test(p)) return p;
+  p = p.replace(/^\/+/, "").replace(/^(homeassistant|config)\//i, "");
+  if (/^(local|hacsfiles|api)\//i.test(p)) return `/${p}`;
+  if (/^www\//i.test(p)) return `/local/${p.slice(4)}`;
+  return `/local/${p}`;
+}
+function configModel(config) {
+  return config && (config.model || config.twin) || null;
+}
+function withRoomNames(plan, config) {
+  const own = config && config.room_names || {};
+  const legacy = new Map((config && config.plan_data && config.plan_data.rooms || []).map((r) => [r.id, r.name]));
+  return {
+    ...plan,
+    rooms: plan.rooms.map((r) => {
+      const name = own[r.id] !== void 0 ? own[r.id] : legacy.has(r.id) && legacy.get(r.id) ? legacy.get(r.id) : r.name;
+      return { ...r, name: name || null };
+    })
+  };
+}
+function fingerprint(buffer) {
+  const n3 = buffer.byteLength;
+  const words = new Uint32Array(buffer, 0, n3 >> 2);
+  let h = 2166136261 ^ n3;
+  for (let i = 0; i < words.length; i++) h = Math.imul(h ^ words[i], 16777619);
+  const tail = new Uint8Array(buffer, words.length * 4);
+  for (let i = 0; i < tail.length; i++) h = Math.imul(h ^ tail[i], 16777619);
+  return `${n3}:${(h >>> 0).toString(16)}`;
+}
+function storage() {
+  try {
+    return typeof localStorage !== "undefined" ? localStorage : null;
+  } catch (e) {
+    return null;
+  }
+}
+function loadModel(path, { onProgress } = {}) {
+  const url = modelUrl(path);
+  if (!url) return Promise.reject(new Error("Brak \u015Bcie\u017Cki do pliku .sh3d"));
+  const hit = inflight.get(url);
+  if (hit && Date.now() - hit.at < 3e3) return hit.promise;
+  const promise = (async () => {
+    let res;
+    try {
+      res = await fetch(url, { cache: "no-cache" });
+    } catch (err) {
+      throw new Error(`Nie uda\u0142o si\u0119 pobra\u0107 ${url} (${err.message})`);
+    }
+    if (res.status === 404) {
+      throw new Error(`Nie ma pliku ${url}. Wrzu\u0107 go do folderu www (w File editor: homeassistant/www/). Je\u015Bli folder www jest nowy, uruchom Home Assistant ponownie.`);
+    }
+    if (!res.ok) throw new Error(`Nie uda\u0142o si\u0119 pobra\u0107 ${url} (HTTP ${res.status})`);
+    const buffer = await res.arrayBuffer();
+    const sig = fingerprint(buffer);
+    const store = storage();
+    const key = `floorplan-plan:${url}`;
+    let plan = null;
+    try {
+      const cached = store && JSON.parse(store.getItem(key) || "null");
+      if (cached && cached.sig === sig && cached.v === PLAN_CACHE_VERSION) plan = cached.plan;
+    } catch (e) {
+      plan = null;
+    }
+    if (!plan) {
+      plan = await sh3dToPlan(buffer, {}, { shapes: true, onProgress });
+      try {
+        if (store) store.setItem(key, JSON.stringify({ v: PLAN_CACHE_VERSION, sig, plan }));
+      } catch (e) {
+      }
+    }
+    return { url, buffer, plan };
+  })();
+  inflight.set(url, { at: Date.now(), promise });
+  promise.catch(() => inflight.delete(url));
+  return promise;
+}
+var PLAN_CACHE_VERSION, inflight;
+var init_model_loader = __esm({
+  "www/floorplan/model-loader.js"() {
+    init_sh3d();
+    PLAN_CACHE_VERSION = 1;
+    inflight = /* @__PURE__ */ new Map();
+  }
+});
+
+// www/floorplan/modules/popup-style.js
+var BASE_STYLE;
+var init_popup_style = __esm({
+  "www/floorplan/modules/popup-style.js"() {
+    BASE_STYLE = `
+  :host { display:block; color: var(--primary-text-color, #e6e9ee); }
+  .head { display:flex; align-items:center; gap:10px; margin-right:36px; }
+  .head h2 { flex:1; margin:0; font-size:1rem; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .sub { font-size:.8rem; opacity:.65; font-weight:400; }
+  .label { font-size:.72rem; text-transform:uppercase; letter-spacing:.08em; opacity:.6; margin:14px 0 6px; }
+  .btns { display:grid; grid-template-columns: repeat(auto-fit, minmax(68px, 1fr)); gap:8px; }
+  .btns button, .chips button { font:inherit; color:inherit; border:0; cursor:pointer; border-radius:12px;
+         background: rgba(255,255,255,.07); padding:10px 4px 8px; display:flex; flex-direction:column; align-items:center;
+         gap:4px; font-size:.75rem; }
+  .btns button:hover, .chips button:hover { background: rgba(255,255,255,.12); }
+  .btns button.primary { background: var(--primary-color, #4fa3ff); color:#fff; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; }
+  .chips button { flex-direction:row; padding:6px 12px; border-radius:16px; font-size:.8rem; }
+  .power { width:48px; height:28px; border-radius:14px; border:0; cursor:pointer; position:relative; flex:none;
+           background: rgba(255,255,255,.15); transition: background .2s; padding:0; }
+  .power::after { content:''; position:absolute; top:3px; left:3px; width:22px; height:22px; border-radius:50%;
+                  background:#fff; transition: transform .2s; }
+  .power.on { background: var(--accent, var(--primary-color, #4fa3ff)); }
+  .power.on::after { transform: translateX(20px); }
+  .chips button.on { background: var(--accent, var(--primary-color, #4fa3ff)); color:#fff; }
+`;
+  }
+});
+
+// www/floorplan/modules/vacuum.js
+function vacuumInfo(stateObj) {
+  const a = stateObj && stateObj.attributes || {};
+  const state = stateObj ? stateObj.state : "unavailable";
+  return {
+    status: STATUS[state] || state,
+    battery: typeof a.battery_level === "number" ? a.battery_level : null,
+    cleaning: state === "cleaning",
+    docked: state === "docked",
+    fanSpeed: a.fan_speed || null,
+    fanSpeeds: a.fan_speed_list || []
+  };
+}
+function parseMaps(response, entity) {
+  const r = response && (response[entity] || response) || {};
+  const out = [];
+  for (const m of r.maps || []) {
+    for (const [seg, name] of Object.entries(m.rooms || {})) out.push({ segment: Number(seg), name, map: m.name || "" });
+  }
+  return out;
+}
+function vacuumRooms(planRooms, conf, segments = []) {
+  const byId = new Map(planRooms.map((r) => [r.id, r]));
+  const out = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const [roomId, seg] of Object.entries(conf.rooms || {})) {
+    const segment = Number(seg);
+    if (!Number.isFinite(segment) || seen.has(segment)) continue;
+    seen.add(segment);
+    const room = byId.get(roomId);
+    out.push({ segment, roomId: room ? roomId : null, name: room ? room.name : roomId });
+  }
+  const taken = new Set(out.map((r) => r.roomId));
+  const rest = segments.filter((x) => !seen.has(x.segment) && seen.add(x.segment));
+  const match = /* @__PURE__ */ new Map();
+  const passes = [(a, b) => a === b, (a, b) => a.startsWith(b + " ") || b.startsWith(a + " ")];
+  for (const same of passes) {
+    for (const x of rest) {
+      if (match.has(x.segment)) continue;
+      const room = planRooms.find((r) => !taken.has(r.id) && r.name && same(normName(r.name), normName(x.name)));
+      if (room) {
+        taken.add(room.id);
+        match.set(x.segment, room);
+      }
+    }
+  }
+  for (const x of rest) {
+    const room = match.get(x.segment);
+    out.push({ segment: x.segment, roomId: room ? room.id : null, name: room ? room.name : x.name });
+  }
+  const order = (r) => r.roomId ? planRooms.findIndex((p) => p.id === r.roomId) : 1e6;
+  return out.sort((a, b) => order(a) - order(b));
+}
+function segmentCleanCall(entity, segments, repeat = 1) {
+  const params = { segments: [...segments] };
+  if (repeat > 1) params.repeat = repeat;
+  return ["vacuum", "send_command", { entity_id: entity, command: "app_segment_clean", params: [params] }];
+}
+async function fetchSegments(hass, entity, timeoutMs = 1e4) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`brak odpowiedzi po ${Math.round(timeoutMs / 1e3)} s`)), timeoutMs);
+  });
+  let res;
+  try {
+    res = await Promise.race([hass.callWS({
+      type: "call_service",
+      domain: "roborock",
+      service: "get_maps",
+      target: { entity_id: entity },
+      return_response: true
+    }), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+  return parseMaps(res && res.response, entity);
+}
+var STATUS, normName, vacuumModule, STYLE3;
+var init_vacuum = __esm({
+  "www/floorplan/modules/vacuum.js"() {
+    init_registry();
+    init_plan_render();
+    init_popup_style();
+    STATUS = {
+      cleaning: "Sprz\u0105ta",
+      docked: "W stacji",
+      returning: "Wraca do stacji",
+      paused: "Pauza",
+      idle: "Bezczynny",
+      error: "B\u0142\u0105d",
+      unavailable: "Niedost\u0119pny"
+    };
+    normName = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ł/g, "l").replace(/Ł/g, "l").toLowerCase().replace(/\s+/g, " ").trim();
+    vacuumModule = {
+      badge(stateObj, conf) {
+        if (!stateObj) return { icon: "mdi:help", active: false, pulse: false, unavailable: true };
+        const info = vacuumInfo(stateObj);
+        return {
+          icon: conf.icon || "mdi:robot-vacuum",
+          active: info.cleaning || stateObj.state === "returning",
+          pulse: false,
+          unavailable: stateObj.state === "unavailable",
+          anim: info.cleaning ? "clean" : null,
+          label: info.battery === null ? null : `${info.battery}%`
+        };
+      },
+      tap(ctx) {
+        const el = document.createElement("floorplan-vacuum-popup");
+        el.conf = ctx.conf;
+        el.card = ctx.card;
+        el.hass = ctx.hass;
+        if (ctx.card.openPopup(el, ctx.anchor)) el.load();
+      }
+    };
+    registerModule("vacuum", vacuumModule);
+    STYLE3 = BASE_STYLE + `
+  .bat { display:flex; align-items:center; gap:6px; font-size:.8rem; opacity:.8; }
+  .bat .bar { width:28px; height:12px; border:1.5px solid currentColor; border-radius:3px; position:relative; }
+  .bat .bar i { position:absolute; left:1px; top:1px; bottom:1px; background:#4ade80; border-radius:1px; }
+  .bat .bar.low i { background:#f87171; }
+  .hint { font-size:.75rem; opacity:.55; margin:-2px 0 8px; }
+  .rooms-row { display:flex; gap:8px; margin-top:10px; align-items:center; }
+  .rooms-row .go { flex:1; font:inherit; border:0; border-radius:12px; padding:10px; cursor:pointer;
+                   background: var(--primary-color, #4fa3ff); color:#fff; font-size:.85rem; }
+  .rooms-row .go:disabled { opacity:.35; cursor:default; }
+  .chips button.rep { padding:6px 10px; }
+  .msg { font-size:.8rem; opacity:.6; }
+`;
+    if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-vacuum-popup")) {
+      class FloorplanVacuumPopup extends HTMLElement {
+        constructor() {
+          super();
+          this.attachShadow({ mode: "open" });
+          this._segments = null;
+          this._sel = /* @__PURE__ */ new Set();
+          this._repeat = 1;
+        }
+        set hass(hass) {
+          this._hass = hass;
+          this._render();
+        }
+        async load() {
+          if (this.card && this.card.setRoomPicker) {
+            this.card.setRoomPicker((roomId) => {
+              const r = this._rooms().find((x) => x.roomId === roomId);
+              if (r) this._toggle(r.segment);
+            });
+          }
+          try {
+            this._segments = await fetchSegments(this._hass, this.conf.entity);
+          } catch (err) {
+            console.info("floorplan-card: roborock.get_maps unavailable", err);
+            this._segments = [];
+            this._segError = err && (err.message || err.code) || String(err);
+          }
+          this._key = null;
+          this._render();
+        }
+        onPopupClose() {
+          if (this.card && this.card.setRoomPicker) {
+            this.card.setRoomPicker(null);
+            this.card.highlightRooms([]);
+          }
+        }
+        _rooms() {
+          return vacuumRooms(this.card && this.card.planRooms || [], this.conf, this._segments || []);
+        }
+        _toggle(segment) {
+          if (this._sel.has(segment)) this._sel.delete(segment);
+          else this._sel.add(segment);
+          this._key = null;
+          this._render();
+        }
+        _call(service, data = {}) {
+          Promise.resolve(this._hass.callService("vacuum", service, { entity_id: this.conf.entity, ...data })).catch((err) => console.warn("floorplan-card: vacuum call failed", err));
+        }
+        _roomsHtml() {
+          const rooms = this._rooms();
+          if (this._segments === null && !rooms.length) return '<div class="label">Sprz\u0105taj pokoje</div><div class="msg">\u0141adowanie pokoi\u2026</div>';
+          if (!rooms.length) {
+            const why = this._segError ? `Nie uda\u0142o si\u0119 pobra\u0107 pokoi z odkurzacza (roborock.get_maps: ${escapeHtml(this._segError)}).` : "Odkurzacz nie zwr\xF3ci\u0142 \u017Cadnych pokoi \u2013 czy mapa w aplikacji Roborock ma podzielone pokoje?";
+            return `<div class="label">Sprz\u0105taj pokoje</div><div class="msg rooms-msg">${why}
+          Mo\u017Cesz przypisa\u0107 pokoje r\u0119cznie w edytorze karty: wiersz odkurzacza \u2192 \u201EPokoje do sprz\u0105tania\u201D.</div>`;
+          }
+          const n3 = this._sel.size;
+          return `<div class="label">Sprz\u0105taj pokoje</div>
+        <div class="hint">Kliknij pokoje tutaj albo na planie.</div>
+        <div class="chips rooms">${rooms.map((r) => `<button data-seg="${r.segment}" class="${this._sel.has(r.segment) ? "on" : ""}">${escapeHtml(r.name)}</button>`).join("")}</div>
+        <div class="rooms-row">
+          <div class="chips"><button class="rep ${this._repeat > 1 ? "on" : ""}" title="Dwa przej\u015Bcia">2\xD7</button></div>
+          <button class="go" ${n3 ? "" : "disabled"}>${n3 ? `Sprz\u0105taj zaznaczone (${n3})` : "Zaznacz pokoje"}</button>
+        </div>`;
+        }
+        _render() {
+          const st = this._hass.states[this.conf.entity];
+          const info = vacuumInfo(st);
+          const key = JSON.stringify(info);
+          if (key === this._key) return;
+          const rooms = this._rooms();
+          if (this.card && this.card.highlightRooms) {
+            this.card.highlightRooms(rooms.filter((r) => this._sel.has(r.segment) && r.roomId).map((r) => r.roomId));
+          }
+          this._key = key;
+          const name = this.conf.name || st && st.attributes.friendly_name || this.conf.entity;
+          const b = (svc, icon, label, primary = false) => `<button data-svc="${svc}" class="${primary ? "primary" : ""}"><ha-icon icon="${icon}"></ha-icon>${label}</button>`;
+          this.shadowRoot.innerHTML = `<style>${STYLE3}</style>
+        <div class="head"><h2>${escapeHtml(name)}<div class="sub status">${escapeHtml(info.status)}</div></h2>
+          ${info.battery === null ? "" : `<span class="bat"><span class="bar ${info.battery < 20 ? "low" : ""}"><i style="width:${Math.max(2, info.battery * 0.24)}px"></i></span>${info.battery}%</span>`}
+        </div>
+        <div class="label">Sterowanie</div>
+        <div class="btns">
+          ${info.cleaning ? b("pause", "mdi:pause", "Pauza", true) : b("start", "mdi:play", "Start", true)}
+          ${b("stop", "mdi:stop", "Stop")}
+          ${b("return_to_base", "mdi:home-import-outline", "Do stacji")}
+          ${b("locate", "mdi:map-marker-radius", "Zlokalizuj")}
+        </div>
+        ${info.fanSpeeds.length ? `<div class="label">Moc ssania</div><div class="chips">${info.fanSpeeds.map((f) => `<button data-fan="${escapeHtml(f)}" class="${f === info.fanSpeed ? "on" : ""}">${escapeHtml(f)}</button>`).join("")}</div>` : ""}
+        ${this._roomsHtml()}`;
+          this.shadowRoot.querySelectorAll("button[data-svc]").forEach((btn) => btn.addEventListener("click", () => this._call(btn.dataset.svc)));
+          this.shadowRoot.querySelectorAll("button[data-seg]").forEach((btn) => btn.addEventListener("click", () => this._toggle(Number(btn.dataset.seg))));
+          const rep = this.shadowRoot.querySelector(".rep");
+          if (rep) rep.addEventListener("click", () => {
+            this._repeat = this._repeat > 1 ? 1 : 2;
+            this._key = null;
+            this._render();
+          });
+          const go = this.shadowRoot.querySelector(".go");
+          if (go) go.addEventListener("click", () => {
+            const segs = rooms.filter((r) => this._sel.has(r.segment)).map((r) => r.segment);
+            const [d, svc, data] = segmentCleanCall(this.conf.entity, segs, this._repeat);
+            Promise.resolve(this._hass.callService(d, svc, data)).catch((err) => console.warn("floorplan-card: segment clean failed", err));
+            this._sel.clear();
+            this._key = null;
+            this._render();
+          });
+          this.shadowRoot.querySelectorAll("button[data-fan]").forEach((btn) => btn.addEventListener("click", () => this._call("set_fan_speed", { fan_speed: btn.dataset.fan })));
+        }
+      }
+      customElements.define("floorplan-vacuum-popup", FloorplanVacuumPopup);
+    }
   }
 });
 
@@ -1417,31 +1456,40 @@ var init_sh3d = __esm({
 var floorplan_card_editor_exports = {};
 __export(floorplan_card_editor_exports, {
   addEntity: () => addEntity,
-  applyPlan: () => applyPlan,
   moveEntity: () => moveEntity,
   plural: () => plural,
   removeEntity: () => removeEntity,
   renameRoom: () => renameRoom,
+  setModel: () => setModel,
   setRoomTemperature: () => setRoomTemperature,
   setVacuumRoom: () => setVacuumRoom,
   updateEntity: () => updateEntity
 });
-function applyPlan(config, plan) {
-  const oldNames = new Map(
-    (config.plan_data && config.plan_data.rooms || []).filter((r) => r.name).map((r) => [r.id, r.name])
-  );
-  const rooms = plan.rooms.map((r) => ({ ...r, name: oldNames.get(r.id) || r.name || null }));
+function setModel(config, path) {
   const next = clone(config);
+  const p = String(path || "").trim();
+  delete next.twin;
+  if (!p) {
+    delete next.model;
+    return next;
+  }
+  next.model = p;
+  const legacy = config.plan_data && config.plan_data.rooms || [];
+  const names = { ...config.room_names || {} };
+  for (const r of legacy) if (r.name && names[r.id] === void 0) names[r.id] = r.name;
+  if (Object.keys(names).length) next.room_names = names;
+  delete next.plan_data;
   delete next.plan;
-  next.plan_data = { ...plan, rooms };
   return next;
 }
 function renameRoom(config, roomId, name) {
   const next = clone(config);
-  next.plan_data = {
-    ...config.plan_data,
-    rooms: config.plan_data.rooms.map((r) => r.id === roomId ? { ...r, name: name.trim() || null } : r)
-  };
+  const names = { ...config.room_names || {} };
+  const n3 = String(name || "").trim();
+  if (n3) names[roomId] = n3;
+  else delete names[roomId];
+  if (Object.keys(names).length) next.room_names = names;
+  else delete next.room_names;
   return next;
 }
 function setRoomTemperature(config, roomId, entityId) {
@@ -1454,9 +1502,9 @@ function setRoomTemperature(config, roomId, entityId) {
   else delete next.room_temperatures;
   return next;
 }
-function addEntity(config, entityId) {
+function addEntity(config, entityId, bounds) {
   if ((config.entities || []).some((e) => e.entity === entityId)) return config;
-  const b = config.plan_data ? config.plan_data.bounds : { minX: 0, minY: 0, maxX: 0, maxY: 0 };
+  const b = bounds || { minX: 0, minY: 0, maxX: 0, maxY: 0 };
   const next = clone(config);
   next.entities.push({
     entity: entityId,
@@ -1465,8 +1513,8 @@ function addEntity(config, entityId) {
   });
   return next;
 }
-function moveEntity(config, index, x, y) {
-  const b = config.plan_data.bounds;
+function moveEntity(config, index, x, y, bounds) {
+  const b = bounds;
   const clamp2 = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
   const next = clone(config);
   next.entities[index] = {
@@ -1507,7 +1555,7 @@ var clone, STYLE6;
 var init_floorplan_card_editor = __esm({
   "www/floorplan/floorplan-card-editor.js"() {
     init_plan_render();
-    init_sh3d();
+    init_model_loader();
     init_registry();
     init_vacuum();
     init_version();
@@ -1516,14 +1564,11 @@ var init_floorplan_card_editor = __esm({
     STYLE6 = `
   :host { display:block; color: var(--primary-text-color, #e6e9ee); }
   .bar { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:12px; }
-  .upload { display:inline-flex; align-items:center; gap:8px; padding:8px 14px; border-radius:20px; cursor:pointer;
-            background: var(--primary-color, #4fa3ff); color:#fff; font-weight:500; font-size:.9rem; }
-  .upload input { display:none; }
+  .model { display:flex; flex-direction:column; gap:4px; flex:1; min-width:240px; font-size:.85rem; }
+  .model b { font-weight:500; }
   .status { opacity:.7; font-size:.9rem; }
   .ver { margin-left:auto; opacity:.45; font-size:.75rem; }
   .opt { display:flex; align-items:center; gap:8px; font-size:.9rem; cursor:pointer; }
-  .twin-opt { margin-top:8px; }
-  .twin-opt input { flex:1; min-width:0; }
   .error { color: var(--error-color, #ff6b6b); font-size:.9rem; }
   .preview { position:relative; border-radius:12px; overflow:hidden; background:#1b2027; touch-action:none; }
   .preview svg { display:block; width:100%; height:auto; }
@@ -1583,7 +1628,42 @@ var init_floorplan_card_editor = __esm({
         setConfig(config) {
           if (config === this._lastFired) return;
           this._config = { ...config, entities: config.entities || [] };
+          this._loadPlan();
           this._render();
+        }
+        // The plan shown in the preview: computed from the model file, or an older plan_data.
+        get _planView() {
+          const base = this._base && this._base.key === this._planKey() ? this._base.plan : this._config.plan_data;
+          return base ? withRoomNames(base, this._config) : null;
+        }
+        _planKey() {
+          const m = configModel(this._config);
+          return m ? modelUrl(m) : null;
+        }
+        _loadPlan() {
+          const key = this._planKey();
+          if (!key || this._base && this._base.key === key || this._loading === key) return;
+          this._loading = key;
+          this._status = "Wczytywanie modelu\u2026";
+          this._error = "";
+          loadModel(configModel(this._config), {
+            onProgress: (i, n3) => {
+              const st = this.shadowRoot.querySelector(".status");
+              if (st) st.textContent = `Kszta\u0142ty mebli z modeli 3D: ${i}/${n3}\u2026`;
+            }
+          }).then((m) => {
+            if (this._loading !== key) return;
+            this._base = { key, plan: m.plan };
+            this._status = "";
+          }).catch((err) => {
+            if (this._loading !== key) return;
+            this._base = null;
+            this._status = "";
+            this._error = err.message;
+          }).finally(() => {
+            if (this._loading === key) this._loading = null;
+            this._render();
+          });
         }
         set hass(hass) {
           const first = !this._hass;
@@ -1599,17 +1679,23 @@ var init_floorplan_card_editor = __esm({
         }
         _render() {
           const cfg = this._config;
-          const plan = cfg.plan_data;
+          const plan = this._planView;
+          this._plan = plan;
           const rooms = plan ? plan.rooms : [];
-          const summary = plan ? `${plural(rooms.length, ["pok\xF3j", "pokoje", "pokoi"])} \xB7 ${plural((plan.furniture || []).length, ["mebel", "meble", "mebli"])}` : cfg.plan ? `Plan z pliku: ${cfg.plan}` : "Brak planu \u2014 wczytaj plik .sh3d";
+          const model = configModel(cfg);
+          const summary = plan ? `${plural(rooms.length, ["pok\xF3j", "pokoje", "pokoi"])} \xB7 ${plural((plan.furniture || []).length, ["mebel", "meble", "mebli"])}` + (model ? ` \xB7 plik ${modelUrl(model)}` : " \xB7 plan zapisany w karcie (podaj plik, \u017Ceby mie\u0107 3D)") : cfg.plan ? `Plan z pliku: ${cfg.plan}` : "";
           this.shadowRoot.innerHTML = `
         <style>${STYLE6}</style>
         <div class="bar">
-          <label class="upload"><input type="file" accept=".sh3d,application/zip">\u{1F4C1} ${plan ? "Wczytaj nowy plik .sh3d" : "Wczytaj plik .sh3d"}</label>
-          <span class="status">${escapeHtml(this._status || summary)}</span>
+          <label class="model"><b>Plik Sweet Home 3D (.sh3d)</b>
+            <input type="text" class="opt-model" value="${escapeHtml(model || "")}" placeholder="homeassistant/www/mieszkanie.sh3d"></label>
           <span class="ver">v${CARD_VERSION}</span>
-          ${this._error ? `<span class="error">${escapeHtml(this._error)}</span>` : ""}
         </div>
+        <p class="hint">W dodatku File editor wrzu\u0107 plik do folderu <b>homeassistant/www/</b> (ikona folderu \u2192 www \u2192 Upload)
+          i wpisz tu jego \u015Bcie\u017Ck\u0119 albo sam\u0105 nazw\u0119. Z tego pliku karta rysuje plan 2D i bli\u017Aniaka 3D; po zmianie modelu
+          w Sweet Home wystarczy podmieni\u0107 plik.</p>
+        <p><span class="status">${escapeHtml(this._status || summary)}</span>
+          ${this._error ? `<span class="error">${escapeHtml(this._error)}</span>` : ""}</p>
         ${plan ? `<div class="preview">${renderPlanSvg(plan)}</div>
           <p class="hint">Przeci\u0105gnij ikony w miejsca, gdzie stoj\u0105 urz\u0105dzenia. Kliknij pok\xF3j, aby zmieni\u0107 jego nazw\u0119.</p>` : ""}
         ${plan ? `<h4>Pokoje</h4><div class="rooms">${rooms.map((r) => `<label><span>${r.index}</span><input type="text" class="room-name" data-room-id="${escapeHtml(r.id)}"
@@ -1621,8 +1707,6 @@ var init_floorplan_card_editor = __esm({
         <h4>Opcje</h4>
         <label class="opt"><input type="checkbox" class="opt-group" ${cfg.group ? "checked" : ""}>
           Grupuj ikony le\u017C\u0105ce blisko siebie (klikni\u0119cie rozwija grup\u0119)</label>
-        <label class="opt twin-opt"><span>Bli\u017Aniak 3D</span><input type="text" class="opt-twin" value="${escapeHtml(cfg.twin || "")}"
-          placeholder="/local/mieszkanie.sh3d (plik z Sweet Home w /config/www)"></label>
         <h4>Encje</h4>
         <div class="ents">${cfg.entities.map((e, i) => `<div class="ent" data-i="${i}">
               <ha-icon icon="${escapeHtml(this._iconFor(e))}"></ha-icon>
@@ -1667,18 +1751,15 @@ var init_floorplan_card_editor = __esm({
         }
         _bind() {
           const root = this.shadowRoot;
-          root.querySelector("input[type=file]").addEventListener("change", (e) => this._onFile(e.target.files[0]));
+          root.querySelector(".opt-model").addEventListener("change", (e) => {
+            this._fire(setModel(this._config, e.target.value), false);
+            this._loadPlan();
+            this._render();
+          });
           root.querySelector(".opt-group").addEventListener("change", (e) => {
             const next = { ...this._config };
             if (e.target.checked) next.group = true;
             else delete next.group;
-            this._fire(next, false);
-          });
-          root.querySelector(".opt-twin").addEventListener("change", (e) => {
-            const next = { ...this._config };
-            const v = e.target.value.trim();
-            if (v) next.twin = v;
-            else delete next.twin;
             this._fire(next, false);
           });
           root.querySelectorAll(".room-temp").forEach((input) => {
@@ -1722,13 +1803,13 @@ var init_floorplan_card_editor = __esm({
             row.addEventListener("mouseenter", () => this._highlight(i, true));
             row.addEventListener("mouseleave", () => this._highlight(i, false));
           });
-          if (this._config.plan_data) this._bindPreview();
+          if (this._plan) this._bindPreview();
           this._renderAdd();
         }
         _bindPreview() {
           const preview = this.shadowRoot.querySelector(".preview");
           const svg = preview.querySelector("svg");
-          const plan = this._config.plan_data;
+          const plan = this._plan;
           const vb = viewBox(plan);
           svg.querySelectorAll("path.room").forEach((p) => p.addEventListener("click", () => this._selectRoom(p.dataset.roomId, true)));
           if (this._selectedRoom) this._selectRoom(this._selectedRoom, false);
@@ -1774,7 +1855,7 @@ var init_floorplan_card_editor = __esm({
               const { x, y } = pos;
               pos = null;
               if (Math.round(x) !== conf.x || Math.round(y) !== conf.y) {
-                this._fire(moveEntity(this._config, i, x, y), false);
+                this._fire(moveEntity(this._config, i, x, y, plan.bounds), false);
                 conf = this._config.entities[i];
               }
             };
@@ -1785,8 +1866,9 @@ var init_floorplan_card_editor = __esm({
         }
         _refreshPreview() {
           const preview = this.shadowRoot.querySelector(".preview");
-          if (!preview || !this._config.plan_data) return;
-          preview.innerHTML = renderPlanSvg(this._config.plan_data);
+          this._plan = this._planView;
+          if (!preview || !this._plan) return;
+          preview.innerHTML = renderPlanSvg(this._plan);
           this._bindPreview();
         }
         _selectRoom(roomId, focus) {
@@ -1813,7 +1895,7 @@ var init_floorplan_card_editor = __esm({
               return;
             }
             this._error = "";
-            this._fire(addEntity(this._config, id));
+            this._fire(addEntity(this._config, id, this._plan && this._plan.bounds));
           };
           if (customElements.get("ha-form")) {
             const form = document.createElement("ha-form");
@@ -1837,27 +1919,6 @@ var init_floorplan_card_editor = __esm({
             if (e.key === "Enter") add(input.value);
           });
         }
-        async _onFile(file) {
-          if (!file) return;
-          this._status = "Wczytywanie\u2026";
-          this._error = "";
-          this._render();
-          try {
-            const status = this.shadowRoot.querySelector(".status");
-            const plan = await sh3dToPlan(await file.arrayBuffer(), {}, {
-              shapes: true,
-              onProgress: (i, n3) => {
-                if (status) status.textContent = `Kszta\u0142ty mebli z modeli 3D: ${i}/${n3}\u2026`;
-              }
-            });
-            this._status = "";
-            this._fire(applyPlan(this._config, plan));
-          } catch (err) {
-            this._status = "";
-            this._error = err.message;
-            this._render();
-          }
-        }
       }
       customElements.define("floorplan-card-editor", FloorplanCardEditor);
     }
@@ -1871,137 +1932,10 @@ init_registry();
 // www/floorplan/plan3d.js
 var WALL_LEVELS = { high: 1, medium: 0.38, low: 0.12 };
 var LEVEL_NAMES = { high: "Wysokie", medium: "\u015Arednie", low: "Niskie" };
-function openingSpan(o, wallHeight) {
-  if (typeof o.bottom === "number" && typeof o.top === "number") return { bottom: o.bottom, top: Math.min(o.top, wallHeight) };
-  const name = String(o.name || "").toLowerCase();
-  if (o.kind === "door" || /balkon|drzwi|door/.test(name)) return { bottom: 0, top: Math.min(210, wallHeight * 0.85) };
-  return { bottom: 90, top: Math.min(220, wallHeight * 0.9) };
-}
-function wallOpenings(wall, openings, wallHeight) {
-  const dx = wall.x2 - wall.x1;
-  const dy = wall.y2 - wall.y1;
-  const len = Math.hypot(dx, dy);
-  if (!len) return [];
-  const ux = dx / len;
-  const uy = dy / len;
-  const out = [];
-  for (const o of openings || []) {
-    const t = (o.x - wall.x1) * ux + (o.y - wall.y1) * uy;
-    const dist = Math.abs((o.x - wall.x1) * -uy + (o.y - wall.y1) * ux);
-    if (dist > Math.max(wall.thickness || 0, o.depth || 0) / 2 + 12) continue;
-    if (t < -o.width / 2 || t > len + o.width / 2) continue;
-    const from = Math.max(0, t - o.width / 2);
-    const to = Math.min(len, t + o.width / 2);
-    if (to - from < 5) continue;
-    const span = openingSpan(o, wallHeight);
-    out.push({ from, to, ...span, glass: o.kind === "window" });
-  }
-  return out.sort((a, b) => a.from - b.from);
-}
-var r1 = (v) => Math.round(v * 10) / 10;
-function wallPieces(plan, level = "high") {
-  const H = plan.wallHeight || 250;
-  const cut = H * (WALL_LEVELS[level] || 1);
-  const pieces = [];
-  for (const w of plan.walls || []) {
-    if (w.arc) continue;
-    const len = Math.hypot(w.x2 - w.x1, w.y2 - w.y1);
-    if (len < 1) continue;
-    const height = Math.min(w.height || H, H);
-    const angle = Math.atan2(w.y2 - w.y1, w.x2 - w.x1);
-    const ux = (w.x2 - w.x1) / len;
-    const uy = (w.y2 - w.y1) / len;
-    const push = (from, to, z0, z1, glass = false) => {
-      z1 = Math.min(z1, cut);
-      if (to - from < 0.5 || z1 - z0 < 0.5) return;
-      pieces.push({
-        x: r1(w.x1 + ux * from),
-        y: r1(w.y1 + uy * from),
-        angle,
-        length: r1(to - from),
-        thickness: w.thickness || 10,
-        z0: r1(z0),
-        z1: r1(z1),
-        glass
-      });
-    };
-    let at = 0;
-    for (const o of wallOpenings(w, plan.openings, height)) {
-      if (o.from > at) push(at, o.from, 0, height);
-      const from = Math.max(o.from, at);
-      push(from, o.to, 0, o.bottom);
-      push(from, o.to, o.top, height);
-      if (o.glass) push(from, o.to, o.bottom, o.top, true);
-      at = Math.max(at, o.to);
-    }
-    push(at, len, 0, height);
-  }
-  return pieces;
-}
-function faceShade(normal, rotDeg) {
-  const screen = normal + rotDeg * Math.PI / 180;
-  const light = -3 * Math.PI / 4;
-  return 0.55 + 0.4 * Math.max(0, Math.cos(screen - light));
-}
-function fitView({ W, H, points, rot = 0, tilt = 50, persp = 1800, margin = 0.9 }) {
-  const rz = rot * Math.PI / 180;
-  const rx = tilt * Math.PI / 180;
-  let s = 1;
-  let tx = 0;
-  let ty = 0;
-  for (let i = 0; i < 6; i++) {
-    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-    for (const [x, y, z] of points) {
-      const x1 = x * Math.cos(rz) - y * Math.sin(rz);
-      const y1 = x * Math.sin(rz) + y * Math.cos(rz);
-      const y2 = y1 * Math.cos(rx) - z * Math.sin(rx);
-      const z2 = y1 * Math.sin(rx) + z * Math.cos(rx);
-      const k = persp / (persp - z2 * s);
-      const X = (x1 * s + tx) * k;
-      const Y = (y2 * s + ty) * k;
-      minX = Math.min(minX, X);
-      maxX = Math.max(maxX, X);
-      minY = Math.min(minY, Y);
-      maxY = Math.max(maxY, Y);
-    }
-    const f = Math.min(W * margin / (maxX - minX || 1), H * margin / (maxY - minY || 1));
-    s *= f;
-    tx = (tx - (minX + maxX) / 2) * f;
-    ty = (ty - (minY + maxY) / 2) * f;
-  }
-  return { s: Math.round(s * 1e3) / 1e3, tx: Math.round(tx), ty: Math.round(ty) };
-}
-function orbitFit({ W, H, points, tilt = 50, persp = 1800, margin = 0.9, step = 15 }) {
-  const rx = tilt * Math.PI / 180;
-  let s = 1;
-  let ty = 0;
-  for (let i = 0; i < 6; i++) {
-    let halfX = 0, minY = Infinity, maxY = -Infinity;
-    for (let rot = 0; rot < 360; rot += step) {
-      const rz = rot * Math.PI / 180;
-      for (const [x, y, z] of points) {
-        const x1 = x * Math.cos(rz) - y * Math.sin(rz);
-        const y1 = x * Math.sin(rz) + y * Math.cos(rz);
-        const y2 = y1 * Math.cos(rx) - z * Math.sin(rx);
-        const z2 = y1 * Math.sin(rx) + z * Math.cos(rx);
-        const k = persp / (persp - z2 * s);
-        halfX = Math.max(halfX, Math.abs(x1 * s * k));
-        const Y = (y2 * s + ty) * k;
-        minY = Math.min(minY, Y);
-        maxY = Math.max(maxY, Y);
-      }
-    }
-    const f = Math.min(W * margin / (2 * halfX || 1), H * margin / (maxY - minY || 1));
-    s *= f;
-    ty = (ty - (minY + maxY) / 2) * f;
-  }
-  return { s: Math.round(s * 1e3) / 1e3, tx: 0, ty: Math.round(ty) };
-}
 
 // www/floorplan/floorplan-card.js
 init_version();
 init_labels();
-init_furniture();
 
 // www/floorplan/cluster.js
 function clusterPoints(points, dist) {
@@ -2081,6 +2015,7 @@ function placePopover(a, size, vp, { margin = 8, gap = 12 } = {}) {
 
 // www/floorplan/floorplan-card.js
 init_rooms();
+init_model_loader();
 
 // www/floorplan/mini-player.js
 function miniPlayerRows(hass, entityConfs) {
@@ -3283,27 +3218,6 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-humidif
 
 // www/floorplan/floorplan-card.js
 var HOLD_MS = 500;
-var FURNITURE_COLORS = {
-  bed: "#c9b9a6",
-  sofa: "#7f91a8",
-  armchair: "#7f91a8",
-  chair: "#7d7368",
-  desk: "#b59a7a",
-  table: "#b59a7a",
-  storage: "#d6d0c6",
-  bath: "#e8eef2",
-  shower: "#dfe8ee",
-  toilet: "#eef2f5",
-  sink: "#e8eef2",
-  appliance: "#c9cfd4",
-  hob: "#2b2f33",
-  tv: "#23272c",
-  plant: "#6f9a63",
-  radiator: "#e3e6e8",
-  rug: "#7d6a5a",
-  lamp: "#f2d48a",
-  other: "#a9a39a"
-};
 var CARD_STYLE = `
   :host { display:block; }
   ha-card { overflow:hidden; background: var(--ha-card-background, #1b2027); border-radius: var(--ha-card-border-radius, 12px); }
@@ -3344,24 +3258,12 @@ var CARD_STYLE = `
   .badge.lbl-right .lbl { top:50%; left:100%; transform:translateY(-50%); margin:0 0 0 4px; }
   .badge.lbl-left .lbl { top:50%; left:auto; right:100%; transform:translateY(-50%); margin:0 4px 0 0; }
   .rlabel { display:none; }
-  .stage.is3d svg .labels { display:none; }
-  .stage.is3d .rlabel { display:block; position:absolute; transform-origin:0 0; pointer-events:auto; cursor:pointer;
-                        transform: translateZ(var(--lab-lift,2px)) rotateZ(calc(-1 * var(--rot,0deg))) rotateX(calc(-1 * var(--tilt,50deg))) scale(var(--bs,1)) translate(-50%,-100%);
-                        padding:2px 8px; border-radius:9px; background:rgba(20,24,30,.72); color:rgba(255,255,255,.82);
-                        font:600 12px/1.4 system-ui, sans-serif; letter-spacing:.3px; white-space:nowrap; }
-  /* In 3D the label sits on top of the icon: below it, it would sink into furniture. */
-  .stage.is3d .badge .lbl, .stage.is3d .badge.lbl-above .lbl, .stage.is3d .badge.lbl-right .lbl, .stage.is3d .badge.lbl-left .lbl {
-                top:auto; bottom:100%; left:50%; right:auto; transform:translateX(-50%) translateZ(1px); margin:0 0 3px; }
-  /* Its own 3D plane: as overflow of the icon, Chromium's depth sort could drop it behind the walls. */
-  .stage.is3d .scene > .badge { transform-style:preserve-3d; }
   .rlabel .t { margin-left:6px; color:#ffcf9a; font-weight:700; }
   .rlabel .t:empty { display:none; }
   .room-temp { fill:#ffcf9a; font-weight:700; text-anchor:middle; dominant-baseline:middle; pointer-events:none; }
   /* 3D: the whole flat shows rooms (name, temperature); a tapped room zooms in and shows its devices. */
-  .stage.is3d:not(.focused) .scene > .badge, .stage.istwin:not(.focused) .scene > .badge,
-  .stage.focused .scene > .badge.out, .stage.is3d:not(.focused) .gplate, .stage.istwin:not(.focused) .gplate { display:none; }
+  .stage.istwin:not(.focused) .scene > .badge, .stage.focused .scene > .badge.out, .stage.istwin .gplate { display:none; }
   .stage.focused .rlabel, .stage.focused.istwin .rlabel { display:none; }
-  .stage.is3d .room { cursor:pointer; }
   .view-ctl .v-back { display:none; }
   .stage.focused .view-ctl .v-back { display:inline-block; }
   .stage.istwin .rlabel { display:block; position:absolute; transform:translate(-50%,-100%); pointer-events:auto; cursor:pointer;
@@ -3376,12 +3278,10 @@ var CARD_STYLE = `
   @keyframes fp-wiggle { 0%,100% { transform: rotate(-10deg); } 50% { transform: rotate(10deg); } }
   .badge.selected { outline:3px solid #ffd166; outline-offset:2px; }
   .gplate { position:absolute; transform:translate(-50%,-50%); pointer-events:none; z-index:1; }
-  .stage.is3d .gplate { transform-origin:0 0;
-        transform: translateZ(var(--lift,30px)) rotateZ(calc(-1 * var(--rot,0deg))) rotateX(calc(-1 * var(--tilt,50deg))) translate(-50%, calc(-50% - 19px)); }
   .gplate svg.goo { position:absolute; left:0; top:0; overflow:visible; }
   svg.goo g { fill: #3a4657; transition: fill .3s ease; }
   svg.goo g.active { fill: var(--primary-color, #4fa3ff); }
-  .gplate > .badge, .stage.is3d .gplate > .badge, .gplate > .badge:hover, .stage.is3d .gplate > .badge:hover {
+  .gplate > .badge, .gplate > .badge:hover {
         margin:0; pointer-events:auto; transform-origin:50% 50%; transform: translate(-50%,-50%) scale(var(--gs,1));
         transition: background .2s ease, color .2s ease; }
   .gplate > .badge.in-group.hidden { pointer-events:none; }
@@ -3411,11 +3311,9 @@ var CARD_STYLE = `
                         border:2px solid var(--primary-color, #4fa3ff); animation: fp-pulse 1.8s ease-out infinite; }
   @keyframes fp-pulse { from { transform:scale(1); opacity:.9; } to { transform:scale(1.9); opacity:0; } }
   .scene { position:relative; width:100%; }
-  .walls3d { display:none; }
   .view-ctl { position:absolute; top:8px; left:8px; display:flex; gap:6px; z-index:2; }
   .view-ctl .v3d { display:none; gap:4px; padding:3px; border-radius:12px; background:rgba(24,29,36,.85); }
-  .stage.is3d .view-ctl .v3d, .stage.istwin .view-ctl .v3d { display:flex; }
-  .view-ctl .v-twin.on { background: var(--primary-color, #4fa3ff); color:#fff; border-color:transparent; }
+  .stage.istwin .view-ctl .v3d { display:flex; }
   /* Digital twin: the three.js canvas under the badges, which follow the projected points. */
   .twin-host { display:none; }
   .stage.istwin { aspect-ratio: var(--ar); overflow:hidden; touch-action:none;
@@ -3425,7 +3323,7 @@ var CARD_STYLE = `
   .twin-host canvas { display:block; width:100%; height:100%; cursor:grab; }
   .twin-host canvas:active { cursor:grabbing; }
   .stage.istwin .scene { position:absolute; inset:0; pointer-events:none; }
-  .stage.istwin .scene > svg, .stage.istwin .walls3d { display:none; }
+  .stage.istwin .scene > svg { display:none; }
   .stage.istwin .scene > .badge { pointer-events:auto; }
   .stage.istwin .badge.behind { display:none; }
   .twin-status { position:absolute; left:50%; bottom:12px; transform:translateX(-50%); padding:5px 12px; border-radius:12px;
@@ -3436,29 +3334,6 @@ var CARD_STYLE = `
   .view-ctl .v3d button { border:0; background:none; padding:5px 8px; border-radius:9px; }
   .view-ctl .v3d button.on { background: var(--primary-color, #4fa3ff); color:#fff; }
   .view-ctl .v-mode { min-width:40px; }
-  .stage.is3d { aspect-ratio: var(--ar); overflow:hidden; perspective:1800px; perspective-origin:50% 50%; touch-action:none;
-                background: radial-gradient(ellipse at 50% 40%, #232b35, #15191f 75%); cursor:grab; }
-  .stage.is3d.dragging { cursor:grabbing; }
-  @media (max-width: 600px) { .stage.is3d { aspect-ratio: 0.95; } }
-  .stage.is3d .scene { position:absolute; left:0; top:var(--top,0); transform-style:preserve-3d; transform-origin:50% 50%;
-                       transform: translate(var(--tx,0), var(--ty,0)) scale(var(--s,1)) rotateX(var(--tilt,50deg)) rotateZ(var(--rot,0deg)); }
-  .stage.is3d svg.plan { background:transparent; overflow:visible; }
-  .stage.is3d .walls3d { display:block; position:absolute; inset:0; transform-style:preserve-3d; pointer-events:none; }
-  .face { position:absolute; transform-origin:0 0; }
-  .face.side { --fc:#aeb8c3; background: var(--fc); }
-  .face.top { background:#eef2f6; }
-  .face.furn { background: var(--fc); }
-  .face.furn.top { background: color-mix(in srgb, var(--fc), #fff 12%); }
-  /* Side shading from the camera angle, all in CSS (same formula as faceShade in plan3d.js):
-     no per-frame JS and no filter layers while orbiting. */
-  .css-shade .face.side { background: color-mix(in srgb, var(--fc),
-        #000 calc((0.45 - 0.4 * max(0, cos(var(--n, 0rad) + var(--rot, 0deg) + 135deg))) * 100%)); }
-  .face.glass { background: rgba(127,178,229,.32); border-top:1px solid rgba(190,220,255,.5); }
-  /* backdrop-filter would flatten the whole 3D scene in Chromium */
-  .stage.is3d .badge { margin:-38px 0 0 -19px; transform-origin:50% 100%; backdrop-filter:none; -webkit-backdrop-filter:none;
-                       transition: background .2s ease, color .2s ease;
-                       transform: translateZ(var(--lift,30px)) rotateZ(calc(-1 * var(--rot,0deg))) rotateX(calc(-1 * var(--tilt,50deg))) scale(var(--bs,1)); }
-  .stage.is3d .badge:hover { transform: translateZ(var(--lift,30px)) rotateZ(calc(-1 * var(--rot,0deg))) rotateX(calc(-1 * var(--tilt,50deg))) scale(calc(1.08 * var(--bs,1))); }
   .empty { padding:24px 16px; text-align:center; color: var(--secondary-text-color, #9aa4b1); }
   .mini { display:flex; flex-direction:column; gap:6px; padding:8px; }
   .mini:empty { display:none; }
@@ -3477,6 +3352,7 @@ var CARD_STYLE = `
                background: rgba(255,255,255,.08); }
   .mini button.pp { background: var(--primary-color, #4fa3ff); color:#fff; }
   .error { padding:16px; color: var(--error-color, #ff6b6b); }
+  .loading { padding:40px 16px; text-align:center; color: var(--secondary-text-color, #9aa4b1); font-size:.9rem; }
   .debug { position:absolute; left:8px; bottom:8px; padding:4px 10px; border-radius:8px; font:12px monospace;
            background:rgba(0,0,0,.7); color:#ffd166; pointer-events:none; }
 `;
@@ -3530,14 +3406,21 @@ var FloorplanCard = class extends HTMLElement {
     const prev = this._config;
     this._config = { ...config, entities };
     this.maEntryId = config.ma_config_entry_id || null;
-    const source = config.plan_data || config.plan || null;
-    const prevSource = prev ? prev.plan_data || prev.plan || null : void 0;
-    if (this._plan && source === prevSource) {
+    const source = this._sourceKey(config);
+    if (this._basePlan && prev && source === this._sourceKey(prev)) {
+      this._plan = withRoomNames(this._basePlan, this._config);
       this._render();
       return;
     }
     this._plan = null;
+    this._basePlan = null;
     this._load();
+  }
+  // What the plan comes from: the Sweet Home file (model), or an older plan_data / plan.json.
+  _sourceKey(config) {
+    const model = configModel(config);
+    if (model) return `model:${modelUrl(model)}`;
+    return config.plan_data || config.plan || null;
   }
   set hass(hass) {
     this._hass = hass;
@@ -3552,42 +3435,61 @@ var FloorplanCard = class extends HTMLElement {
   }
   async _load() {
     const config = this._config;
+    const key = this._sourceKey(config);
     this.shadowRoot.innerHTML = `<style>${CARD_STYLE}</style><ha-card><div class="stage"></div><div class="mini"></div></ha-card>`;
     this._miniKey = null;
     const card = this.shadowRoot.querySelector("ha-card");
-    if (config.plan_data) {
-      this._plan = config.plan_data;
-      this._render();
+    const fail = (msg) => {
+      if (this._sourceKey(this._config) !== key) return;
+      card.innerHTML = `<div class="error">${escapeHtml(msg)}</div>`;
+    };
+    let base = null;
+    const model = configModel(config);
+    if (model) {
+      const stage = card.querySelector(".stage");
+      stage.innerHTML = '<div class="loading">Wczytywanie modelu Sweet Home\u2026</div>';
+      try {
+        this._model = await loadModel(model, {
+          onProgress: (i, n3) => {
+            stage.firstChild.textContent = `Pierwsze wczytanie modelu: meble ${i}/${n3}\u2026`;
+          }
+        });
+      } catch (err) {
+        fail(err.message);
+        return;
+      }
+      base = this._model.plan;
+    } else if (config.plan_data) {
+      this._model = null;
+      base = config.plan_data;
+    } else if (config.plan) {
+      this._model = null;
+      try {
+        const res = await fetch(config.plan, { cache: "no-cache" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        base = await res.json();
+      } catch (err) {
+        fail(`Nie uda\u0142o si\u0119 wczyta\u0107 planu: ${config.plan} (${err.message})`);
+        return;
+      }
+    } else {
+      card.innerHTML = '<div class="empty">Podaj w edytorze karty plik modelu Sweet Home 3D (.sh3d).</div>';
       return;
     }
-    if (!config.plan) {
-      card.innerHTML = '<div class="empty">Wczytaj plan w edytorze karty (plik .sh3d z Sweet Home 3D).</div>';
-      return;
-    }
-    const url = config.plan;
-    let plan;
-    try {
-      const res = await fetch(url, { cache: "no-cache" });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      plan = await res.json();
-    } catch (err) {
-      if (this._config !== config) return;
-      card.innerHTML = `<div class="error">Nie uda\u0142o si\u0119 wczyta\u0107 planu: ${escapeHtml(url)} (${escapeHtml(err.message)})</div>`;
-      return;
-    }
-    if (this._config.plan !== url || this._config.plan_data) return;
-    this._plan = plan;
+    if (this._sourceKey(this._config) !== key) return;
+    this._basePlan = base;
+    this._plan = withRoomNames(base, this._config);
     this._render();
   }
   _render() {
     const stage = this.shadowRoot.querySelector(".stage");
     this._clearGroups();
     this._twinShown = false;
-    if (this._twin && this._twin.url !== this._config.twin) this._disposeTwin();
+    if (this._twin && (!this._model || this._twin.url !== this._model.url)) this._disposeTwin();
     this._vb = null;
     this._groupKey = null;
     const glows = this._config.entities.filter((c) => typeof moduleFor(c).glow === "function").map((c) => ({ id: c.entity, x: c.x, y: c.y }));
-    stage.innerHTML = `<div class="scene">${renderPlanSvg(this._furniturePlan(), { glows, furniture: this._config.furniture !== false })}<div class="walls3d"></div></div>`;
+    stage.innerHTML = `<div class="scene">${renderPlanSvg(this._furniturePlan(), { glows, furniture: this._config.furniture !== false })}</div>`;
     const scene = stage.querySelector(".scene");
     this._glows = [...stage.querySelectorAll("circle.glow")].map((circle) => {
       const grad = stage.querySelector(circle.getAttribute("fill").replace(/^url\((.*)\)$/, "$1"));
@@ -3595,7 +3497,6 @@ var FloorplanCard = class extends HTMLElement {
       return { circle, conf, stops: grad ? [...grad.querySelectorAll("stop")] : [], entity: circle.dataset.entity };
     });
     const vb = viewBox(this._plan);
-    this._fit = null;
     for (const lbl of stage.querySelectorAll("svg .room-label")) {
       const tag = document.createElement("div");
       tag.className = "rlabel";
@@ -3633,14 +3534,7 @@ var FloorplanCard = class extends HTMLElement {
         if (room) this._roomPicker(room.dataset.roomId);
         return;
       }
-      const mode = this._viewState().mode;
-      if (mode === "twin" && room && room.classList.contains("rlabel")) {
-        this._focusRoom(room.dataset.roomId);
-        return;
-      }
-      if (mode !== "3d" || !target || target.closest(".badge, .view-ctl, .gplate, .sel-toggle, .selbar")) return;
-      if (room) this._focusRoom(room.dataset.roomId);
-      else if (this._focus) this._focusRoom(null);
+      if (this._viewState().mode === "3d" && room && room.classList.contains("rlabel")) this._focusRoom(room.dataset.roomId);
     });
     this._selected = this._selected || /* @__PURE__ */ new Set();
     this._bindSelection(stage);
@@ -3648,7 +3542,7 @@ var FloorplanCard = class extends HTMLElement {
     this._setupView(stage, vb);
     this._updateBadges();
   }
-  // ---- 2D / light 3D view ("Sims" walls: high / medium / low) ----
+  // ---- views: the 2D plan and the 3D twin ----
   _viewState() {
     if (!this._view) {
       let saved = {};
@@ -3658,14 +3552,13 @@ var FloorplanCard = class extends HTMLElement {
         saved = {};
       }
       const c = this._config;
+      const mode = saved.mode || c.view;
       this._view = {
-        mode: saved.mode || (["3d", "twin"].includes(c.view) ? c.view : "2d"),
-        level: saved.level || (WALL_LEVELS[c.walls] ? c.walls : "medium"),
-        rot: typeof saved.rot === "number" ? saved.rot : -30,
-        tilt: typeof saved.tilt === "number" ? saved.tilt : 50
+        mode: mode === "3d" || mode === "twin" ? "3d" : "2d",
+        level: saved.level || (WALL_LEVELS[c.walls] ? c.walls : "medium")
       };
     }
-    if (this._view.mode === "twin" && !this._config.twin) this._view.mode = "3d";
+    if (this._view.mode === "3d" && !this._model) this._view.mode = "2d";
     return this._view;
   }
   _saveView() {
@@ -3679,59 +3572,67 @@ var FloorplanCard = class extends HTMLElement {
     stage.style.setProperty("--ar", `${Math.max(vb.w / vb.h, 1.25).toFixed(3)}`);
     const ctl = document.createElement("div");
     ctl.className = "view-ctl";
-    ctl.innerHTML = `<button class="v-mode" title="Widok 2D / 3D"></button>${this._config.twin ? '<button class="v-twin" title="Bli\u017Aniak: model 3D z Sweet Home">Bli\u017Aniak</button>' : ""}
+    ctl.innerHTML = this._model ? `<button class="v-mode" title="Widok 2D / 3D"></button>
       <span class="v3d">${Object.keys(WALL_LEVELS).map((l) => `<button class="v-level" data-level="${l}" title="\u015Aciany: ${LEVEL_NAMES[l].toLowerCase()}">${LEVEL_NAMES[l]}</button>`).join("")}
         <button class="v-rot" data-dir="-1" title="Obr\xF3\u0107 w lewo">\u27F2</button><button class="v-rot" data-dir="1" title="Obr\xF3\u0107 w prawo">\u27F3</button></span>
-        <button class="v-back" title="Poka\u017C ca\u0142e mieszkanie">\u2190 Mieszkanie</button>`;
+        <button class="v-back" title="Poka\u017C ca\u0142e mieszkanie">\u2190 Mieszkanie</button>` : "";
     stage.appendChild(ctl);
-    ctl.querySelector(".v-mode").addEventListener("click", () => {
-      const v = this._viewState();
-      v.mode = v.mode === "2d" ? "3d" : "2d";
-      this._zoom = null;
-      this._camTween = null;
-      this._saveView();
-      this._applyView();
-    });
-    ctl.querySelector(".v-back").addEventListener("click", () => this._focusRoom(null));
-    const twinBtn = ctl.querySelector(".v-twin");
-    if (twinBtn) twinBtn.addEventListener("click", () => {
-      const v = this._viewState();
-      v.mode = v.mode === "twin" ? "3d" : "twin";
-      this._saveView();
-      this._applyView();
-    });
-    ctl.querySelectorAll(".v-level").forEach((b) => b.addEventListener("click", () => {
-      this._viewState().level = b.dataset.level;
-      this._saveView();
-      this._wallsKey = null;
-      if (this._twin && this._twin.api && this._viewState().mode === "twin") this._twin.api.setLevel(b.dataset.level);
-      this._applyView();
-    }));
-    ctl.querySelectorAll(".v-rot").forEach((b) => b.addEventListener("click", () => {
-      const v = this._viewState();
-      const dir = Number(b.dataset.dir);
-      if (v.mode === "twin") {
-        if (this._twin && this._twin.api) this._twin.api.rotate(dir * 45);
-        return;
-      }
-      const from = this._rotTween ? this._rotTween.to : v.rot;
-      const to = dir > 0 ? Math.floor(from / 45 + 1e-6) * 45 + 45 : Math.ceil(from / 45 - 1e-6) * 45 - 45;
-      this._tweenRot(to);
-    }));
-    this._bindOrbit(stage);
+    if (this._model) {
+      ctl.querySelector(".v-mode").addEventListener("click", () => {
+        const v = this._viewState();
+        v.mode = v.mode === "2d" ? "3d" : "2d";
+        this._saveView();
+        this._applyView();
+      });
+      ctl.querySelector(".v-back").addEventListener("click", () => this._focusRoom(null));
+      ctl.querySelectorAll(".v-level").forEach((b) => b.addEventListener("click", () => {
+        this._viewState().level = b.dataset.level;
+        this._saveView();
+        if (this._twin && this._twin.api) this._twin.api.setLevel(b.dataset.level);
+        this._applyView();
+      }));
+      ctl.querySelectorAll(".v-rot").forEach((b) => b.addEventListener("click", () => {
+        if (this._twin && this._twin.api) this._twin.api.rotate(Number(b.dataset.dir) * 45);
+      }));
+    }
     if (this._ro) this._ro.disconnect();
     if (typeof ResizeObserver !== "undefined") {
       this._ro = new ResizeObserver(() => {
-        const mode = this._viewState().mode;
-        if (mode === "3d") this._applyView();
-        else if (mode === "twin") {
+        if (this._viewState().mode === "3d") {
           if (this._twin && this._twin.api) this._twin.api.resize();
         } else this._layoutGroups();
         this._updateBadges();
       });
       this._ro.observe(stage);
     }
-    this._wallsKey = null;
+    this._applyView();
+  }
+  _applyView() {
+    const stage = this.shadowRoot.querySelector(".stage");
+    if (!stage || !this._vb) return;
+    const v = this._viewState();
+    const is3d = v.mode === "3d";
+    stage.classList.toggle("istwin", is3d);
+    stage.classList.toggle("focused", !!this._focus && is3d);
+    for (const { btn } of this._badges.values()) btn.classList.toggle("out", btn.dataset.room !== (this._focus || ""));
+    const ctl = stage.querySelector(".view-ctl");
+    const modeBtn = ctl && ctl.querySelector(".v-mode");
+    if (modeBtn) modeBtn.textContent = is3d ? "2D" : "3D";
+    if (ctl) ctl.querySelectorAll(".v-level").forEach((b) => b.classList.toggle("on", b.dataset.level === v.level));
+    this._layoutGroups();
+    if (is3d) this._showTwin(stage);
+    else if (this._twinShown) this._hideTwin();
+  }
+  // Flies into a room (its devices appear) or, with null, back out to the whole flat.
+  _focusRoom(id) {
+    if ((id || null) === (this._focus || null)) return;
+    this._focus = id || null;
+    const t = this._twin;
+    const room = id && this._plan.rooms.find((r) => r.id === id);
+    if (t && t.api) {
+      if (room) t.api.focusRoom(room.points);
+      else t.api.focusHome();
+    }
     this._applyView();
   }
   // ---- digital twin (three.js, loaded on demand from floorplan-twin.js) ----
@@ -3746,7 +3647,7 @@ var FloorplanCard = class extends HTMLElement {
       const status = document.createElement("div");
       status.className = "twin-status";
       status.textContent = "Wczytywanie bli\u017Aniaka\u2026";
-      t = this._twin = { url: this._config.twin, host, status, api: null };
+      t = this._twin = { url: this._model.url, host, status, api: null };
       const script = this._twinScript();
       import(
         /* @vite-ignore */
@@ -3755,6 +3656,7 @@ var FloorplanCard = class extends HTMLElement {
         if (this._twin !== t) return;
         t.api = mod.createTwin(host, {
           url: t.url,
+          buffer: this._model.buffer,
           level: this._viewState().level,
           shadows: this._config.twin_shadows !== false,
           onFrame: () => this._placeTwinBadges(),
@@ -3872,367 +3774,8 @@ var FloorplanCard = class extends HTMLElement {
     t.host.remove();
     t.status.remove();
   }
-  _tweenRot(to) {
-    const v = this._viewState();
-    const reduce = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (this._rotTween) cancelAnimationFrame(this._rotTween.raf);
-    if (reduce || typeof requestAnimationFrame !== "function") {
-      v.rot = to;
-      this._rotTween = null;
-      this._saveView();
-      this._applyView();
-      return;
-    }
-    const t = { from: v.rot, to, start: performance.now(), raf: 0 };
-    this._rotTween = t;
-    const ease = (x) => 1 - Math.pow(1 - x, 3);
-    const step = (now) => {
-      const x = Math.min(1, (now - t.start) / 420);
-      v.rot = t.from + (t.to - t.from) * ease(x);
-      this._applyView();
-      if (x < 1) t.raf = requestAnimationFrame(step);
-      else {
-        this._rotTween = null;
-        this._saveView();
-        this._layoutGroups();
-      }
-    };
-    t.raf = requestAnimationFrame(step);
-  }
-  // Drag on the plan (not on an icon) orbits the camera in 3D.
-  _bindOrbit(stage) {
-    let start = null;
-    const pts = /* @__PURE__ */ new Map();
-    let pinch = null;
-    const mid = () => {
-      const [a, b] = [...pts.values()];
-      const r = stage.getBoundingClientRect();
-      return { d: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2 - r.left, y: (a.y + b.y) / 2 - r.top };
-    };
-    const swallowClick = () => stage.addEventListener("click", (ev) => ev.stopPropagation(), { capture: true, once: true });
-    stage.addEventListener("wheel", (e) => {
-      if (this._viewState().mode !== "3d") return;
-      e.preventDefault();
-      const r = stage.getBoundingClientRect();
-      const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
-      this._zoomAt(Math.exp(-dy * 15e-4), e.clientX - r.left, e.clientY - r.top);
-    }, { passive: false });
-    stage.addEventListener("pointerdown", (e) => {
-      if (this._viewState().mode !== "3d" || e.button > 0) return;
-      if (e.target.closest(".view-ctl, .sel-toggle, .selbar")) return;
-      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (pts.size === 2) {
-        if (start && start.moved) stage.classList.remove("dragging");
-        start = null;
-        pinch = mid();
-        for (const id of pts.keys()) {
-          try {
-            stage.setPointerCapture(id);
-          } catch (err) {
-          }
-        }
-        return;
-      }
-      if (pts.size > 2 || e.target.closest(".badge")) return;
-      if (this._rotTween) {
-        cancelAnimationFrame(this._rotTween.raf);
-        this._rotTween = null;
-      }
-      start = { x: e.clientX, y: e.clientY, rot: this._view.rot, tilt: this._view.tilt, moved: false, id: e.pointerId };
-    });
-    stage.addEventListener("pointermove", (e) => {
-      if (pts.has(e.pointerId)) pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (pinch && pts.size === 2) {
-        const m = mid();
-        this._zoomAt(m.d / (pinch.d || 1), m.x, m.y, m.x - pinch.x, m.y - pinch.y);
-        pinch = m;
-        pinch.used = true;
-        return;
-      }
-      if (!start || e.pointerId !== start.id) return;
-      const dx = e.clientX - start.x;
-      const dy = e.clientY - start.y;
-      if (!start.moved && Math.hypot(dx, dy) < 6) return;
-      if (!start.moved) {
-        start.moved = true;
-        stage.classList.add("dragging");
-        stage.setPointerCapture(e.pointerId);
-      }
-      this._view.rot = start.rot - dx * 0.4;
-      this._view.tilt = Math.max(15, Math.min(70, start.tilt - dy * 0.25));
-      this._applyView();
-    });
-    const end = (e) => {
-      pts.delete(e.pointerId);
-      if (pinch) {
-        if (pinch.used) swallowClick();
-        if (pts.size < 2) {
-          pinch = null;
-          this._layoutGroups();
-        }
-        return;
-      }
-      if (!start || e.pointerId !== start.id) return;
-      if (start.moved) {
-        stage.classList.remove("dragging");
-        this._saveView();
-        this._layoutGroups();
-        swallowClick();
-      }
-      start = null;
-    };
-    stage.addEventListener("pointerup", end);
-    stage.addEventListener("pointercancel", end);
-  }
-  _applyView() {
-    const stage = this.shadowRoot.querySelector(".stage");
-    if (!stage || !this._vb) return;
-    const v = this._viewState();
-    const is3d = v.mode === "3d";
-    const isTwin = v.mode === "twin";
-    stage.classList.toggle("is3d", is3d);
-    stage.classList.toggle("istwin", isTwin);
-    stage.classList.toggle("focused", !!this._focus && (is3d || isTwin));
-    for (const { btn } of this._badges.values()) btn.classList.toggle("out", btn.dataset.room !== (this._focus || ""));
-    const ctl = stage.querySelector(".view-ctl");
-    ctl.querySelector(".v-mode").textContent = v.mode === "2d" ? "3D" : "2D";
-    const twinBtn = ctl.querySelector(".v-twin");
-    if (twinBtn) twinBtn.classList.toggle("on", isTwin);
-    ctl.querySelectorAll(".v-level").forEach((b) => b.classList.toggle("on", b.dataset.level === v.level));
-    if (isTwin) {
-      this._layoutGroups();
-      this._showTwin(stage);
-      return;
-    }
-    if (this._twinShown) this._hideTwin();
-    if (!is3d) {
-      this._layoutGroups();
-      return;
-    }
-    const W = stage.clientWidth;
-    const H = stage.clientHeight;
-    if (!W || !H) return;
-    const k = W / this._vb.w;
-    const sh = this._vb.h * k;
-    const key = `${v.level}|${Math.round(W)}`;
-    if (key !== this._wallsKey) {
-      this._wallsKey = key;
-      this._buildWalls(stage.querySelector(".walls3d"), k, v.level);
-    }
-    const bar = 48;
-    const fitKey = `${key}|${Math.round(H)}|${v.tilt.toFixed(1)}`;
-    if (!this._fit || this._fit.key !== fitKey) {
-      const zTop = (this._plan.wallHeight || 250) * (WALL_LEVELS[v.level] || 1) * k;
-      const points = [];
-      const at = (x, y) => [(x - this._vb.x) * k - W / 2, (y - this._vb.y) * k - sh / 2];
-      for (const w of this._plan.walls || []) {
-        for (const [x, y] of [at(w.x1, w.y1), at(w.x2, w.y2)]) points.push([x, y, 0], [x, y, zTop]);
-      }
-      for (const r of this._plan.rooms || []) for (const [x, y] of r.points) points.push([...at(x, y), 0]);
-      const fit2 = orbitFit({ W, H: H - bar, points, tilt: v.tilt, margin: 0.95 });
-      fit2.ty += bar / 2;
-      this._fit = { key: fitKey, ...fit2 };
-    }
-    const fit = this._fit;
-    let base = fit;
-    const room = this._focus && this._plan.rooms.find((r) => r.id === this._focus);
-    if (room) {
-      const rk = `${fitKey}|${room.id}|${v.rot.toFixed(1)}`;
-      if (!this._roomFitCache || this._roomFitCache.key !== rk) {
-        const zTop = (this._plan.wallHeight || 250) * (WALL_LEVELS[v.level] || 1) * k;
-        const pts = [];
-        for (const [x, y] of room.points) {
-          const px = (x - this._vb.x) * k - W / 2;
-          const py = (y - this._vb.y) * k - sh / 2;
-          pts.push([px, py, 0], [px, py, zTop]);
-        }
-        const rf = fitView({ W, H: H - bar, points: pts, rot: v.rot, tilt: v.tilt, margin: 0.8 });
-        rf.ty += bar / 2;
-        rf.s = Math.min(rf.s, fit.s * 4);
-        this._roomFitCache = { key: rk, ...rf };
-      }
-      base = this._roomFitCache;
-    }
-    this._base = base;
-    const z = this._zoom || { f: 1, x: 0, y: 0 };
-    let cam = { s: base.s * z.f, tx: base.tx + z.x, ty: base.ty + z.y };
-    const tw = this._camTween;
-    if (tw) {
-      const x = Math.min(1, (performance.now() - tw.start) / 650);
-      const e = x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
-      cam = {
-        s: tw.from.s + (cam.s - tw.from.s) * e,
-        tx: tw.from.tx + (cam.tx - tw.from.tx) * e,
-        ty: tw.from.ty + (cam.ty - tw.from.ty) * e
-      };
-      if (x >= 1) this._camTween = null;
-    }
-    this._cam = cam;
-    const st = stage.style;
-    st.setProperty("--top", `${Math.round((H - sh) / 2)}px`);
-    st.setProperty("--rot", `${v.rot}deg`);
-    st.setProperty("--tilt", `${v.tilt}deg`);
-    st.setProperty("--s", cam.s.toFixed(4));
-    st.setProperty("--tx", `${cam.tx.toFixed(1)}px`);
-    st.setProperty("--ty", `${cam.ty.toFixed(1)}px`);
-    st.setProperty("--bs", (fit.s / cam.s).toFixed(4));
-    st.setProperty("--lab-lift", `${Math.round((this._plan.wallHeight || 250) * WALL_LEVELS[v.level] * k) + 3}px`);
-    const furnTop = this._furnitureTop();
-    if (furnTop > (this._plan.wallHeight || 250) * WALL_LEVELS[v.level]) st.setProperty("--lab-lift", `${Math.round(furnTop * k) + 3}px`);
-    st.setProperty("--lift", `${Math.round((Math.min(100, (this._plan.wallHeight || 250) * WALL_LEVELS[v.level]) + 8) * k)}px`);
-    if (!this._cssShade) for (const f of this._faces || []) f.el.style.filter = `brightness(${faceShade(f.normal, v.rot).toFixed(2)})`;
-    if (!this._rotTween && !this._camTween && !stage.classList.contains("dragging")) this._layoutGroups();
-  }
-  // Top (cm) of the tallest piece of furniture, capped at the wall height.
-  _furnitureTop() {
-    const key = `${this._config.furniture}`;
-    if (this._furnTop && this._furnTop.key === key && this._furnTop.plan === this._plan) return this._furnTop.top;
-    let top = 0;
-    if (this._config.furniture !== false) {
-      for (const b of furnitureBoxes(this._furniturePlan(), Infinity)) top = Math.max(top, b.z1);
-    }
-    top = Math.min(top, this._plan.wallHeight || 250);
-    this._furnTop = { key, plan: this._plan, top };
-    return top;
-  }
-  // Flies into a room (its devices appear) or, with null, back out to the whole flat.
-  _focusRoom(id) {
-    if ((id || null) === (this._focus || null)) return;
-    this._focus = id || null;
-    this._zoom = null;
-    this._groupKey = null;
-    const mode = this._viewState().mode;
-    if (mode === "twin") {
-      const t = this._twin;
-      const room = id && this._plan.rooms.find((r) => r.id === id);
-      if (t && t.api) {
-        if (room) t.api.focusRoom(room.points);
-        else t.api.focusHome();
-      }
-      this._applyView();
-      return;
-    }
-    this._startCamTween();
-  }
-  _startCamTween() {
-    const stage = this.shadowRoot.querySelector(".stage");
-    this._camTween = { from: this._cam || { s: 1, tx: 0, ty: 0 }, start: performance.now() };
-    const reduce = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduce || typeof requestAnimationFrame !== "function") this._camTween.start -= 1e6;
-    const step = () => {
-      this._applyView();
-      if (this._camTween) requestAnimationFrame(step);
-      else this._layoutGroups(true);
-    };
-    if (stage) step();
-  }
-  // Zoom by `f` keeping the screen point (px, py) (relative to the stage) where it is.
-  _zoomAt(f, px, py, panX = 0, panY = 0) {
-    const stage = this.shadowRoot.querySelector(".stage");
-    if (!stage || !this._base || !this._cam) return;
-    const z = this._zoom || { f: 1, x: 0, y: 0 };
-    const nf = Math.max(1, Math.min(6, z.f * f));
-    const g = nf / z.f;
-    const cx = stage.clientWidth / 2;
-    const cy = stage.clientHeight / 2;
-    const T = { x: this._base.tx + z.x, y: this._base.ty + z.y };
-    const nx = px - cx - g * (px - cx - T.x) + panX;
-    const ny = py - cy - g * (py - cy - T.y) + panY;
-    this._zoom = nf <= 1.001 ? null : { f: nf, x: nx - this._base.tx, y: ny - this._base.ty };
-    this._camTween = null;
-    this._applyView();
-  }
-  _buildWalls(host, k, level) {
-    const vb = this._vb;
-    const px = (v) => `${Math.round(v * k * 10) / 10}px`;
-    const faces = [];
-    const html = [];
-    for (const p of wallPieces(this._plan, level)) {
-      const { left, top } = toPercent(vb, p.x, p.y);
-      const a = `rotateZ(${p.angle}rad)`;
-      const pos = `left:${left}%;top:${top}%;`;
-      const h = p.z1 - p.z0;
-      if (p.glass) {
-        html.push(`<div class="face glass" style="${pos}width:${px(p.length)};height:${px(h)};transform:${a} translateZ(${px(p.z0)}) rotateX(90deg)"></div>`);
-        continue;
-      }
-      for (const side of [-1, 1]) {
-        faces.push({ normal: p.angle + side * Math.PI / 2 });
-        html.push(`<div class="face side" style="${pos}width:${px(p.length)};height:${px(h)};transform:${a} translateY(${px(side * p.thickness / 2)}) translateZ(${px(p.z0)}) rotateX(90deg)"></div>`);
-      }
-      html.push(`<div class="face top" style="${pos}width:${px(p.length)};height:${px(p.thickness)};transform:${a} translateY(${px(-p.thickness / 2)}) translateZ(${px(p.z1)})"></div>`);
-    }
-    if (this._config.furniture !== false) {
-      for (const b of furnitureBoxes(this._furniturePlan(), Infinity)) this._boxFaces(b, px, faces, html);
-    }
-    host.innerHTML = html.join("");
-    const els = host.querySelectorAll(".face.side");
-    this._faces = faces.map((f, i) => ({ ...f, el: els[i] }));
-    for (const f of this._faces) f.el.style.setProperty("--n", `${f.normal.toFixed(3)}rad`);
-    if (this._cssShade === void 0) {
-      this._cssShade = typeof CSS !== "undefined" && CSS.supports && CSS.supports("width", "calc(1px * cos(1rad + 1deg))") && CSS.supports("color", "color-mix(in srgb, red, #000 10%)");
-    }
-    host.classList.toggle("css-shade", this._cssShade);
-  }
-  // furniture: boxes ignores the model shapes (lighter 3D on slow phones).
   _furniturePlan() {
     return this._config.furniture === "boxes" && this._plan.shapes ? { ...this._plan, shapes: void 0 } : this._plan;
-  }
-  // A piece of furniture as a box: four sides (shaded like walls) and a lid.
-  _boxFaces(b, px, faces, html) {
-    const vb = this._vb;
-    const ca = Math.cos(b.angle);
-    const sa = Math.sin(b.angle);
-    const color = b.color || FURNITURE_COLORS[b.kind] || FURNITURE_COLORS.other;
-    const h = b.z1 - b.z0;
-    if (b.rings) return this._prismFaces(b, px, faces, html, color);
-    const runs = [
-      { angle: b.angle, len: b.w, thick: b.d, x: b.x - ca * b.w / 2, y: b.y - sa * b.w / 2 },
-      { angle: b.angle + Math.PI / 2, len: b.d, thick: b.w, x: b.x + sa * b.d / 2, y: b.y - ca * b.d / 2 }
-    ];
-    for (const r2 of runs) {
-      const { left: left2, top: top2 } = toPercent(vb, r2.x, r2.y);
-      const pos = `left:${left2}%;top:${top2}%;--fc:${color};`;
-      for (const side of [-1, 1]) {
-        faces.push({ normal: r2.angle + side * Math.PI / 2 });
-        html.push(`<div class="face side furn" style="${pos}width:${px(r2.len)};height:${px(h)};transform:rotateZ(${r2.angle}rad) translateY(${px(side * r2.thick / 2)}) translateZ(${px(b.z0)}) rotateX(90deg)"></div>`);
-      }
-    }
-    const r = runs[0];
-    const { left, top } = toPercent(vb, r.x, r.y);
-    html.push(`<div class="face top furn" style="left:${left}%;top:${top}%;--fc:${color};width:${px(r.len)};height:${px(r.thick)};transform:rotateZ(${r.angle}rad) translateY(${px(-r.thick / 2)}) translateZ(${px(b.z1)})"></div>`);
-  }
-  // A slice of a piece shaped like its Sweet Home model: one side face per outline
-  // edge and a lid cut to the outline (clip-path on the piece's rectangle).
-  _prismFaces(b, px, faces, html, color) {
-    const vb = this._vb;
-    const ca = Math.cos(b.angle);
-    const sa = Math.sin(b.angle);
-    const h = b.z1 - b.z0;
-    const world = ([u, v]) => {
-      const lx = u * b.w;
-      const ly = v * b.d;
-      return [b.x + lx * ca - ly * sa, b.y + lx * sa + ly * ca];
-    };
-    for (const ring of b.rings) {
-      let area = 0;
-      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) area += ring[j][0] * ring[i][1] - ring[i][0] * ring[j][1];
-      const pts = ring.map(world);
-      for (let i = 0; i < pts.length; i++) {
-        const [x1, y1] = pts[i];
-        const [x2, y2] = pts[(i + 1) % pts.length];
-        const len = Math.hypot(x2 - x1, y2 - y1);
-        if (len < 0.5) continue;
-        const ang = Math.atan2(y2 - y1, x2 - x1);
-        faces.push({ normal: ang + (area > 0 ? -Math.PI / 2 : Math.PI / 2) });
-        const { left: left2, top: top2 } = toPercent(vb, x1, y1);
-        html.push(`<div class="face side furn" style="left:${left2}%;top:${top2}%;--fc:${color};width:${px(len)};height:${px(h)};transform:rotateZ(${ang}rad) translateZ(${px(b.z0)}) rotateX(90deg)"></div>`);
-      }
-      const [cx, cy] = world([-0.5, -0.5]);
-      const { left, top } = toPercent(vb, cx, cy);
-      const clip = ring.map(([u, v]) => `${((u + 0.5) * 100).toFixed(1)}% ${((v + 0.5) * 100).toFixed(1)}%`).join(",");
-      html.push(`<div class="face top furn" style="left:${left}%;top:${top}%;--fc:${color};width:${px(b.w)};height:${px(b.d)};clip-path:polygon(${clip});transform:rotateZ(${b.angle}rad) translateZ(${px(b.z1)})"></div>`);
-    }
   }
   _updateMini() {
     const host = this.shadowRoot.querySelector(".mini");
@@ -4339,11 +3882,10 @@ var FloorplanCard = class extends HTMLElement {
     if (!scene || !this._vb) return;
     const c = this._config;
     const v = this._viewState();
-    const is3d = v.mode === "3d";
-    const on = !!c.group && !this._selecting && v.mode !== "twin";
+    const on = !!c.group && !this._selecting && v.mode === "2d";
     const W = scene.clientWidth;
     const H = scene.clientHeight;
-    const key = !on || !W ? "off" : is3d ? `3d|${stage.clientWidth}x${stage.clientHeight}|${v.rot.toFixed(1)}|${v.tilt.toFixed(1)}|${v.level}|${this._focus}|${this._zoom ? this._zoom.f.toFixed(2) : 1}` : `2d|${W}x${H}`;
+    const key = !on || !W ? "off" : `2d|${W}x${H}`;
     if (!force && key === this._groupKey) return;
     this._groupKey = key;
     this._clearGroups();
@@ -4386,7 +3928,6 @@ var FloorplanCard = class extends HTMLElement {
       const oy = pr.top + pr.height / 2;
       const local = homes.map((p) => ({ x: (p.x - ox) / f, y: (p.y - oy) / f }));
       const ring = ringPositions(local, 0, 0, r).map((p) => {
-        if (is3d) return p;
         const sx = ox + p.x * f - stageBox.left;
         const sy = oy + p.y * f - stageBox.top;
         const pad = 22;
@@ -4719,6 +4260,9 @@ var FloorplanCard = class extends HTMLElement {
     return true;
   }
   // Rooms of the plan, for popups that work per room.
+  get planBounds() {
+    return this._plan ? this._plan.bounds : null;
+  }
   get planRooms() {
     return this._plan && this._plan.rooms || [];
   }
@@ -4745,7 +4289,7 @@ var FloorplanCard = class extends HTMLElement {
     if (p.content && typeof p.content.onPopupClose === "function") p.content.onPopupClose();
   }
   connectedCallback() {
-    if (this._vb && this._config && this._viewState().mode === "twin") this._applyView();
+    if (this._vb && this._config && this._viewState().mode === "3d") this._applyView();
   }
   disconnectedCallback() {
     if (this._ro) this._ro.disconnect();

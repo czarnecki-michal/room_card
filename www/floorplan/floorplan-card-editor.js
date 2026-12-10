@@ -1,6 +1,6 @@
-// Visual editor for floorplan-card: load .sh3d, name rooms, add and drag entities.
+// Visual editor for floorplan-card: point it at the .sh3d, name rooms, add and drag entities.
 import { renderPlanSvg, viewBox, toPercent, escapeHtml } from './plan-render.js';
-import { sh3dToPlan } from './sh3d.js';
+import { loadModel, modelUrl, configModel, withRoomNames } from './model-loader.js';
 import { moduleFor } from './modules/registry.js';
 import { fetchSegments, vacuumRooms } from './modules/vacuum.js';
 import { CARD_VERSION } from './version.js';
@@ -10,23 +10,35 @@ import { temperatureEntities } from './rooms.js';
 
 const clone = (config) => ({ ...config, entities: [...(config.entities || [])] });
 
-export function applyPlan(config, plan) {
-  const oldNames = new Map(
-    ((config.plan_data && config.plan_data.rooms) || []).filter((r) => r.name).map((r) => [r.id, r.name]),
-  );
-  const rooms = plan.rooms.map((r) => ({ ...r, name: oldNames.get(r.id) || r.name || null }));
+// The Sweet Home file the card reads (`model`). Room names an older plan_data kept move to
+// room_names, and the stored plan goes: the card computes it from the file.
+export function setModel(config, path) {
   const next = clone(config);
+  const p = String(path || '').trim();
+  delete next.twin;
+  if (!p) {
+    delete next.model;
+    return next;
+  }
+  next.model = p;
+  const legacy = (config.plan_data && config.plan_data.rooms) || [];
+  const names = { ...(config.room_names || {}) };
+  for (const r of legacy) if (r.name && names[r.id] === undefined) names[r.id] = r.name;
+  if (Object.keys(names).length) next.room_names = names;
+  delete next.plan_data;
   delete next.plan;
-  next.plan_data = { ...plan, rooms };
   return next;
 }
 
+// Room names the user gave (they win over the names in the Sweet Home file).
 export function renameRoom(config, roomId, name) {
   const next = clone(config);
-  next.plan_data = {
-    ...config.plan_data,
-    rooms: config.plan_data.rooms.map((r) => (r.id === roomId ? { ...r, name: name.trim() || null } : r)),
-  };
+  const names = { ...(config.room_names || {}) };
+  const n = String(name || '').trim();
+  if (n) names[roomId] = n;
+  else delete names[roomId];
+  if (Object.keys(names).length) next.room_names = names;
+  else delete next.room_names;
   return next;
 }
 
@@ -42,9 +54,9 @@ export function setRoomTemperature(config, roomId, entityId) {
   return next;
 }
 
-export function addEntity(config, entityId) {
+export function addEntity(config, entityId, bounds) {
   if ((config.entities || []).some((e) => e.entity === entityId)) return config;
-  const b = config.plan_data ? config.plan_data.bounds : { minX: 0, minY: 0, maxX: 0, maxY: 0 };
+  const b = bounds || { minX: 0, minY: 0, maxX: 0, maxY: 0 };
   const next = clone(config);
   next.entities.push({
     entity: entityId,
@@ -54,8 +66,8 @@ export function addEntity(config, entityId) {
   return next;
 }
 
-export function moveEntity(config, index, x, y) {
-  const b = config.plan_data.bounds;
+export function moveEntity(config, index, x, y, bounds) {
+  const b = bounds;
   const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
   const next = clone(config);
   next.entities[index] = {
@@ -103,14 +115,11 @@ export function plural(n, [one, few, many]) {
 const STYLE = `
   :host { display:block; color: var(--primary-text-color, #e6e9ee); }
   .bar { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:12px; }
-  .upload { display:inline-flex; align-items:center; gap:8px; padding:8px 14px; border-radius:20px; cursor:pointer;
-            background: var(--primary-color, #4fa3ff); color:#fff; font-weight:500; font-size:.9rem; }
-  .upload input { display:none; }
+  .model { display:flex; flex-direction:column; gap:4px; flex:1; min-width:240px; font-size:.85rem; }
+  .model b { font-weight:500; }
   .status { opacity:.7; font-size:.9rem; }
   .ver { margin-left:auto; opacity:.45; font-size:.75rem; }
   .opt { display:flex; align-items:center; gap:8px; font-size:.9rem; cursor:pointer; }
-  .twin-opt { margin-top:8px; }
-  .twin-opt input { flex:1; min-width:0; }
   .error { color: var(--error-color, #ff6b6b); font-size:.9rem; }
   .preview { position:relative; border-radius:12px; overflow:hidden; background:#1b2027; touch-action:none; }
   .preview svg { display:block; width:100%; height:auto; }
@@ -172,7 +181,45 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-card-ed
     setConfig(config) {
       if (config === this._lastFired) return; // echo of our own change
       this._config = { ...config, entities: config.entities || [] };
+      this._loadPlan();
       this._render();
+    }
+
+    // The plan shown in the preview: computed from the model file, or an older plan_data.
+    get _planView() {
+      const base = this._base && this._base.key === this._planKey() ? this._base.plan : this._config.plan_data;
+      return base ? withRoomNames(base, this._config) : null;
+    }
+
+    _planKey() {
+      const m = configModel(this._config);
+      return m ? modelUrl(m) : null;
+    }
+
+    _loadPlan() {
+      const key = this._planKey();
+      if (!key || (this._base && this._base.key === key) || this._loading === key) return;
+      this._loading = key;
+      this._status = 'Wczytywanie modelu…';
+      this._error = '';
+      loadModel(configModel(this._config), {
+        onProgress: (i, n) => {
+          const st = this.shadowRoot.querySelector('.status');
+          if (st) st.textContent = `Kształty mebli z modeli 3D: ${i}/${n}…`;
+        },
+      }).then((m) => {
+        if (this._loading !== key) return;
+        this._base = { key, plan: m.plan };
+        this._status = '';
+      }).catch((err) => {
+        if (this._loading !== key) return;
+        this._base = null;
+        this._status = '';
+        this._error = err.message;
+      }).finally(() => {
+        if (this._loading === key) this._loading = null;
+        this._render();
+      });
     }
 
     set hass(hass) {
@@ -191,21 +238,28 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-card-ed
 
     _render() {
       const cfg = this._config;
-      const plan = cfg.plan_data;
+      const plan = this._planView;
+      this._plan = plan;
       const rooms = plan ? plan.rooms : [];
+      const model = configModel(cfg);
       const summary = plan
         ? `${plural(rooms.length, ['pokój', 'pokoje', 'pokoi'])} · ${plural((plan.furniture || []).length, ['mebel', 'meble', 'mebli'])}`
+          + (model ? ` · plik ${modelUrl(model)}` : ' · plan zapisany w karcie (podaj plik, żeby mieć 3D)')
         : cfg.plan
           ? `Plan z pliku: ${cfg.plan}`
-          : 'Brak planu — wczytaj plik .sh3d';
+          : '';
       this.shadowRoot.innerHTML = `
         <style>${STYLE}</style>
         <div class="bar">
-          <label class="upload"><input type="file" accept=".sh3d,application/zip">📁 ${plan ? 'Wczytaj nowy plik .sh3d' : 'Wczytaj plik .sh3d'}</label>
-          <span class="status">${escapeHtml(this._status || summary)}</span>
+          <label class="model"><b>Plik Sweet Home 3D (.sh3d)</b>
+            <input type="text" class="opt-model" value="${escapeHtml(model || '')}" placeholder="homeassistant/www/mieszkanie.sh3d"></label>
           <span class="ver">v${CARD_VERSION}</span>
-          ${this._error ? `<span class="error">${escapeHtml(this._error)}</span>` : ''}
         </div>
+        <p class="hint">W dodatku File editor wrzuć plik do folderu <b>homeassistant/www/</b> (ikona folderu → www → Upload)
+          i wpisz tu jego ścieżkę albo samą nazwę. Z tego pliku karta rysuje plan 2D i bliźniaka 3D; po zmianie modelu
+          w Sweet Home wystarczy podmienić plik.</p>
+        <p><span class="status">${escapeHtml(this._status || summary)}</span>
+          ${this._error ? `<span class="error">${escapeHtml(this._error)}</span>` : ''}</p>
         ${plan ? `<div class="preview">${renderPlanSvg(plan)}</div>
           <p class="hint">Przeciągnij ikony w miejsca, gdzie stoją urządzenia. Kliknij pokój, aby zmienić jego nazwę.</p>` : ''}
         ${plan ? `<h4>Pokoje</h4><div class="rooms">${rooms
@@ -220,8 +274,6 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-card-ed
         <h4>Opcje</h4>
         <label class="opt"><input type="checkbox" class="opt-group" ${cfg.group ? 'checked' : ''}>
           Grupuj ikony leżące blisko siebie (kliknięcie rozwija grupę)</label>
-        <label class="opt twin-opt"><span>Bliźniak 3D</span><input type="text" class="opt-twin" value="${escapeHtml(cfg.twin || '')}"
-          placeholder="/local/mieszkanie.sh3d (plik z Sweet Home w /config/www)"></label>
         <h4>Encje</h4>
         <div class="ents">${cfg.entities
           .map((e, i) => `<div class="ent" data-i="${i}">
@@ -275,18 +327,15 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-card-ed
 
     _bind() {
       const root = this.shadowRoot;
-      root.querySelector('input[type=file]').addEventListener('change', (e) => this._onFile(e.target.files[0]));
+      root.querySelector('.opt-model').addEventListener('change', (e) => {
+        this._fire(setModel(this._config, e.target.value), false);
+        this._loadPlan();
+        this._render();
+      });
       root.querySelector('.opt-group').addEventListener('change', (e) => {
         const next = { ...this._config };
         if (e.target.checked) next.group = true;
         else delete next.group;
-        this._fire(next, false);
-      });
-      root.querySelector('.opt-twin').addEventListener('change', (e) => {
-        const next = { ...this._config };
-        const v = e.target.value.trim();
-        if (v) next.twin = v;
-        else delete next.twin;
         this._fire(next, false);
       });
       root.querySelectorAll('.room-temp').forEach((input) => {
@@ -330,14 +379,14 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-card-ed
         row.addEventListener('mouseenter', () => this._highlight(i, true));
         row.addEventListener('mouseleave', () => this._highlight(i, false));
       });
-      if (this._config.plan_data) this._bindPreview();
+      if (this._plan) this._bindPreview();
       this._renderAdd();
     }
 
     _bindPreview() {
       const preview = this.shadowRoot.querySelector('.preview');
       const svg = preview.querySelector('svg');
-      const plan = this._config.plan_data;
+      const plan = this._plan;
       const vb = viewBox(plan);
       svg.querySelectorAll('path.room').forEach((p) =>
         p.addEventListener('click', () => this._selectRoom(p.dataset.roomId, true)));
@@ -385,7 +434,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-card-ed
           const { x, y } = pos;
           pos = null;
           if (Math.round(x) !== conf.x || Math.round(y) !== conf.y) {
-            this._fire(moveEntity(this._config, i, x, y), false);
+            this._fire(moveEntity(this._config, i, x, y, plan.bounds), false);
             conf = this._config.entities[i];
           }
         };
@@ -397,8 +446,9 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-card-ed
 
     _refreshPreview() {
       const preview = this.shadowRoot.querySelector('.preview');
-      if (!preview || !this._config.plan_data) return;
-      preview.innerHTML = renderPlanSvg(this._config.plan_data);
+      this._plan = this._planView;
+      if (!preview || !this._plan) return;
+      preview.innerHTML = renderPlanSvg(this._plan);
       this._bindPreview();
     }
 
@@ -428,7 +478,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-card-ed
           return;
         }
         this._error = '';
-        this._fire(addEntity(this._config, id));
+        this._fire(addEntity(this._config, id, this._plan && this._plan.bounds));
       };
       if (customElements.get('ha-form')) {
         const form = document.createElement('ha-form');
@@ -453,25 +503,6 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-card-ed
       });
     }
 
-    async _onFile(file) {
-      if (!file) return;
-      this._status = 'Wczytywanie…';
-      this._error = '';
-      this._render();
-      try {
-        const status = this.shadowRoot.querySelector('.status');
-        const plan = await sh3dToPlan(await file.arrayBuffer(), {}, {
-          shapes: true,
-          onProgress: (i, n) => { if (status) status.textContent = `Kształty mebli z modeli 3D: ${i}/${n}…`; },
-        });
-        this._status = '';
-        this._fire(applyPlan(this._config, plan));
-      } catch (err) {
-        this._status = '';
-        this._error = err.message;
-        this._render();
-      }
-    }
   }
   customElements.define('floorplan-card-editor', FloorplanCardEditor);
 }
