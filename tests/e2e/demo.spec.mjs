@@ -636,7 +636,12 @@ try {
     assert.equal(await card(twin, '.view-ctl .v-mode').innerText(), '2D');
     // The whole flat: the model alone (no room tags, no device icons) and a hint to tap a room.
     assert.equal(await card(twin, '.rlabel').evaluateAll((els) => els.filter((e) => e.getClientRects().length).length), 0);
-    assert.equal(await card(twin, '.scene > .badge').evaluateAll((els) => els.filter((e) => e.getClientRects().length).length), 0);
+    // Only devices that are on, as small icons (60%) without labels.
+    const shown = await card(twin, '.scene > .badge').evaluateAll((els) => els.filter((e) => e.getClientRects().length)
+      .map((e) => ({ id: e.dataset.entity, active: e.classList.contains('active'), w: e.getBoundingClientRect().width,
+        lbl: !!(e.querySelector('.lbl') && e.querySelector('.lbl').getClientRects().length) })));
+    assert.ok(shown.length > 0 && shown.every((b) => b.active && !b.lbl && b.w < 30), JSON.stringify(shown));
+    assert.ok(shown.some((b) => b.id === 'light.salon') && !shown.some((b) => b.id === 'vacuum.robot'), JSON.stringify(shown));
     assert.match(await card(twin, '.room-hint').innerText(), /Dotknij pokoju/);
     const camPos = () => twin.evaluate(() => document.querySelector('floorplan-card')._twin.api.cameraState());
     const home = await camPos();
@@ -650,13 +655,17 @@ try {
       const st = root.querySelector('.stage').getBoundingClientRect();
       return [...root.querySelectorAll('.scene > .badge')].filter((b) => b.getClientRects().length).map((b) => {
         const r = b.getBoundingClientRect();
-        return { id: b.dataset.entity, left: b.style.left, x: r.left + r.width / 2 - st.left, y: r.top + r.height / 2 - st.top, w: st.width, h: st.height };
+        return { id: b.dataset.entity, out: b.classList.contains('out'), left: b.style.left, x: r.left + r.width / 2 - st.left, y: r.top + r.height / 2 - st.top, w: st.width, h: st.height };
       });
     });
     const before = await pos();
-    assert.ok(before.some((b) => b.id === 'light.salon') && !before.some((b) => b.id === 'light.sypialnia'), before.map((b) => b.id).join());
+    assert.ok(before.some((b) => b.id === 'light.salon') && before.some((b) => b.id === 'vacuum.robot'), before.map((b) => b.id).join());
+    // Another room's light that is on stays as a small icon.
+    const syp = await card(twin, '.scene > .badge[data-entity="light.sypialnia"]').evaluate((e) => e.getBoundingClientRect().width);
+    const sal = await card(twin, '.scene > .badge[data-entity="light.salon"]').evaluate((e) => e.getBoundingClientRect().width);
+    assert.ok(syp < sal * 0.75, `${syp} vs ${sal}`);
     assert.ok(before.every((b) => b.left.endsWith('px')), 'pixel positions');
-    assert.ok(before.every((b) => b.x > 0 && b.x < b.w && b.y > 0 && b.y < b.h), 'inside the stage');
+    assert.ok(before.filter((b) => !b.out).every((b) => b.x > 0 && b.x < b.w && b.y > 0 && b.y < b.h), 'the room\'s devices are inside the stage');
     if (shots) await twin.screenshot({ path: path.join(shots, 'twin.png') });
     // Rotating turns the camera: the badges move with the home.
     await card(twin, '.v-rot[data-dir="1"]').click();
@@ -667,7 +676,7 @@ try {
     await card(twin, '.v-back').click();
     await twin.waitForTimeout(1100);
     assert.ok(Math.abs((await camPos()).distance - home.distance) < 1, 'back home');
-    assert.equal((await pos()).length, 0);
+    assert.ok((await pos()).every((b) => b.id !== 'vacuum.robot'), 'back on the whole flat: only devices that are on');
     // Lower walls rebuild the wall meshes; back to 2D puts the badges back on the plan.
     await card(twin, '.v-level[data-level="low"]').click();
     assert.equal(await card(twin, '.v-level.on').getAttribute('data-level'), 'low');

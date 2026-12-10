@@ -66,7 +66,13 @@ const CARD_STYLE = `
   .rlabel .t:empty { display:none; }
   .room-temp { fill:#ffcf9a; font-weight:600; white-space:pre; text-anchor:middle; dominant-baseline:middle; pointer-events:none; }
   /* 3D: the whole flat shows rooms (name, temperature); a tapped room zooms in and shows its devices. */
-  .stage.istwin:not(.focused) .scene > .badge, .stage.focused .scene > .badge.out, .stage.istwin .gplate { display:none; }
+  /* Rooms you are not in (all of them on the whole flat): only devices that are on, as small icons
+     without labels. The room you flew into shows every device at full size. */
+  .stage.istwin .gplate { display:none; }
+  .stage.istwin:not(.focused) .scene > .badge:not(.active), .stage.istwin.focused .scene > .badge.out:not(.active) { display:none; }
+  .stage.istwin:not(.focused) .scene > .badge, .stage.istwin.focused .scene > .badge.out { transform: translate(-50%,-50%) scale(.6); }
+  .stage.istwin:not(.focused) .scene > .badge:hover, .stage.istwin.focused .scene > .badge.out:hover { transform: translate(-50%,-50%) scale(.7); }
+  .stage.istwin:not(.focused) .scene > .badge .lbl, .stage.istwin.focused .scene > .badge.out .lbl { display:none; }
   .stage.focused .rlabel, .stage.focused.istwin .rlabel { display:none; }
   .view-ctl .v-back { display:none; }
   .stage.focused .view-ctl .v-back { display:inline-block; }
