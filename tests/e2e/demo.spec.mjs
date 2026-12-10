@@ -74,7 +74,7 @@ try {
     });
     assert.deepEqual(bad, []);
   });
-  await check('10 badges', async () => assert.equal(await card(page, 'button.badge').count(), 10));
+  await check('11 badges', async () => assert.equal(await card(page, 'button.badge').count(), 11));
   await check('glow is soft', async () => {
     const op = Number(await card(page, 'circle.glow[data-entity="light.salon"]').getAttribute('opacity'));
     assert.ok(op > 0.1 && op <= 0.4, `opacity ${op}`);
@@ -374,14 +374,37 @@ try {
     assert.equal(await b.evaluate((x) => x.classList.contains('muted')), false);
     await page.keyboard.press('Escape');
   });
+  await check('dishwasher (Home Connect): progress on the badge, popup with ring, programme, warnings, pause', async () => {
+    const badge = card(page, 'button.badge[data-entity="sensor.zmywarka_operation_state"]');
+    assert.equal(await badge.locator('.lbl').innerText(), '62%');
+    await badge.click();
+    const pop = page.locator('.fp-popup-host');
+    await pop.locator('.hero').waitFor();
+    assert.equal(await pop.locator('h2').evaluate((h) => h.firstChild.textContent.trim()), 'Zmywarka');
+    assert.match(await pop.locator('.ring .big').innerText(), /62\s*%/);
+    assert.match(await pop.locator('.facts').innerText(), /Eco 50°/);
+    assert.match(await pop.locator('.facts').innerText(), /Uzupełnij nabłyszczacz/);
+    await pop.locator('button[data-press="button.zmywarka_pause_program"]').click();
+    await pop.locator('button[data-press="button.zmywarka_resume_program"]').waitFor();
+    assert.match(await pop.locator('.sub').first().innerText(), /Pauza/);
+    await pop.locator('button[data-press="button.zmywarka_resume_program"]').click();
+    await pop.locator('button[data-press="button.zmywarka_pause_program"]').waitFor();
+    if (shots) await page.screenshot({ path: `${shots}/popup-dishwasher.png` });
+    await page.keyboard.press('Escape');
+  });
   await check('air purifier (fan): PM2.5 label, modes, speed, device switches', async () => {
     const b = card(page, 'button.badge[data-entity="fan.klarta"]');
     assert.equal(await b.locator('.lbl').innerText(), '12 µg');
     assert.ok(await b.evaluate((x) => x.classList.contains('active')));
     await b.click();
     assert.match(await popup(page, '.head .sub').innerText(), /Auto · 50%/);
-    const tiles = await popup(page, '.tile .n').allInnerTexts();
-    assert.deepEqual(tiles.map((t) => t.split('\n').pop().trim()), ['PM2.5', 'Filtr']);
+    // The ring shows PM2.5 in its colour, the filter is one of the facts next to it.
+    assert.match(await popup(page, '.ring .big').innerText(), /12\s*µg/);
+    assert.match(await popup(page, '.ring .cap').innerText(), /PM2\.5 · Świetne/i);
+    assert.equal(await popup(page, '.ring').evaluate((r) => r.style.getPropertyValue('--ring')), '#4ade80');
+    assert.ok(await popup(page, '.ring.live .fx').count() === 1, 'air rises through a running purifier');
+    assert.match(await popup(page, '.facts').innerText(), /Filtr\s*73%/);
+    assert.equal(await popup(page, '.tile').count(), 0, 'nothing shown twice');
     await popup(page, 'button[data-preset="sleep"]').click();
     let calls = await page.evaluate(() => window.__calls);
     assert.deepEqual(calls.at(-1).slice(0, 3), ['fan', 'set_preset_mode', { entity_id: 'fan.klarta', preset_mode: 'sleep' }]);
@@ -404,9 +427,11 @@ try {
     const b = card(page, 'button.badge[data-entity="humidifier.smartmi"]');
     assert.equal(await b.locator('.lbl').innerText(), '41%');
     await b.click();
-    assert.match(await popup(page, '.cur').innerText(), /41%/);
+    assert.match(await popup(page, '.ring .big').innerText(), /41\s*%/);
+    assert.match(await popup(page, '.facts').innerText(), /Woda\s*62%/);
+    assert.equal(await popup(page, '.water').evaluate((w) => w.style.getPropertyValue('--lvl')), '62%', 'water level fills the ring');
     const tiles = (await popup(page, '.tile .n').allInnerTexts()).map((t) => t.split('\n').pop().trim());
-    assert.ok(tiles.includes('Poziom wody') && !tiles.includes('Wilgotność'), tiles.join(','));
+    assert.ok(!tiles.includes('Poziom wody') && !tiles.includes('Wilgotność'), tiles.join(','));
     await popup(page, '.plus').click();
     await popup(page, '.plus').click();
     assert.equal(await popup(page, '.target').innerText(), '60%');

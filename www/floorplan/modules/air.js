@@ -5,6 +5,7 @@ import { registerModule } from './registry.js';
 import { escapeHtml } from '../plan-render.js';
 import { BASE_STYLE } from './popup-style.js';
 import { deviceSiblings, findSensor, siblingsHtml, bindSiblings, SIBLING_STYLE } from './device.js';
+import { heroHtml, HERO_STYLE, pmColor, pmLabel, humidityColor } from './hero.js';
 
 export const FAN_SPEED = 1;
 export const FAN_OSCILLATE = 2;
@@ -103,7 +104,7 @@ export const humidifierModule = {
 registerModule('fan', fanModule);
 registerModule('humidifier', humidifierModule);
 
-const STYLE = BASE_STYLE + SIBLING_STYLE + `
+const STYLE = BASE_STYLE + SIBLING_STYLE + HERO_STYLE + `
   .speed { display:flex; align-items:center; gap:10px; }
   .speed input { flex:1; accent-color: var(--primary-color, #4fa3ff); margin:0; }
   .speed .pct { width:38px; text-align:right; font-size:.8rem; opacity:.7; }
@@ -159,8 +160,25 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-fan-pop
       const name = this.conf.name || (st && st.attributes.friendly_name) || this.conf.entity;
       const sub = !st ? 'Niedostępny' : !info.on ? 'Wyłączony'
         : [info.preset && modeName(info.preset), info.percentage !== null && info.speed ? `${info.percentage}%` : null].filter(Boolean).join(' · ') || 'Włączony';
+      // Hero: a purifier shows its PM2.5 (air rising through it while on), a fan its speed.
+      const purifier = isPurifier(st, this.conf);
+      const pm = purifier ? findSensor(sib, 'pm25') : null;
+      const pmV = pm && Number.isFinite(Number(pm.value)) ? Number(pm.value) : null;
+      const filter = sib.sensors.find((x) => /filter|filtr/i.test(`${x.id} ${x.name}`) && x.unit === '%') || null;
+      const ring = purifier
+        ? { value: pmV === null ? 0 : Math.min(1, pmV / 75), big: pmV === null ? '–' : String(Math.round(pmV)), unit: 'µg',
+          caption: pmV === null ? 'PM2.5' : `PM2.5 · ${pmLabel(pmV)}`, color: pmColor(pmV), live: info.on, fx: info.on ? 'air' : null, icon: 'mdi:air-purifier' }
+        : { value: (info.percentage || 0) / 100, big: info.on ? String(info.percentage ?? '') : 'wył.', unit: info.on && info.percentage !== null ? '%' : '',
+          caption: 'prędkość', color: '#38bdf8', live: info.on, fx: info.on ? 'air' : null, icon: 'mdi:fan' };
+      const facts = [
+        { icon: 'mdi:power', name: 'Stan', value: !st ? 'niedostępny' : info.on ? 'pracuje' : 'wyłączony' },
+        info.preset ? { icon: 'mdi:tune-variant', name: 'Tryb', value: modeName(info.preset) } : null,
+        purifier && info.percentage !== null && info.speed ? { icon: 'mdi:fan', name: 'Prędkość', value: `${info.percentage}%` } : null,
+        filter ? { icon: 'mdi:air-filter', name: 'Filtr', value: `${Math.round(Number(filter.value))}%`, warn: Number(filter.value) < 10 } : null,
+      ];
       this.shadowRoot.innerHTML = `<style>${STYLE}</style>
         ${this._head(name, sub, info.on)}
+        ${heroHtml(ring, facts)}
         ${info.presets.length ? `<div class="label">Tryb</div><div class="chips">${info.presets
           .map((p) => `<button data-preset="${escapeHtml(p)}" class="${info.on && p === info.preset ? 'on' : ''}">${escapeHtml(modeName(p))}</button>`)
           .join('')}</div>` : ''}
@@ -169,7 +187,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-fan-pop
           <span class="pct">${info.percentage || 0}%</span></div>` : ''}
         ${info.canOscillate ? `<div class="label">Ruch</div><div class="opts"><div class="opt"><span>Oscylacja</span>
           <button class="power osc ${info.oscillating ? 'on' : ''}" aria-label="Oscylacja"></button></div></div>` : ''}
-        ${siblingsHtml(sib)}`;
+        ${siblingsHtml(sib, { skipSensors: [pm && pm.id, filter && filter.id].filter(Boolean) })}`;
       this._bindCommon('fan', info.on);
       const root = this.shadowRoot;
       root.querySelectorAll('button[data-preset]').forEach((b) =>
@@ -205,10 +223,24 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-humidif
       const act = { humidifying: 'Nawilża', drying: 'Osusza', idle: 'Czeka', off: 'Wyłączony' };
       const sub = !st ? 'Niedostępny' : !info.on ? 'Wyłączony'
         : [info.mode && modeName(info.mode), info.action && act[info.action]].filter(Boolean).join(' · ') || 'Włączony';
+      const water = sib.sensors.find((x) => /water|woda|tank|zbiornik/i.test(`${x.id} ${x.name}`) && x.unit === '%') || null;
+      const waterV = water && Number.isFinite(Number(water.value)) ? Number(water.value) : null;
+      const ring = {
+        value: cur.value === null ? 0 : cur.value / 100, big: cur.value === null ? '–' : String(Math.round(cur.value)), unit: '%',
+        caption: 'wilgotność', color: humidityColor(cur.value), live: info.on, fx: info.on && info.action !== 'idle' ? 'drops' : null,
+        water: waterV === null ? null : waterV / 100, icon: 'mdi:water-percent',
+      };
+      const facts = [
+        { icon: 'mdi:power', name: 'Stan', value: !st ? 'niedostępny' : !info.on ? 'wyłączony' : (info.action && act[info.action]) || 'włączony' },
+        shown === null ? null : { icon: 'mdi:target', name: 'Cel', value: `${shown}%` },
+        info.mode ? { icon: 'mdi:tune-variant', name: 'Tryb', value: modeName(info.mode) } : null,
+        waterV === null ? null : { icon: 'mdi:cup-water', name: 'Woda', value: `${Math.round(waterV)}%`, warn: waterV < 15 },
+      ];
       this.shadowRoot.innerHTML = `<style>${STYLE}</style>
         ${this._head(name, sub, info.on)}
+        ${heroHtml(ring, facts)}
         <div class="temps">
-          <div class="cur">Wilgotność<b>${cur.value === null ? '–' : `${Math.round(cur.value)}%`}</b></div>
+          <div class="cur">Ustaw wilgotność</div>
           ${shown === null ? '' : `<div class="set">
             <button class="minus" aria-label="Mniej">−</button><span class="target">${shown}%</span>
             <button class="plus" aria-label="Więcej">+</button></div>`}
@@ -216,7 +248,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-humidif
         ${info.modes.length ? `<div class="label">Tryb</div><div class="chips">${info.modes
           .map((m) => `<button data-mode="${escapeHtml(m)}" class="${info.on && m === info.mode ? 'on' : ''}">${escapeHtml(modeName(m))}</button>`)
           .join('')}</div>` : ''}
-        ${siblingsHtml(sib, { skipSensors: cur.sensor ? [cur.sensor] : [] })}`;
+        ${siblingsHtml(sib, { skipSensors: [cur.sensor, water && water.id].filter(Boolean) })}`;
       this._bindCommon('humidifier', info.on);
       const root = this.shadowRoot;
       const bump = (dir) => {

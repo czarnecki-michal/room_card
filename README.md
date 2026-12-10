@@ -100,6 +100,20 @@ otwierają popup z paskiem „teraz gra” i ostatnio odtwarzanymi playlistami.
   szyjki i odrywają się na okręgu wokół kropli. Klik obok (albo ✕ w środku)
   wciąga je z powrotem. Grupowanie działa w 2D i liczy się na nowo po zmianie
   szerokości karty, więc na telefonie łączy więcej ikon niż na monitorze.
+- **Zmywarka, pralka, suszarka (Home Connect: Bosch, Siemens…):** dodaj
+  encję stanu pracy urządzenia, np. `sensor.zmywarka_operation_state`. Karta
+  sama znajdzie resztę encji urządzenia: postęp, godzinę końca, drzwi,
+  program, przyciski pauzy, wznowienia i stopu, zasilanie oraz sól i
+  nabłyszczacz. Ikona pokazuje postęp (np. `62%`), a po skończeniu świeci na
+  zielono z napisem „Gotowe”. Popup ma pierścień postępu z czasem do końca,
+  program, drzwi i ostrzeżenia, a do tego pauzę, wznowienie i stop. Bez
+  uruchomionego programu daje wybór programu do startu, jeśli na urządzeniu
+  włączony jest „Start zdalny”.
+- **Wygląd popupów:** tło z rozmytego, półprzezroczystego szkła. Na górze
+  animowany pierścień z najważniejszym odczytem: PM2.5 w kolorze jakości
+  powietrza (oczyszczacz), wilgotność z falą wody w zbiorniku (nawilżacz),
+  bateria z krążącą kometą podczas sprzątania (odkurzacz), postęp programu z
+  bąbelkami (zmywarka). Obok są kluczowe dane, np. tryb, filtr czy moc ssania.
 - **Oczyszczacz powietrza / wiatrak (`fan.*`, np. Klarta przez Tuya):** ikona
   pokazuje PM2.5, gdy urządzenie ma taki czujnik (zwykły wiatrak się kręci).
   Popup: wł./wył., tryby (Auto, Sen, Ręczny…), prędkość, oscylacja.
@@ -161,8 +175,8 @@ karty SD) – dla RPi używaj przełącznika pomocnika i blueprintu.
 
 **Nie widzisz nowych funkcji po aktualizacji?** Przeglądarka i aplikacja HA
 mocno trzymają stary plik karty w pamięci podręcznej. Sprawdź wersję: w
-edytorze karty, w prawym górnym rogu (np. `v0.9.0`), albo w konsoli
-przeglądarki (napis `FLOORPLAN-CARD 0.9.0`). Jeśli jest starsza:
+edytorze karty, w prawym górnym rogu (np. `v0.10.0`), albo w konsoli
+przeglądarki (napis `FLOORPLAN-CARD 0.10.0`). Jeśli jest starsza:
 HACS → Floorplan Card → ⋮ → **Redownload**. Potem zrób twarde odświeżenie
 (Ctrl+Shift+R). W aplikacji mobilnej: Ustawienia → Companion app →
 Debugowanie → **Wyczyść pamięć podręczną ramek**.

@@ -2,11 +2,20 @@
 import { registerModule } from './registry.js';
 import { escapeHtml } from '../plan-render.js';
 import { BASE_STYLE } from './popup-style.js';
+import { heroHtml, HERO_STYLE, batteryColor } from './hero.js';
+import { deviceSiblings } from './device.js';
 
 const STATUS = {
   cleaning: 'Sprząta', docked: 'W stacji', returning: 'Wraca do stacji', paused: 'Pauza',
   idle: 'Bezczynny', error: 'Błąd', unavailable: 'Niedostępny',
 };
+
+const FAN_SPEEDS = {
+  off: 'Wył.', quiet: 'Cicha', silent: 'Cicha', gentle: 'Delikatna', balanced: 'Zrównoważona', standard: 'Standard',
+  medium: 'Średnia', turbo: 'Turbo', strong: 'Mocna', max: 'Max', max_plus: 'Max+', 'max+': 'Max+', custom: 'Własna',
+  smart_mode: 'Smart', auto: 'Auto', mopping: 'Mopowanie',
+};
+export const fanSpeedName = (f) => FAN_SPEEDS[String(f).toLowerCase()] || String(f).charAt(0).toUpperCase() + String(f).slice(1);
 
 export function vacuumInfo(stateObj) {
   const a = (stateObj && stateObj.attributes) || {};
@@ -118,7 +127,7 @@ export const vacuumModule = {
 
 registerModule('vacuum', vacuumModule);
 
-const STYLE = BASE_STYLE + `
+const STYLE = BASE_STYLE + HERO_STYLE + `
   .bat { display:flex; align-items:center; gap:6px; font-size:.8rem; opacity:.8; }
   .bat .bar { width:28px; height:12px; border:1.5px solid currentColor; border-radius:3px; position:relative; }
   .bat .bar i { position:absolute; left:1px; top:1px; bottom:1px; background:#4ade80; border-radius:1px; }
@@ -223,10 +232,26 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-vacuum-
       const name = this.conf.name || (st && st.attributes.friendly_name) || this.conf.entity;
       const b = (svc, icon, label, primary = false) =>
         `<button data-svc="${svc}" class="${primary ? 'primary' : ''}"><ha-icon icon="${icon}"></ha-icon>${label}</button>`;
+      // Hero: the battery as a ring, a comet circling it while the robot cleans.
+      const sib = deviceSiblings(this._hass, this.conf.entity, this.conf.related);
+      const pick = (re) => sib.sensors.find((x) => re.test(x.id) && x.value !== '' && !/unknown|unavailable/.test(x.value)) || null;
+      const area = pick(/cleaning_area$/);
+      const time = pick(/cleaning_time$/);
+      const fmt = (s) => `${Math.round(Number(s.value) * 10) / 10 || s.value}${s.unit ? ` ${s.unit}` : ''}`;
+      const ring = {
+        value: (info.battery ?? 0) / 100, big: info.battery === null ? '–' : String(info.battery), unit: info.battery === null ? '' : '%',
+        caption: 'bateria', color: batteryColor(info.battery), live: info.cleaning, sweep: info.cleaning,
+        icon: info.cleaning ? 'mdi:robot-vacuum-variant' : 'mdi:robot-vacuum',
+      };
+      const facts = [
+        { icon: info.docked ? 'mdi:home-lightning-bolt-outline' : 'mdi:information-outline', name: 'Stan', value: info.status },
+        info.fanSpeed ? { icon: 'mdi:fan', name: 'Moc', value: fanSpeedName(info.fanSpeed) } : null,
+        area ? { icon: 'mdi:texture-box', name: 'Powierzchnia', value: fmt(area) } : null,
+        time ? { icon: 'mdi:timer-outline', name: 'Czas', value: fmt(time) } : null,
+      ];
       this.shadowRoot.innerHTML = `<style>${STYLE}</style>
-        <div class="head"><h2>${escapeHtml(name)}<div class="sub status">${escapeHtml(info.status)}</div></h2>
-          ${info.battery === null ? '' : `<span class="bat"><span class="bar ${info.battery < 20 ? 'low' : ''}"><i style="width:${Math.max(2, info.battery * 0.24)}px"></i></span>${info.battery}%</span>`}
-        </div>
+        <div class="head"><h2>${escapeHtml(name)}<div class="sub status">${escapeHtml(info.status)}</div></h2></div>
+        ${heroHtml(ring, facts)}
         <div class="label">Sterowanie</div>
         <div class="btns">
           ${info.cleaning ? b('pause', 'mdi:pause', 'Pauza', true) : b('start', 'mdi:play', 'Start', true)}
@@ -235,7 +260,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-vacuum-
           ${b('locate', 'mdi:map-marker-radius', 'Zlokalizuj')}
         </div>
         ${info.fanSpeeds.length ? `<div class="label">Moc ssania</div><div class="chips">${info.fanSpeeds
-          .map((f) => `<button data-fan="${escapeHtml(f)}" class="${f === info.fanSpeed ? 'on' : ''}">${escapeHtml(f)}</button>`)
+          .map((f) => `<button data-fan="${escapeHtml(f)}" class="${f === info.fanSpeed ? 'on' : ''}">${escapeHtml(fanSpeedName(f))}</button>`)
           .join('')}</div>` : ''}
         ${this._roomsHtml()}`;
       this.shadowRoot.querySelectorAll('button[data-svc]').forEach((btn) =>

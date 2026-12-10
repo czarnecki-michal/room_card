@@ -27,7 +27,7 @@ export function shortName(hass, entityId, devName) {
 
 // { sensors, switches, selects } of the device `entityId` belongs to, plus `extra` entity ids.
 export function deviceSiblings(hass, entityId, extra = []) {
-  const out = { sensors: [], switches: [], selects: [] };
+  const out = { sensors: [], switches: [], selects: [], buttons: [] };
   if (!hass) return out;
   const reg = hass.entities || {};
   const mine = reg[entityId];
@@ -52,6 +52,8 @@ export function deviceSiblings(hass, entityId, extra = []) {
       out.switches.push({ id, name, on: st.state === 'on' });
     } else if (domain === 'select') {
       out.selects.push({ id, name, value: st.state, options: st.attributes.options || [] });
+    } else if (domain === 'button') {
+      out.buttons.push({ id, name });
     }
   }
   return out;

@@ -17,6 +17,7 @@ import { lightModule } from './modules/light.js';
 import './modules/vacuum.js';
 import './modules/climate.js';
 import './modules/air.js';
+import './modules/appliance.js';
 
 const HOLD_MS = 500;
 
@@ -203,12 +204,16 @@ const CARD_STYLE = `
 
 const POPUP_STYLE = `
   .fp-pop { position:fixed; z-index:9999; left:0; top:0; animation: fp-pop .14s ease-out; }
+  /* Frosted glass: the plan shows through, blurred. */
   .fp-dialog { position:relative; box-sizing:border-box; width:min(340px, calc(100vw - 16px));
-               max-height:min(70vh, 480px); overflow:auto; padding:14px; border-radius:18px;
-               background: var(--card-background-color, #1f252d); border:1px solid rgba(255,255,255,.08);
-               box-shadow: 0 12px 40px rgba(0,0,0,.55); overscroll-behavior: contain; }
-  .fp-arrow { position:absolute; width:14px; height:14px; background: var(--card-background-color, #1f252d);
-              border:1px solid rgba(255,255,255,.08); transform: rotate(45deg); }
+               max-height:min(72vh, 520px); overflow:auto; padding:14px; border-radius:20px;
+               background: linear-gradient(160deg, rgba(255,255,255,.09), rgba(255,255,255,0) 45%), rgba(24,29,37,.72);
+               -webkit-backdrop-filter: blur(22px) saturate(1.5); backdrop-filter: blur(22px) saturate(1.5);
+               border:1px solid rgba(255,255,255,.12);
+               box-shadow: 0 18px 50px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.08); overscroll-behavior: contain; }
+  .fp-arrow { position:absolute; width:14px; height:14px; background: rgba(24,29,37,.8);
+              -webkit-backdrop-filter: blur(22px); backdrop-filter: blur(22px);
+              border:1px solid rgba(255,255,255,.12); transform: rotate(45deg); }
   .fp-pop.top .fp-arrow { bottom:-7px; left: calc(var(--arrow) - 7px); border-top:0; border-left:0; }
   .fp-pop.bottom .fp-arrow { top:-7px; left: calc(var(--arrow) - 7px); border-bottom:0; border-right:0; }
   .fp-pop.right .fp-arrow { left:-7px; top: calc(var(--arrow) - 7px); border-top:0; border-right:0; }

@@ -59,6 +59,25 @@ let states = {
   'switch.smartmi_child_lock': { entity_id: 'switch.smartmi_child_lock', state: 'off', attributes: { friendly_name: 'Smartmi Blokada rodzicielska' } },
   'switch.smartmi_buzzer': { entity_id: 'switch.smartmi_buzzer', state: 'on', attributes: { friendly_name: 'Smartmi Dźwięk' } },
   'select.smartmi_led_brightness': { entity_id: 'select.smartmi_led_brightness', state: 'dim', attributes: { friendly_name: 'Smartmi Jasność LED', options: ['bright', 'dim', 'off'] } },
+  // Home Connect dishwasher (Bosch): a programme 62% done, salt fine, rinse aid low.
+  'sensor.zmywarka_operation_state': { entity_id: 'sensor.zmywarka_operation_state', state: 'run',
+    attributes: { friendly_name: 'Zmywarka Stan pracy', device_class: 'enum',
+      options: ['inactive', 'ready', 'delayedstart', 'run', 'pause', 'actionrequired', 'finished', 'error', 'aborting'] } },
+  'sensor.zmywarka_program_progress': { entity_id: 'sensor.zmywarka_program_progress', state: '62',
+    attributes: { friendly_name: 'Zmywarka Postęp programu', unit_of_measurement: '%' } },
+  'sensor.zmywarka_program_finish_time': { entity_id: 'sensor.zmywarka_program_finish_time',
+    state: new Date(Date.now() + 42 * 60000).toISOString(), attributes: { friendly_name: 'Zmywarka Koniec programu', device_class: 'timestamp' } },
+  'sensor.zmywarka_door': { entity_id: 'sensor.zmywarka_door', state: 'closed', attributes: { friendly_name: 'Zmywarka Drzwi', device_class: 'enum' } },
+  'binary_sensor.zmywarka_remote_start': { entity_id: 'binary_sensor.zmywarka_remote_start', state: 'on', attributes: { friendly_name: 'Zmywarka Start zdalny' } },
+  'sensor.zmywarka_salt_nearly_empty': { entity_id: 'sensor.zmywarka_salt_nearly_empty', state: 'off', attributes: { friendly_name: 'Zmywarka Sól' } },
+  'sensor.zmywarka_rinse_aid_nearly_empty': { entity_id: 'sensor.zmywarka_rinse_aid_nearly_empty', state: 'present', attributes: { friendly_name: 'Zmywarka Nabłyszczacz' } },
+  'switch.zmywarka_power': { entity_id: 'switch.zmywarka_power', state: 'on', attributes: { friendly_name: 'Zmywarka Zasilanie' } },
+  'select.zmywarka_active_program': { entity_id: 'select.zmywarka_active_program', state: 'dishcare_dishwasher_program_eco_50',
+    attributes: { friendly_name: 'Zmywarka Aktywny program', options: ['dishcare_dishwasher_program_eco_50', 'dishcare_dishwasher_program_auto_2',
+      'dishcare_dishwasher_program_quick_45', 'dishcare_dishwasher_program_intensiv_70', 'dishcare_dishwasher_program_night_wash'] } },
+  'button.zmywarka_pause_program': { entity_id: 'button.zmywarka_pause_program', state: 'unknown', attributes: { friendly_name: 'Zmywarka Wstrzymaj' } },
+  'button.zmywarka_resume_program': { entity_id: 'button.zmywarka_resume_program', state: 'unknown', attributes: { friendly_name: 'Zmywarka Wznów' } },
+  'button.zmywarka_stop_program': { entity_id: 'button.zmywarka_stop_program', state: 'unknown', attributes: { friendly_name: 'Zmywarka Zatrzymaj' } },
   'climate.sypialnia': { entity_id: 'climate.sypialnia', state: 'heat', attributes: { friendly_name: 'Grzejnik sypialnia',
     current_temperature: 19.8, temperature: 19, hvac_action: 'idle', hvac_modes: ['off', 'heat'], target_temp_step: 0.5 } },
 };
@@ -69,8 +88,13 @@ const ENTITIES = {
     { 'sensor.klarta_filter_life': { entity_category: 'diagnostic' } }),
   ...reg('dev_smartmi', ['humidifier.smartmi', 'sensor.smartmi_humidity', 'sensor.smartmi_water_level', 'sensor.smartmi_temperature',
     'switch.smartmi_child_lock', 'switch.smartmi_buzzer', 'select.smartmi_led_brightness']),
+  ...reg('dev_zmywarka', ['sensor.zmywarka_operation_state', 'sensor.zmywarka_program_progress', 'sensor.zmywarka_program_finish_time',
+    'sensor.zmywarka_door', 'binary_sensor.zmywarka_remote_start', 'sensor.zmywarka_salt_nearly_empty', 'sensor.zmywarka_rinse_aid_nearly_empty',
+    'switch.zmywarka_power', 'select.zmywarka_active_program', 'button.zmywarka_pause_program', 'button.zmywarka_resume_program',
+    'button.zmywarka_stop_program']),
 };
-const DEVICES = { dev_klarta: { id: 'dev_klarta', name: 'Klarta' }, dev_smartmi: { id: 'dev_smartmi', name: 'Smartmi' } };
+const DEVICES = { dev_klarta: { id: 'dev_klarta', name: 'Klarta' }, dev_smartmi: { id: 'dev_smartmi', name: 'Smartmi' },
+  dev_zmywarka: { id: 'dev_zmywarka', name: 'Zmywarka' } };
 
 function makeHass() {
   return {
@@ -131,6 +155,11 @@ function makeHass() {
         const leader = Object.values(states).find((o) => o.entity_id !== id && (o.attributes.group_members || []).includes(id));
         set(id, {}, { group_members: [id] });
         if (leader) set(leader.entity_id, {}, { group_members: leader.attributes.group_members.filter((m) => m !== id) });
+        return publish();
+      }
+      if (domain === 'button' && service === 'press') {
+        const op = { pause_program: 'pause', resume_program: 'run', stop_program: 'ready' }[id.replace('button.zmywarka_', '')];
+        if (op) set('sensor.zmywarka_operation_state', { state: op });
         return publish();
       }
       const next = { ...s, attributes: { ...s.attributes } };

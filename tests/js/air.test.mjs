@@ -31,7 +31,7 @@ test('deviceSiblings groups the same device entities, diagnostics last', () => {
   assert.deepEqual(sib.switches, [{ id: 'switch.klarta_lock', name: 'Blokada', on: true }]);
   assert.deepEqual(sib.selects, [{ id: 'select.klarta_led', name: 'LED', value: 'dim', options: ['bright', 'dim'] }]);
   assert.equal(findSensor(sib, 'pm25').value, '12.4');
-  assert.deepEqual(deviceSiblings({ states: hass.states }, 'fan.klarta'), { sensors: [], switches: [], selects: [] });
+  assert.deepEqual(deviceSiblings({ states: hass.states }, 'fan.klarta'), { sensors: [], switches: [], selects: [], buttons: [] });
   assert.equal(deviceSiblings({ states: hass.states }, 'fan.klarta', ['sensor.other']).sensors[0].name, 'Other');
   assert.equal(shortName(hass, 'switch.klarta_lock', 'Klarta'), 'Blokada');
 });

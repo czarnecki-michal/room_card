@@ -390,16 +390,18 @@ function registerModule(name, mod) {
 function moduleFor(conf) {
   if (conf.type && modules.has(conf.type)) return modules.get(conf.type);
   if (conf.type) return defaultModule;
+  if (APPLIANCE_RE.test(String(conf.entity)) && modules.has("appliance")) return modules.get("appliance");
   const domain = String(conf.entity).split(".")[0];
   const byDomain = DOMAIN_MODULES[domain];
   return byDomain && modules.get(byDomain) || defaultModule;
 }
-var modules, DOMAIN_MODULES;
+var modules, DOMAIN_MODULES, APPLIANCE_RE;
 var init_registry = __esm({
   "www/floorplan/modules/registry.js"() {
     init_default();
     modules = /* @__PURE__ */ new Map([["default", defaultModule]]);
     DOMAIN_MODULES = { media_player: "speaker", light: "light", vacuum: "vacuum", climate: "climate", fan: "fan", humidifier: "humidifier" };
+    APPLIANCE_RE = /dishwasher|zmywark|washer|pralk|dryer|suszark|operation_state/i;
   }
 });
 
@@ -407,7 +409,7 @@ var init_registry = __esm({
 var CARD_VERSION;
 var init_version = __esm({
   "www/floorplan/version.js"() {
-    CARD_VERSION = "0.9.0";
+    CARD_VERSION = "0.10.0";
   }
 });
 
@@ -719,7 +721,7 @@ function modelShape(model, opts = {}) {
 function outline(model, { rotation = null, mirrored = false, aspect = 1, grid = 56, maxFill = 0.95, band = null, tol = 0.7, maxPoints = 40 } = {}) {
   const { pos, tris } = model;
   if (!tris.length) return null;
-  const R = rotation && rotation.length === 9 ? rotation : null;
+  const R2 = rotation && rotation.length === 9 ? rotation : null;
   const n3 = pos.length / 3;
   const xs = new Float64Array(n3);
   const ys = new Float64Array(n3);
@@ -728,7 +730,7 @@ function outline(model, { rotation = null, mirrored = false, aspect = 1, grid = 
     let x = pos[i * 3];
     let y = pos[i * 3 + 1];
     let z = pos[i * 3 + 2];
-    if (R) [x, y, z] = [R[0] * x + R[1] * y + R[2] * z, R[3] * x + R[4] * y + R[5] * z, R[6] * x + R[7] * y + R[8] * z];
+    if (R2) [x, y, z] = [R2[0] * x + R2[1] * y + R2[2] * z, R2[3] * x + R2[4] * y + R2[5] * z, R2[6] * x + R2[7] * y + R2[8] * z];
     xs[i] = mirrored ? -x : x;
     ys[i] = y;
     zs[i] = z;
@@ -1140,8 +1142,8 @@ function fingerprint(buffer) {
   const words = new Uint32Array(buffer, 0, n3 >> 2);
   let h = 2166136261 ^ n3;
   for (let i = 0; i < words.length; i++) h = Math.imul(h ^ words[i], 16777619);
-  const tail = new Uint8Array(buffer, words.length * 4);
-  for (let i = 0; i < tail.length; i++) h = Math.imul(h ^ tail[i], 16777619);
+  const tail2 = new Uint8Array(buffer, words.length * 4);
+  for (let i = 0; i < tail2.length; i++) h = Math.imul(h ^ tail2[i], 16777619);
   return `${n3}:${(h >>> 0).toString(16)}`;
 }
 function storage() {
@@ -1229,6 +1231,219 @@ var init_popup_style = __esm({
   }
 });
 
+// www/floorplan/modules/hero.js
+function heroHtml(ring, facts = []) {
+  const v = ring.value === null || ring.value === void 0 ? 0 : Math.max(0, Math.min(1, ring.value));
+  const fx = ring.fx ? `<div class="fx ${ring.fx === "bubbles" ? "bubbles" : ring.fx === "drops" ? "drops" : ""}">${"<i></i>".repeat(5)}</div>` : "";
+  const water = typeof ring.water === "number" ? `<div class="water" style="--lvl:${Math.round(Math.max(0, Math.min(1, ring.water)) * 100)}%"><i></i></div>` : "";
+  return `<div class="hero">
+    <div class="ring ${ring.live ? "live" : ""}" style="--ring:${escapeHtml(ring.color || "#4fa3ff")}">
+      ${water}${fx}${ring.sweep ? '<div class="sweep"></div>' : ""}
+      <svg viewBox="0 0 112 112"><circle class="track" cx="56" cy="56" r="${R}"/>
+        <circle class="val" cx="56" cy="56" r="${R}" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - v)).toFixed(1)}"/></svg>
+      <div class="mid">${ring.icon ? `<ha-icon icon="${escapeHtml(ring.icon)}"></ha-icon>` : ""}
+        <div class="big">${escapeHtml(ring.big ?? "\u2013")}${ring.unit ? `<small>${escapeHtml(ring.unit)}</small>` : ""}</div>
+        ${ring.caption ? `<div class="cap">${escapeHtml(ring.caption)}</div>` : ""}</div>
+    </div>
+    <div class="facts">${facts.filter(Boolean).map((f) => `<div class="fact ${f.warn ? "warn" : ""}">
+      <ha-icon icon="${escapeHtml(f.icon || "mdi:information-outline")}"></ha-icon><span>${escapeHtml(f.name)}</span>
+      ${f.value === void 0 || f.value === null ? "" : `<b>${escapeHtml(f.value)}</b>`}</div>`).join("")}</div>
+  </div>`;
+}
+function pmColor(pm) {
+  if (pm === null || pm === void 0 || Number.isNaN(pm)) return "#94a3b8";
+  if (pm <= 12) return "#4ade80";
+  if (pm <= 35) return "#facc15";
+  if (pm <= 55) return "#fb923c";
+  return "#f87171";
+}
+function pmLabel(pm) {
+  if (pm === null || pm === void 0 || Number.isNaN(pm)) return "";
+  if (pm <= 12) return "\u015Awietne";
+  if (pm <= 35) return "Dobre";
+  if (pm <= 55) return "\u015Arednie";
+  return "Z\u0142e";
+}
+function humidityColor(h) {
+  if (h === null || h === void 0) return "#94a3b8";
+  if (h < 30) return "#fb923c";
+  if (h <= 60) return "#38bdf8";
+  return "#6366f1";
+}
+function batteryColor(b) {
+  if (b === null || b === void 0) return "#94a3b8";
+  if (b < 20) return "#f87171";
+  if (b < 50) return "#facc15";
+  return "#4ade80";
+}
+var HERO_STYLE, R, C;
+var init_hero = __esm({
+  "www/floorplan/modules/hero.js"() {
+    init_plan_render();
+    HERO_STYLE = `
+  .hero { display:flex; align-items:center; gap:16px; margin:12px 0 4px; }
+  .ring { position:relative; width:112px; height:112px; flex:none; }
+  .ring svg { width:100%; height:100%; transform: rotate(-90deg); overflow:visible; }
+  .ring .track { fill:none; stroke: rgba(255,255,255,.08); stroke-width:9; }
+  .ring .val { fill:none; stroke: var(--ring, #4fa3ff); stroke-width:9; stroke-linecap:round;
+               transition: stroke-dashoffset .8s cubic-bezier(.2,.8,.2,1), stroke .6s ease;
+               filter: drop-shadow(0 0 6px var(--ring, #4fa3ff)); }
+  .ring .mid { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
+               text-align:center; line-height:1.05; }
+  .ring .mid ha-icon { --mdc-icon-size:22px; color: var(--ring, #4fa3ff); margin-bottom:2px; }
+  .ring .big { font-size:1.55rem; font-weight:600; letter-spacing:-.02em; }
+  .ring .big small { font-size:.7rem; font-weight:500; opacity:.7; margin-left:1px; }
+  .ring .cap { font-size:.62rem; text-transform:uppercase; letter-spacing:.08em; opacity:.6; margin-top:2px; }
+  .facts { flex:1; min-width:0; display:flex; flex-direction:column; gap:6px; }
+  .fact { display:flex; align-items:center; gap:8px; font-size:.82rem; min-width:0; }
+  .fact ha-icon { --mdc-icon-size:16px; opacity:.7; flex:none; }
+  .fact span { opacity:.7; flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .fact b { font-weight:600; white-space:nowrap; }
+  .fact.warn { color:#fbbf24; }
+  .fact.warn span { opacity:1; }
+  /* Glow behind the ring while the device works. */
+  .ring.live::before { content:''; position:absolute; inset:8px; border-radius:50%; background: var(--ring, #4fa3ff);
+                       opacity:.14; filter: blur(14px); animation: hero-breathe 3s ease-in-out infinite; }
+  @keyframes hero-breathe { 50% { opacity:.28; transform: scale(1.06); } }
+  /* Particles: air rising (purifier), bubbles (dishwasher), drops (humidifier). */
+  .fx { position:absolute; inset:14px; border-radius:50%; overflow:hidden; pointer-events:none; }
+  .fx i { position:absolute; bottom:-8px; width:5px; height:5px; border-radius:50%; background: var(--ring, #4fa3ff);
+          opacity:0; animation: hero-rise 2.8s linear infinite; }
+  .fx.bubbles i { width:8px; height:8px; background:none; border:1.5px solid var(--ring, #4fa3ff); }
+  .fx.drops i { width:4px; height:7px; border-radius:50% 50% 50% 50% / 60% 60% 40% 40%; }
+  .fx i:nth-child(1) { left:22%; animation-delay:0s; }
+  .fx i:nth-child(2) { left:42%; animation-delay:.7s; }
+  .fx i:nth-child(3) { left:62%; animation-delay:1.4s; }
+  .fx i:nth-child(4) { left:78%; animation-delay:2.1s; }
+  .fx i:nth-child(5) { left:32%; animation-delay:1.05s; }
+  @keyframes hero-rise { 0% { transform: translateY(0) scale(.6); opacity:0; } 20% { opacity:.7; }
+                         100% { transform: translateY(-96px) scale(1.1); opacity:0; } }
+  /* Water level: a wave filling the ring from below. */
+  .water { position:absolute; inset:14px; border-radius:50%; overflow:hidden; pointer-events:none; }
+  .water i { position:absolute; left:-50%; width:200%; height:200%; top: calc(100% - var(--lvl, 0%));
+             background: rgba(56,189,248,.22); border-radius:40%; animation: hero-wave 6s linear infinite; }
+  @keyframes hero-wave { to { transform: rotate(360deg); } }
+  /* Robot sweeping: a comet circling the ring. */
+  .sweep { position:absolute; inset:0; border-radius:50%; pointer-events:none;
+           background: conic-gradient(from 0deg, transparent 0 80%, var(--ring, #4fa3ff) 100%);
+           -webkit-mask: radial-gradient(circle, transparent 46px, #000 47px, #000 55px, transparent 56px);
+           mask: radial-gradient(circle, transparent 46px, #000 47px, #000 55px, transparent 56px);
+           animation: hero-spin 1.6s linear infinite; opacity:.8; }
+  @keyframes hero-spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .fx i, .water i, .sweep, .ring.live::before { animation:none; } }
+`;
+    R = 48;
+    C = 2 * Math.PI * R;
+  }
+});
+
+// www/floorplan/modules/device.js
+function deviceName(hass, entityId) {
+  const reg = hass && hass.entities && hass.entities[entityId];
+  const dev = reg && reg.device_id && hass.devices && hass.devices[reg.device_id];
+  return dev ? dev.name_by_user || dev.name || "" : "";
+}
+function shortName(hass, entityId, devName) {
+  const st = hass.states[entityId];
+  const full = st && st.attributes.friendly_name || entityId;
+  if (devName && full.toLowerCase().startsWith(devName.toLowerCase() + " ")) {
+    const rest = full.slice(devName.length + 1);
+    return rest.charAt(0).toUpperCase() + rest.slice(1);
+  }
+  return full;
+}
+function deviceSiblings(hass, entityId, extra = []) {
+  const out = { sensors: [], switches: [], selects: [], buttons: [] };
+  if (!hass) return out;
+  const reg = hass.entities || {};
+  const mine = reg[entityId];
+  const ids = new Set(extra || []);
+  if (mine && mine.device_id) {
+    for (const [id, e] of Object.entries(reg)) {
+      if (id !== entityId && e.device_id === mine.device_id && !e.hidden) ids.add(id);
+    }
+  }
+  const devName = deviceName(hass, entityId);
+  const diag = (id) => reg[id] && reg[id].entity_category === "diagnostic" ? 1 : 0;
+  for (const id of [...ids].sort((a, b) => diag(a) - diag(b) || a.localeCompare(b))) {
+    const st = hass.states[id];
+    if (!st || st.state === "unavailable") continue;
+    const domain = id.split(".")[0];
+    const name = shortName(hass, id, devName);
+    if (domain === "sensor" || domain === "binary_sensor") {
+      const dc = st.attributes.device_class;
+      out.sensors.push({
+        id,
+        name,
+        value: st.state,
+        unit: st.attributes.unit_of_measurement || "",
+        deviceClass: dc || null,
+        icon: st.attributes.icon || SENSOR_ICONS[dc] || "mdi:information-outline"
+      });
+    } else if (domain === "switch") {
+      out.switches.push({ id, name, on: st.state === "on" });
+    } else if (domain === "select") {
+      out.selects.push({ id, name, value: st.state, options: st.attributes.options || [] });
+    } else if (domain === "button") {
+      out.buttons.push({ id, name });
+    }
+  }
+  return out;
+}
+function siblingsHtml(sib, { skipSensors = [] } = {}) {
+  const sensors = sib.sensors.filter((s) => !skipSensors.includes(s.id)).slice(0, 6);
+  const parts = [];
+  if (sensors.length) {
+    parts.push(`<div class="label">Odczyty</div><div class="tiles">${sensors.map((s) => `<div class="tile" data-sensor="${escapeHtml(s.id)}"><div class="v">${fmtValue(s)}</div>
+        <div class="n"><ha-icon icon="${escapeHtml(s.icon)}"></ha-icon>${escapeHtml(s.name)}</div></div>`).join("")}</div>`);
+  }
+  if (sib.switches.length || sib.selects.length) {
+    parts.push(`<div class="label">Ustawienia</div><div class="opts">${sib.switches.map((s) => `<div class="opt"><span>${escapeHtml(s.name)}</span>
+        <button class="power ${s.on ? "on" : ""}" data-switch="${escapeHtml(s.id)}" aria-label="${escapeHtml(s.name)}"></button></div>`).join("")}${sib.selects.map((s) => `<div class="sel"><div class="nm">${escapeHtml(s.name)}</div><div class="chips">${s.options.map((o) => `<button data-select="${escapeHtml(s.id)}" data-option="${escapeHtml(o)}" class="${o === s.value ? "on" : ""}">${escapeHtml(optionName(o))}</button>`).join("")}</div></div>`).join("")}</div>`);
+  }
+  return parts.join("");
+}
+function bindSiblings(root, call) {
+  root.querySelectorAll("button[data-switch]").forEach((b) => b.addEventListener("click", () => call("switch", b.classList.contains("on") ? "turn_off" : "turn_on", { entity_id: b.dataset.switch })));
+  root.querySelectorAll("button[data-select]").forEach((b) => b.addEventListener("click", () => call("select", "select_option", { entity_id: b.dataset.select, option: b.dataset.option })));
+}
+var SENSOR_ICONS, OPTION_NAMES, optionName, findSensor, fmtValue, SIBLING_STYLE;
+var init_device = __esm({
+  "www/floorplan/modules/device.js"() {
+    init_plan_render();
+    SENSOR_ICONS = {
+      pm25: "mdi:blur",
+      pm10: "mdi:blur-linear",
+      aqi: "mdi:air-filter",
+      humidity: "mdi:water-percent",
+      temperature: "mdi:thermometer",
+      carbon_dioxide: "mdi:molecule-co2",
+      volatile_organic_compounds: "mdi:chemical-weapon"
+    };
+    OPTION_NAMES = { bright: "Jasno", dim: "Przygaszone", off: "Wy\u0142.", on: "W\u0142.", low: "Niski", medium: "\u015Aredni", high: "Wysoki", auto: "Auto" };
+    optionName = (o) => OPTION_NAMES[String(o).toLowerCase()] || o;
+    findSensor = (sib, deviceClass) => sib.sensors.find((x) => x.deviceClass === deviceClass) || null;
+    fmtValue = (s) => {
+      const n3 = Number(s.value);
+      const v = Number.isFinite(n3) && s.value !== "" ? String(Math.round(n3 * 10) / 10) : s.value;
+      return `${escapeHtml(v)}${s.unit ? `<small>${s.unit === "%" ? "" : " "}${escapeHtml(s.unit)}</small>` : ""}`;
+    };
+    SIBLING_STYLE = `
+  .tiles { display:grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap:8px; }
+  .tile { background: rgba(255,255,255,.05); border-radius:12px; padding:8px 10px; min-width:0; }
+  .tile .v { font-size:1.05rem; font-weight:500; white-space:nowrap; }
+  .tile .v small { font-size:.72rem; opacity:.7; font-weight:400; }
+  .tile .n { font-size:.72rem; opacity:.6; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:flex; gap:4px; align-items:center; }
+  .tile .n ha-icon { --mdc-icon-size:14px; }
+  .opts { display:flex; flex-direction:column; gap:6px; }
+  .opt { display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:.85rem; }
+  .opt .power { transform: scale(.8); transform-origin: right center; }
+  .sel { margin-top:4px; }
+  .sel .nm { font-size:.8rem; opacity:.75; margin-bottom:4px; }
+`;
+  }
+});
+
 // www/floorplan/modules/vacuum.js
 function vacuumInfo(stateObj) {
   const a = stateObj && stateObj.attributes || {};
@@ -1306,12 +1521,14 @@ async function fetchSegments(hass, entity, timeoutMs = 1e4) {
   }
   return parseMaps(res && res.response, entity);
 }
-var STATUS, normName, vacuumModule, STYLE3;
+var STATUS, FAN_SPEEDS, fanSpeedName, normName, vacuumModule, STYLE3;
 var init_vacuum = __esm({
   "www/floorplan/modules/vacuum.js"() {
     init_registry();
     init_plan_render();
     init_popup_style();
+    init_hero();
+    init_device();
     STATUS = {
       cleaning: "Sprz\u0105ta",
       docked: "W stacji",
@@ -1321,6 +1538,25 @@ var init_vacuum = __esm({
       error: "B\u0142\u0105d",
       unavailable: "Niedost\u0119pny"
     };
+    FAN_SPEEDS = {
+      off: "Wy\u0142.",
+      quiet: "Cicha",
+      silent: "Cicha",
+      gentle: "Delikatna",
+      balanced: "Zr\xF3wnowa\u017Cona",
+      standard: "Standard",
+      medium: "\u015Arednia",
+      turbo: "Turbo",
+      strong: "Mocna",
+      max: "Max",
+      max_plus: "Max+",
+      "max+": "Max+",
+      custom: "W\u0142asna",
+      smart_mode: "Smart",
+      auto: "Auto",
+      mopping: "Mopowanie"
+    };
+    fanSpeedName = (f) => FAN_SPEEDS[String(f).toLowerCase()] || String(f).charAt(0).toUpperCase() + String(f).slice(1);
     normName = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ł/g, "l").replace(/Ł/g, "l").toLowerCase().replace(/\s+/g, " ").trim();
     vacuumModule = {
       badge(stateObj, conf) {
@@ -1344,7 +1580,7 @@ var init_vacuum = __esm({
       }
     };
     registerModule("vacuum", vacuumModule);
-    STYLE3 = BASE_STYLE + `
+    STYLE3 = BASE_STYLE + HERO_STYLE + `
   .bat { display:flex; align-items:center; gap:6px; font-size:.8rem; opacity:.8; }
   .bat .bar { width:28px; height:12px; border:1.5px solid currentColor; border-radius:3px; position:relative; }
   .bat .bar i { position:absolute; left:1px; top:1px; bottom:1px; background:#4ade80; border-radius:1px; }
@@ -1434,10 +1670,30 @@ var init_vacuum = __esm({
           this._key = key;
           const name = this.conf.name || st && st.attributes.friendly_name || this.conf.entity;
           const b = (svc, icon, label, primary = false) => `<button data-svc="${svc}" class="${primary ? "primary" : ""}"><ha-icon icon="${icon}"></ha-icon>${label}</button>`;
+          const sib = deviceSiblings(this._hass, this.conf.entity, this.conf.related);
+          const pick = (re) => sib.sensors.find((x) => re.test(x.id) && x.value !== "" && !/unknown|unavailable/.test(x.value)) || null;
+          const area = pick(/cleaning_area$/);
+          const time = pick(/cleaning_time$/);
+          const fmt2 = (s) => `${Math.round(Number(s.value) * 10) / 10 || s.value}${s.unit ? ` ${s.unit}` : ""}`;
+          const ring = {
+            value: (info.battery ?? 0) / 100,
+            big: info.battery === null ? "\u2013" : String(info.battery),
+            unit: info.battery === null ? "" : "%",
+            caption: "bateria",
+            color: batteryColor(info.battery),
+            live: info.cleaning,
+            sweep: info.cleaning,
+            icon: info.cleaning ? "mdi:robot-vacuum-variant" : "mdi:robot-vacuum"
+          };
+          const facts = [
+            { icon: info.docked ? "mdi:home-lightning-bolt-outline" : "mdi:information-outline", name: "Stan", value: info.status },
+            info.fanSpeed ? { icon: "mdi:fan", name: "Moc", value: fanSpeedName(info.fanSpeed) } : null,
+            area ? { icon: "mdi:texture-box", name: "Powierzchnia", value: fmt2(area) } : null,
+            time ? { icon: "mdi:timer-outline", name: "Czas", value: fmt2(time) } : null
+          ];
           this.shadowRoot.innerHTML = `<style>${STYLE3}</style>
-        <div class="head"><h2>${escapeHtml(name)}<div class="sub status">${escapeHtml(info.status)}</div></h2>
-          ${info.battery === null ? "" : `<span class="bat"><span class="bar ${info.battery < 20 ? "low" : ""}"><i style="width:${Math.max(2, info.battery * 0.24)}px"></i></span>${info.battery}%</span>`}
-        </div>
+        <div class="head"><h2>${escapeHtml(name)}<div class="sub status">${escapeHtml(info.status)}</div></h2></div>
+        ${heroHtml(ring, facts)}
         <div class="label">Sterowanie</div>
         <div class="btns">
           ${info.cleaning ? b("pause", "mdi:pause", "Pauza", true) : b("start", "mdi:play", "Start", true)}
@@ -1445,7 +1701,7 @@ var init_vacuum = __esm({
           ${b("return_to_base", "mdi:home-import-outline", "Do stacji")}
           ${b("locate", "mdi:map-marker-radius", "Zlokalizuj")}
         </div>
-        ${info.fanSpeeds.length ? `<div class="label">Moc ssania</div><div class="chips">${info.fanSpeeds.map((f) => `<button data-fan="${escapeHtml(f)}" class="${f === info.fanSpeed ? "on" : ""}">${escapeHtml(f)}</button>`).join("")}</div>` : ""}
+        ${info.fanSpeeds.length ? `<div class="label">Moc ssania</div><div class="chips">${info.fanSpeeds.map((f) => `<button data-fan="${escapeHtml(f)}" class="${f === info.fanSpeed ? "on" : ""}">${escapeHtml(fanSpeedName(f))}</button>`).join("")}</div>` : ""}
         ${this._roomsHtml()}`;
           this.shadowRoot.querySelectorAll("button[data-svc]").forEach((btn) => btn.addEventListener("click", () => this._call(btn.dataset.svc)));
           this.shadowRoot.querySelectorAll("button[data-seg]").forEach((btn) => btn.addEventListener("click", () => this._toggle(Number(btn.dataset.seg))));
@@ -1726,7 +1982,7 @@ function plural(n3, [one, few, many]) {
   const dd = n3 % 100;
   return `${n3} ${d >= 2 && d <= 4 && (dd < 12 || dd > 14) ? few : many}`;
 }
-var clone, setRoomTemperature, setRoomHumidity, STYLE6;
+var clone, setRoomTemperature, setRoomHumidity, STYLE7;
 var init_floorplan_card_editor = __esm({
   "www/floorplan/floorplan-card-editor.js"() {
     init_plan_render();
@@ -1739,7 +1995,7 @@ var init_floorplan_card_editor = __esm({
     clone = (config) => ({ ...config, entities: [...config.entities || []] });
     setRoomTemperature = (config, roomId, entityId) => setRoomSensor(config, "room_temperatures", roomId, entityId);
     setRoomHumidity = (config, roomId, entityId) => setRoomSensor(config, "room_humidities", roomId, entityId);
-    STYLE6 = `
+    STYLE7 = `
   :host { display:block; color: var(--primary-text-color, #e6e9ee); --line: rgba(255,255,255,.12); --soft: rgba(255,255,255,.04); }
   .sec { border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:12px; background: var(--soft); }
   .sec > summary { list-style:none; cursor:pointer; display:flex; align-items:center; gap:10px; }
@@ -1912,7 +2168,7 @@ var init_floorplan_card_editor = __esm({
           const sec = (key, n3, title, what, body, open = true) => `<details class="sec" data-sec="${key}" ${this._secOpen[key] ?? open ? "open" : ""}>
           <summary><span class="num">${n3}</span><h3>${title}<span class="what">${what}</span></h3></summary>${body}</details>`;
           this.shadowRoot.innerHTML = `
-        <style>${STYLE6}</style>
+        <style>${STYLE7}</style>
         ${sec("file", 1, "Plik i rodzaj karty", "", `
           <label class="field"><b>Plik Sweet Home 3D (.sh3d) <span class="ver">v${CARD_VERSION}</span></b>
             <input type="text" class="opt-model" value="${escapeHtml(model || "")}" placeholder="homeassistant/www/mieszkanie.sh3d"></label>
@@ -2349,17 +2605,17 @@ init_labels();
 // www/floorplan/cluster.js
 function clusterPoints(points, dist) {
   const parent = points.map((_, i) => i);
-  const find = (i) => parent[i] === i ? i : parent[i] = find(parent[i]);
+  const find2 = (i) => parent[i] === i ? i : parent[i] = find2(parent[i]);
   for (let i = 0; i < points.length; i++) {
     for (let j = i + 1; j < points.length; j++) {
       if (Math.hypot(points[i].x - points[j].x, points[i].y - points[j].y) < dist) {
-        parent[find(j)] = find(i);
+        parent[find2(j)] = find2(i);
       }
     }
   }
   const groups = /* @__PURE__ */ new Map();
   points.forEach((p, i) => {
-    const root = find(i);
+    const root = find2(i);
     if (!groups.has(root)) groups.set(root, []);
     groups.get(root).push(p);
   });
@@ -3359,108 +3615,8 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-climate
 init_registry();
 init_plan_render();
 init_popup_style();
-
-// www/floorplan/modules/device.js
-init_plan_render();
-var SENSOR_ICONS = {
-  pm25: "mdi:blur",
-  pm10: "mdi:blur-linear",
-  aqi: "mdi:air-filter",
-  humidity: "mdi:water-percent",
-  temperature: "mdi:thermometer",
-  carbon_dioxide: "mdi:molecule-co2",
-  volatile_organic_compounds: "mdi:chemical-weapon"
-};
-function deviceName(hass, entityId) {
-  const reg = hass && hass.entities && hass.entities[entityId];
-  const dev = reg && reg.device_id && hass.devices && hass.devices[reg.device_id];
-  return dev ? dev.name_by_user || dev.name || "" : "";
-}
-function shortName(hass, entityId, devName) {
-  const st = hass.states[entityId];
-  const full = st && st.attributes.friendly_name || entityId;
-  if (devName && full.toLowerCase().startsWith(devName.toLowerCase() + " ")) {
-    const rest = full.slice(devName.length + 1);
-    return rest.charAt(0).toUpperCase() + rest.slice(1);
-  }
-  return full;
-}
-function deviceSiblings(hass, entityId, extra = []) {
-  const out = { sensors: [], switches: [], selects: [] };
-  if (!hass) return out;
-  const reg = hass.entities || {};
-  const mine = reg[entityId];
-  const ids = new Set(extra || []);
-  if (mine && mine.device_id) {
-    for (const [id, e] of Object.entries(reg)) {
-      if (id !== entityId && e.device_id === mine.device_id && !e.hidden) ids.add(id);
-    }
-  }
-  const devName = deviceName(hass, entityId);
-  const diag = (id) => reg[id] && reg[id].entity_category === "diagnostic" ? 1 : 0;
-  for (const id of [...ids].sort((a, b) => diag(a) - diag(b) || a.localeCompare(b))) {
-    const st = hass.states[id];
-    if (!st || st.state === "unavailable") continue;
-    const domain = id.split(".")[0];
-    const name = shortName(hass, id, devName);
-    if (domain === "sensor" || domain === "binary_sensor") {
-      const dc = st.attributes.device_class;
-      out.sensors.push({
-        id,
-        name,
-        value: st.state,
-        unit: st.attributes.unit_of_measurement || "",
-        deviceClass: dc || null,
-        icon: st.attributes.icon || SENSOR_ICONS[dc] || "mdi:information-outline"
-      });
-    } else if (domain === "switch") {
-      out.switches.push({ id, name, on: st.state === "on" });
-    } else if (domain === "select") {
-      out.selects.push({ id, name, value: st.state, options: st.attributes.options || [] });
-    }
-  }
-  return out;
-}
-var OPTION_NAMES = { bright: "Jasno", dim: "Przygaszone", off: "Wy\u0142.", on: "W\u0142.", low: "Niski", medium: "\u015Aredni", high: "Wysoki", auto: "Auto" };
-var optionName = (o) => OPTION_NAMES[String(o).toLowerCase()] || o;
-var findSensor = (sib, deviceClass) => sib.sensors.find((x) => x.deviceClass === deviceClass) || null;
-var fmtValue = (s) => {
-  const n3 = Number(s.value);
-  const v = Number.isFinite(n3) && s.value !== "" ? String(Math.round(n3 * 10) / 10) : s.value;
-  return `${escapeHtml(v)}${s.unit ? `<small>${s.unit === "%" ? "" : " "}${escapeHtml(s.unit)}</small>` : ""}`;
-};
-var SIBLING_STYLE = `
-  .tiles { display:grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap:8px; }
-  .tile { background: rgba(255,255,255,.05); border-radius:12px; padding:8px 10px; min-width:0; }
-  .tile .v { font-size:1.05rem; font-weight:500; white-space:nowrap; }
-  .tile .v small { font-size:.72rem; opacity:.7; font-weight:400; }
-  .tile .n { font-size:.72rem; opacity:.6; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:flex; gap:4px; align-items:center; }
-  .tile .n ha-icon { --mdc-icon-size:14px; }
-  .opts { display:flex; flex-direction:column; gap:6px; }
-  .opt { display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:.85rem; }
-  .opt .power { transform: scale(.8); transform-origin: right center; }
-  .sel { margin-top:4px; }
-  .sel .nm { font-size:.8rem; opacity:.75; margin-bottom:4px; }
-`;
-function siblingsHtml(sib, { skipSensors = [] } = {}) {
-  const sensors = sib.sensors.filter((s) => !skipSensors.includes(s.id)).slice(0, 6);
-  const parts = [];
-  if (sensors.length) {
-    parts.push(`<div class="label">Odczyty</div><div class="tiles">${sensors.map((s) => `<div class="tile" data-sensor="${escapeHtml(s.id)}"><div class="v">${fmtValue(s)}</div>
-        <div class="n"><ha-icon icon="${escapeHtml(s.icon)}"></ha-icon>${escapeHtml(s.name)}</div></div>`).join("")}</div>`);
-  }
-  if (sib.switches.length || sib.selects.length) {
-    parts.push(`<div class="label">Ustawienia</div><div class="opts">${sib.switches.map((s) => `<div class="opt"><span>${escapeHtml(s.name)}</span>
-        <button class="power ${s.on ? "on" : ""}" data-switch="${escapeHtml(s.id)}" aria-label="${escapeHtml(s.name)}"></button></div>`).join("")}${sib.selects.map((s) => `<div class="sel"><div class="nm">${escapeHtml(s.name)}</div><div class="chips">${s.options.map((o) => `<button data-select="${escapeHtml(s.id)}" data-option="${escapeHtml(o)}" class="${o === s.value ? "on" : ""}">${escapeHtml(optionName(o))}</button>`).join("")}</div></div>`).join("")}</div>`);
-  }
-  return parts.join("");
-}
-function bindSiblings(root, call) {
-  root.querySelectorAll("button[data-switch]").forEach((b) => b.addEventListener("click", () => call("switch", b.classList.contains("on") ? "turn_off" : "turn_on", { entity_id: b.dataset.switch })));
-  root.querySelectorAll("button[data-select]").forEach((b) => b.addEventListener("click", () => call("select", "select_option", { entity_id: b.dataset.select, option: b.dataset.option })));
-}
-
-// www/floorplan/modules/air.js
+init_device();
+init_hero();
 var FAN_SPEED = 1;
 var FAN_OSCILLATE = 2;
 var MODE_NAMES2 = {
@@ -3563,7 +3719,7 @@ var humidifierModule = {
 };
 registerModule("fan", fanModule);
 registerModule("humidifier", humidifierModule);
-var STYLE5 = BASE_STYLE + SIBLING_STYLE + `
+var STYLE5 = BASE_STYLE + SIBLING_STYLE + HERO_STYLE + `
   .speed { display:flex; align-items:center; gap:10px; }
   .speed input { flex:1; accent-color: var(--primary-color, #4fa3ff); margin:0; }
   .speed .pct { width:38px; text-align:right; font-size:.8rem; opacity:.7; }
@@ -3610,15 +3766,45 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-fan-pop
       this.toggleAttribute("data-off", !info.on);
       const name = this.conf.name || st && st.attributes.friendly_name || this.conf.entity;
       const sub = !st ? "Niedost\u0119pny" : !info.on ? "Wy\u0142\u0105czony" : [info.preset && modeName(info.preset), info.percentage !== null && info.speed ? `${info.percentage}%` : null].filter(Boolean).join(" \xB7 ") || "W\u0142\u0105czony";
+      const purifier = isPurifier(st, this.conf);
+      const pm = purifier ? findSensor(sib, "pm25") : null;
+      const pmV = pm && Number.isFinite(Number(pm.value)) ? Number(pm.value) : null;
+      const filter = sib.sensors.find((x) => /filter|filtr/i.test(`${x.id} ${x.name}`) && x.unit === "%") || null;
+      const ring = purifier ? {
+        value: pmV === null ? 0 : Math.min(1, pmV / 75),
+        big: pmV === null ? "\u2013" : String(Math.round(pmV)),
+        unit: "\xB5g",
+        caption: pmV === null ? "PM2.5" : `PM2.5 \xB7 ${pmLabel(pmV)}`,
+        color: pmColor(pmV),
+        live: info.on,
+        fx: info.on ? "air" : null,
+        icon: "mdi:air-purifier"
+      } : {
+        value: (info.percentage || 0) / 100,
+        big: info.on ? String(info.percentage ?? "") : "wy\u0142.",
+        unit: info.on && info.percentage !== null ? "%" : "",
+        caption: "pr\u0119dko\u015B\u0107",
+        color: "#38bdf8",
+        live: info.on,
+        fx: info.on ? "air" : null,
+        icon: "mdi:fan"
+      };
+      const facts = [
+        { icon: "mdi:power", name: "Stan", value: !st ? "niedost\u0119pny" : info.on ? "pracuje" : "wy\u0142\u0105czony" },
+        info.preset ? { icon: "mdi:tune-variant", name: "Tryb", value: modeName(info.preset) } : null,
+        purifier && info.percentage !== null && info.speed ? { icon: "mdi:fan", name: "Pr\u0119dko\u015B\u0107", value: `${info.percentage}%` } : null,
+        filter ? { icon: "mdi:air-filter", name: "Filtr", value: `${Math.round(Number(filter.value))}%`, warn: Number(filter.value) < 10 } : null
+      ];
       this.shadowRoot.innerHTML = `<style>${STYLE5}</style>
         ${this._head(name, sub, info.on)}
+        ${heroHtml(ring, facts)}
         ${info.presets.length ? `<div class="label">Tryb</div><div class="chips">${info.presets.map((p) => `<button data-preset="${escapeHtml(p)}" class="${info.on && p === info.preset ? "on" : ""}">${escapeHtml(modeName(p))}</button>`).join("")}</div>` : ""}
         ${info.speed ? `<div class="label">Pr\u0119dko\u015B\u0107</div><div class="speed">
           <input type="range" class="pct-in" min="0" max="100" step="${info.step}" value="${info.percentage || 0}" aria-label="Pr\u0119dko\u015B\u0107">
           <span class="pct">${info.percentage || 0}%</span></div>` : ""}
         ${info.canOscillate ? `<div class="label">Ruch</div><div class="opts"><div class="opt"><span>Oscylacja</span>
           <button class="power osc ${info.oscillating ? "on" : ""}" aria-label="Oscylacja"></button></div></div>` : ""}
-        ${siblingsHtml(sib)}`;
+        ${siblingsHtml(sib, { skipSensors: [pm && pm.id, filter && filter.id].filter(Boolean) })}`;
       this._bindCommon("fan", info.on);
       const root = this.shadowRoot;
       root.querySelectorAll("button[data-preset]").forEach((b) => b.addEventListener("click", () => this._call("fan", "set_preset_mode", { entity_id: this.conf.entity, preset_mode: b.dataset.preset })));
@@ -3651,16 +3837,36 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-humidif
       const name = this.conf.name || st && st.attributes.friendly_name || this.conf.entity;
       const act = { humidifying: "Nawil\u017Ca", drying: "Osusza", idle: "Czeka", off: "Wy\u0142\u0105czony" };
       const sub = !st ? "Niedost\u0119pny" : !info.on ? "Wy\u0142\u0105czony" : [info.mode && modeName(info.mode), info.action && act[info.action]].filter(Boolean).join(" \xB7 ") || "W\u0142\u0105czony";
+      const water = sib.sensors.find((x) => /water|woda|tank|zbiornik/i.test(`${x.id} ${x.name}`) && x.unit === "%") || null;
+      const waterV = water && Number.isFinite(Number(water.value)) ? Number(water.value) : null;
+      const ring = {
+        value: cur.value === null ? 0 : cur.value / 100,
+        big: cur.value === null ? "\u2013" : String(Math.round(cur.value)),
+        unit: "%",
+        caption: "wilgotno\u015B\u0107",
+        color: humidityColor(cur.value),
+        live: info.on,
+        fx: info.on && info.action !== "idle" ? "drops" : null,
+        water: waterV === null ? null : waterV / 100,
+        icon: "mdi:water-percent"
+      };
+      const facts = [
+        { icon: "mdi:power", name: "Stan", value: !st ? "niedost\u0119pny" : !info.on ? "wy\u0142\u0105czony" : info.action && act[info.action] || "w\u0142\u0105czony" },
+        shown === null ? null : { icon: "mdi:target", name: "Cel", value: `${shown}%` },
+        info.mode ? { icon: "mdi:tune-variant", name: "Tryb", value: modeName(info.mode) } : null,
+        waterV === null ? null : { icon: "mdi:cup-water", name: "Woda", value: `${Math.round(waterV)}%`, warn: waterV < 15 }
+      ];
       this.shadowRoot.innerHTML = `<style>${STYLE5}</style>
         ${this._head(name, sub, info.on)}
+        ${heroHtml(ring, facts)}
         <div class="temps">
-          <div class="cur">Wilgotno\u015B\u0107<b>${cur.value === null ? "\u2013" : `${Math.round(cur.value)}%`}</b></div>
+          <div class="cur">Ustaw wilgotno\u015B\u0107</div>
           ${shown === null ? "" : `<div class="set">
             <button class="minus" aria-label="Mniej">\u2212</button><span class="target">${shown}%</span>
             <button class="plus" aria-label="Wi\u0119cej">+</button></div>`}
         </div>
         ${info.modes.length ? `<div class="label">Tryb</div><div class="chips">${info.modes.map((m) => `<button data-mode="${escapeHtml(m)}" class="${info.on && m === info.mode ? "on" : ""}">${escapeHtml(modeName(m))}</button>`).join("")}</div>` : ""}
-        ${siblingsHtml(sib, { skipSensors: cur.sensor ? [cur.sensor] : [] })}`;
+        ${siblingsHtml(sib, { skipSensors: [cur.sensor, water && water.id].filter(Boolean) })}`;
       this._bindCommon("humidifier", info.on);
       const root = this.shadowRoot;
       const bump = (dir) => {
@@ -3680,6 +3886,244 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-humidif
         root.querySelector(".plus").addEventListener("click", () => bump(1));
       }
       root.querySelectorAll("button[data-mode]").forEach((b) => b.addEventListener("click", () => this._call("humidifier", "set_mode", { entity_id: this.conf.entity, mode: b.dataset.mode })));
+    }
+  });
+}
+
+// www/floorplan/modules/appliance.js
+init_registry();
+init_plan_render();
+init_popup_style();
+init_device();
+init_hero();
+var tail = (v) => String(v || "").split(".").pop().toLowerCase().replace(/[^a-z0-9]/g, "");
+var STATES = {
+  inactive: "Wy\u0142\u0105czona",
+  ready: "Gotowa",
+  delayedstart: "Start op\xF3\u017Aniony",
+  run: "Pracuje",
+  pause: "Pauza",
+  actionrequired: "Wymaga dzia\u0142ania",
+  finished: "Zako\u0144czona",
+  error: "B\u0142\u0105d",
+  aborting: "Przerywanie",
+  on: "W\u0142\u0105czona",
+  off: "Wy\u0142\u0105czona",
+  unavailable: "Niedost\u0119pna"
+};
+var RUNNING = /* @__PURE__ */ new Set(["run", "delayedstart", "pause", "aborting", "actionrequired"]);
+var PROGRAMS = {
+  eco50: "Eco 50\xB0",
+  auto1: "Auto 35\u201345\xB0",
+  auto2: "Auto 45\u201365\xB0",
+  auto3: "Auto 65\u201375\xB0",
+  intensiv70: "Intensywny 70\xB0",
+  intensiv45: "Intensywny 45\xB0",
+  intensivpower: "Intensywny",
+  quick45: "Szybki 45\xB0",
+  quick65: "Szybki 65\xB0",
+  glas40: "Delikatny 40\xB0",
+  glasscare: "Szk\u0142o",
+  nightwash: "Nocny",
+  kurz60: "Kr\xF3tki 60\xB0",
+  prerinse: "P\u0142ukanie wst\u0119pne",
+  machinecare: "Czyszczenie maszyny",
+  expresssparkly65: "Ekspres 65\xB0",
+  steamfresh: "Od\u015Bwie\u017Canie par\u0105",
+  maximumcleaning: "Maksymalne czyszczenie",
+  mixedload: "Mieszany",
+  silence: "Cichy",
+  quickd: "Szybki",
+  cotton: "Bawe\u0142na",
+  easycare: "Syntetyki",
+  mix: "Mieszane",
+  delicatessilk: "Delikatne / jedwab",
+  wool: "We\u0142na",
+  rinse: "P\u0142ukanie",
+  spin: "Wirowanie",
+  drum: "Czyszczenie b\u0119bna"
+};
+function programName(option) {
+  const raw = String(option || "");
+  const key = raw.replace(/^.*program[._]/i, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  if (PROGRAMS[key]) return PROGRAMS[key];
+  const words = raw.replace(/^.*program[._]/i, "").split(/[._\s]+/).filter(Boolean);
+  const t = words.join(" ").replace(/([a-z])(\d)/gi, "$1 $2");
+  return t ? t.charAt(0).toUpperCase() + t.slice(1) : raw;
+}
+var find = (list, re) => list.find((x) => re.test(x.id)) || null;
+function minutesTo(iso, now) {
+  const t = Date.parse(iso);
+  return Number.isFinite(t) ? Math.max(0, Math.round((t - now) / 6e4)) : null;
+}
+var hhmm = (iso) => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? null : `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+};
+function applianceInfo(hass, entityId, related = [], now = Date.now()) {
+  const st = hass && hass.states[entityId];
+  const sib = deviceSiblings(hass, entityId, related);
+  const all = [{ id: entityId, value: st ? st.state : "unavailable", unit: "", deviceClass: st && st.attributes.device_class }, ...sib.sensors];
+  const used = /* @__PURE__ */ new Set([entityId]);
+  const take = (x) => {
+    if (x) used.add(x.id);
+    return x;
+  };
+  const opState = take(find(all, /operation_state$/)) || (st && /^sensor\./.test(entityId) ? all[0] : null);
+  const stateKey = opState ? tail(opState.value) : st ? tail(st.state) : "unavailable";
+  const progressS = take(find(sib.sensors, /program_progress$|progress$/));
+  const finishS = take(find(sib.sensors, /finish_time$|program_finish$/));
+  const remainS = take(find(sib.sensors, /remaining_program_time$|remaining_time$/));
+  const doorS = take(find(sib.sensors, /door(_state)?$/));
+  const powerSw = sib.switches.find((x) => /_power$/.test(x.id)) || null;
+  const program = sib.selects.find((x) => /active_program$/.test(x.id)) || sib.selects.find((x) => /selected_program$|_program$/.test(x.id)) || null;
+  const remoteS = take(find(sib.sensors, /remote_(control_)?start(_allowed)?$/));
+  const warn = (re, text) => {
+    const s = take(find(sib.sensors, re));
+    return s && /present|on|nearly|empty|true/i.test(tail(s.value)) && !/^off$|confirmed|false/.test(tail(s.value)) ? text : null;
+  };
+  const warnings = [
+    warn(/salt_nearly_empty$|salt$/, "Uzupe\u0142nij s\xF3l"),
+    warn(/rinse_aid_nearly_empty$|rinse_aid$/, "Uzupe\u0142nij nab\u0142yszczacz")
+  ].filter(Boolean);
+  const progressN = progressS && Number(progressS.value);
+  const progress = Number.isFinite(progressN) ? Math.max(0, Math.min(100, Math.round(progressN))) : null;
+  let finishIso = finishS && finishS.value && !/unknown|unavailable/.test(finishS.value) ? finishS.value : null;
+  if (!finishIso && remainS && Number.isFinite(Number(remainS.value))) {
+    const secs = /min/.test(remainS.unit) ? Number(remainS.value) * 60 : Number(remainS.value);
+    finishIso = new Date(now + secs * 1e3).toISOString();
+  }
+  const running = RUNNING.has(stateKey);
+  const finished = stateKey === "finished";
+  const doorKey = doorS ? tail(doorS.value) : null;
+  const door = doorKey ? doorKey === "on" || doorKey === "open" ? "open" : doorKey === "locked" ? "locked" : "closed" : null;
+  const btn = (re) => (sib.buttons.find((b) => re.test(b.id)) || {}).id || null;
+  const kind = /pralk|washer(?!.*dish)/i.test(entityId) && !/dish|zmywark/i.test(entityId) ? "washer" : /dryer|suszark/i.test(entityId) ? "dryer" : "dishwasher";
+  return {
+    kind,
+    state: stateKey,
+    label: STATES[stateKey] || (opState ? opState.value : st ? st.state : "Niedost\u0119pna"),
+    running,
+    finished,
+    progress,
+    finishAt: finishIso && running ? hhmm(finishIso) : null,
+    minutesLeft: finishIso && running ? minutesTo(finishIso, now) : null,
+    door,
+    program: program && program.value && !/unknown|unavailable/.test(program.value) ? programName(program.value) : null,
+    programs: program ? program.options : [],
+    programValue: program ? program.value : null,
+    selectId: program ? program.id : null,
+    power: powerSw ? { id: powerSw.id, on: powerSw.on } : null,
+    buttons: { pause: btn(/pause/), resume: btn(/resume/), stop: btn(/stop/) },
+    remote: remoteS ? /on|true|allowed/.test(tail(remoteS.value)) : null,
+    warnings,
+    used,
+    sib
+  };
+}
+var ICONS = { dishwasher: "mdi:dishwasher", washer: "mdi:washing-machine", dryer: "mdi:tumble-dryer" };
+var applianceModule = {
+  badge(stateObj, conf, hass) {
+    if (!stateObj) return { icon: "mdi:help", active: false, pulse: false, unavailable: true };
+    const info = applianceInfo(hass, conf.entity, conf.related);
+    return {
+      icon: conf.icon || ICONS[info.kind],
+      active: info.running || info.finished,
+      pulse: info.finished,
+      unavailable: stateObj.state === "unavailable",
+      color: info.finished ? "rgb(74,222,128)" : null,
+      label: info.running ? info.progress !== null ? `${info.progress}%` : info.finishAt ? `do ${info.finishAt}` : null : info.finished ? "Gotowe" : info.warnings.length ? "\u26A0" : null
+    };
+  },
+  tap(ctx) {
+    const el = document.createElement("floorplan-appliance-popup");
+    el.conf = ctx.conf;
+    el.hass = ctx.hass;
+    ctx.card.openPopup(el, ctx.anchor);
+  }
+};
+registerModule("appliance", applianceModule);
+registerModule("dishwasher", applianceModule);
+var STYLE6 = BASE_STYLE + SIBLING_STYLE + HERO_STYLE + `
+  .note { font-size:.75rem; opacity:.6; margin-top:6px; }
+  .chips button.on { background: var(--primary-color, #4fa3ff); }
+`;
+if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-appliance-popup")) {
+  customElements.define("floorplan-appliance-popup", class extends HTMLElement {
+    constructor() {
+      super();
+      this.attachShadow({ mode: "open" });
+    }
+    set hass(hass) {
+      this._hass = hass;
+      this._render();
+    }
+    _call(domain, service, data) {
+      Promise.resolve(this._hass.callService(domain, service, data)).catch((err) => console.warn(`floorplan-card: ${domain}.${service} failed`, err));
+    }
+    _render() {
+      const st = this._hass.states[this.conf.entity];
+      const i = applianceInfo(this._hass, this.conf.entity, this.conf.related);
+      const key = JSON.stringify([
+        i.state,
+        i.progress,
+        i.finishAt,
+        i.minutesLeft,
+        i.door,
+        i.program,
+        i.programs,
+        i.power,
+        i.remote,
+        i.warnings,
+        i.sib,
+        st && st.state
+      ]);
+      if (key === this._key) return;
+      this._key = key;
+      const name = this.conf.name || deviceName(this._hass, this.conf.entity) || st && st.attributes.friendly_name || this.conf.entity;
+      const doorName = { open: "Otwarte", closed: "Zamkni\u0119te", locked: "Zablokowane" };
+      const ring = i.running ? {
+        value: (i.progress ?? 0) / 100,
+        big: i.progress !== null ? String(i.progress) : "\u2026",
+        unit: i.progress !== null ? "%" : "",
+        caption: i.minutesLeft !== null ? `zosta\u0142o ${i.minutesLeft} min` : i.label,
+        color: i.state === "pause" ? "#facc15" : "#38bdf8",
+        live: i.state !== "pause",
+        fx: i.state === "pause" ? null : "bubbles",
+        icon: ICONS[i.kind]
+      } : i.finished ? { value: 1, big: "\u2713", caption: "gotowe", color: "#4ade80", icon: ICONS[i.kind] } : { value: 0, big: "", caption: i.label, color: "#64748b", icon: ICONS[i.kind] };
+      const facts = [
+        i.program ? { icon: "mdi:playlist-play", name: "Program", value: i.program } : null,
+        i.finishAt ? { icon: "mdi:clock-end", name: "Koniec o", value: i.finishAt } : null,
+        i.door ? { icon: i.door === "open" ? "mdi:door-open" : "mdi:door-closed", name: "Drzwi", value: doorName[i.door], warn: i.door === "open" && i.running } : null,
+        i.remote === null ? null : { icon: "mdi:remote", name: "Start zdalny", value: i.remote ? "w\u0142\u0105czony" : "wy\u0142\u0105czony" },
+        ...i.warnings.map((w) => ({ icon: "mdi:alert-outline", name: w, warn: true }))
+      ];
+      const b = (id, icon, label, primary) => id ? `<button data-press="${escapeHtml(id)}" class="${primary ? "primary" : ""}"><ha-icon icon="${icon}"></ha-icon>${label}</button>` : "";
+      const controls = [
+        i.state === "pause" ? b(i.buttons.resume, "mdi:play", "Wzn\xF3w", true) : i.running ? b(i.buttons.pause, "mdi:pause", "Pauza", true) : "",
+        i.running ? b(i.buttons.stop, "mdi:stop", "Stop") : ""
+      ].join("");
+      const canStart = !i.running && i.selectId && i.programs.length && i.remote !== false;
+      const rest = {
+        ...i.sib,
+        sensors: i.sib.sensors.filter((x) => !i.used.has(x.id)),
+        switches: i.sib.switches.filter((x) => !i.power || x.id !== i.power.id),
+        selects: i.sib.selects.filter((x) => x.id !== i.selectId)
+      };
+      this.shadowRoot.innerHTML = `<style>${STYLE6}</style>
+        <div class="head"><h2>${escapeHtml(name)}<div class="sub">${escapeHtml(i.label)}</div></h2>
+          ${i.power ? `<button class="power main ${i.power.on ? "on" : ""}" aria-label="Zasilanie"></button>` : ""}</div>
+        ${heroHtml(ring, facts)}
+        ${controls ? `<div class="label">Sterowanie</div><div class="btns">${controls}</div>` : ""}
+        ${i.programs.length && !i.running ? `<div class="label">${canStart ? "Uruchom program" : "Programy"}</div><div class="chips">${i.programs.map((p) => `<button data-program="${escapeHtml(p)}" class="${p === i.programValue ? "on" : ""}" ${canStart ? "" : "disabled"}>${escapeHtml(programName(p))}</button>`).join("")}</div>${i.remote === false ? '<div class="note">\u017Beby uruchamia\u0107 zdalnie, w\u0142\u0105cz \u201EStart zdalny\u201D na zmywarce.</div>' : ""}` : ""}
+        ${siblingsHtml(rest)}`;
+      const root = this.shadowRoot;
+      const pw = root.querySelector(".power.main");
+      if (pw) pw.addEventListener("click", () => this._call("switch", i.power.on ? "turn_off" : "turn_on", { entity_id: i.power.id }));
+      root.querySelectorAll("button[data-press]").forEach((x) => x.addEventListener("click", () => this._call("button", "press", { entity_id: x.dataset.press })));
+      root.querySelectorAll("button[data-program]").forEach((x) => x.addEventListener("click", () => this._call("select", "select_option", { entity_id: i.selectId, option: x.dataset.program })));
+      bindSiblings(root, (d, s, data) => this._call(d, s, data));
     }
   });
 }
@@ -3868,12 +4312,16 @@ var CARD_STYLE = `
 `;
 var POPUP_STYLE = `
   .fp-pop { position:fixed; z-index:9999; left:0; top:0; animation: fp-pop .14s ease-out; }
+  /* Frosted glass: the plan shows through, blurred. */
   .fp-dialog { position:relative; box-sizing:border-box; width:min(340px, calc(100vw - 16px));
-               max-height:min(70vh, 480px); overflow:auto; padding:14px; border-radius:18px;
-               background: var(--card-background-color, #1f252d); border:1px solid rgba(255,255,255,.08);
-               box-shadow: 0 12px 40px rgba(0,0,0,.55); overscroll-behavior: contain; }
-  .fp-arrow { position:absolute; width:14px; height:14px; background: var(--card-background-color, #1f252d);
-              border:1px solid rgba(255,255,255,.08); transform: rotate(45deg); }
+               max-height:min(72vh, 520px); overflow:auto; padding:14px; border-radius:20px;
+               background: linear-gradient(160deg, rgba(255,255,255,.09), rgba(255,255,255,0) 45%), rgba(24,29,37,.72);
+               -webkit-backdrop-filter: blur(22px) saturate(1.5); backdrop-filter: blur(22px) saturate(1.5);
+               border:1px solid rgba(255,255,255,.12);
+               box-shadow: 0 18px 50px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.08); overscroll-behavior: contain; }
+  .fp-arrow { position:absolute; width:14px; height:14px; background: rgba(24,29,37,.8);
+              -webkit-backdrop-filter: blur(22px); backdrop-filter: blur(22px);
+              border:1px solid rgba(255,255,255,.12); transform: rotate(45deg); }
   .fp-pop.top .fp-arrow { bottom:-7px; left: calc(var(--arrow) - 7px); border-top:0; border-left:0; }
   .fp-pop.bottom .fp-arrow { top:-7px; left: calc(var(--arrow) - 7px); border-bottom:0; border-right:0; }
   .fp-pop.right .fp-arrow { left:-7px; top: calc(var(--arrow) - 7px); border-top:0; border-right:0; }
