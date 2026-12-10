@@ -80,7 +80,7 @@ sys.stdout.buffer.write(b.getvalue())
     assert.equal(d.suggestedFilename(), 'mieszkanie.sh3d');
     const size = (await import('node:fs')).statSync(await d.path()).size;
     assert.ok(size < big.length / 5, `${big.length} -> ${size}`);
-    assert.match(await ed('.shrink-status').innerText(), /MB → .*MB.*homeassistant\/www/);
+    assert.match(await ed('.shrink-status').textContent(), /MB → .*MB.*homeassistant\/www/);
   });
   await check('the card kind is chosen in the editor: 2D, 3D or both', async () => {
     assert.equal(await ed('.modes .mode.on').getAttribute('data-mode'), '2d', 'a new card from "Add card" is 2D');
@@ -212,6 +212,46 @@ sys.stdout.buffer.write(b.getvalue())
     assert.deepEqual(e.rooms, { [roomId]: 18 });
     if (shots) await page.screenshot({ path: `${shots}/editor-vacuum-rooms.png`, fullPage: true });
     await ed('.ent[data-i="1"] button.remove').click();
+  });
+  await check('3D objects: add, point at a file, size, rotate, drag on the plan, remove', async () => {
+    await ed('.obj-add').click();
+    let o = (await last()).objects[0];
+    assert.ok(o.id && typeof o.x === 'number' && typeof o.y === 'number', JSON.stringify(o));
+    await ed('.obj .obj-model').fill('homeassistant/www/modele/klarta.glb');
+    await ed('.obj .obj-model').press('Enter');
+    await ed('.obj .obj-model').blur();
+    await ed('.obj .obj-dim[data-k="height"]').fill('70');
+    await ed('.obj .obj-dim[data-k="height"]').press('Enter');
+    await ed('.obj .obj-dim[data-k="height"]').blur();
+    await ed('.obj .obj-rot[data-by="15"]').click();
+    await ed('.obj .obj-rot[data-by="15"]').click();
+    o = (await last()).objects[0];
+    assert.equal(o.model, 'homeassistant/www/modele/klarta.glb');
+    assert.equal(o.height, 70);
+    assert.equal(o.angle, 30);
+    assert.equal(await ed('.obj .obj-angle').innerText(), '30°');
+    const box = await ed('.drag-obj').boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + 40, box.y + box.height / 2 + 10, { steps: 4 });
+    await page.mouse.up();
+    const moved = (await last()).objects[0];
+    assert.ok(moved.x > o.x, `${o.x} -> ${moved.x}`);
+    assert.equal(await page.locator('floorplan-card svg g.objects .obj').count(), 1, 'the card draws it on the 2D plan');
+    if (shots) await page.screenshot({ path: `${shots}/editor-objects.png`, fullPage: true });
+    await ed('.obj .obj-remove').click();
+    assert.equal('objects' in (await last()), false);
+  });
+  await check('options: daylight, shadows, furniture', async () => {
+    await ed('details.sec[data-sec="opts"] summary').click();
+    await ed('.opt-shadows').uncheck();
+    assert.equal((await last()).twin_shadows, false);
+    await ed('.opt-shadows').check();
+    assert.equal('twin_shadows' in (await last()), false);
+    await ed('.opt-furniture').selectOption('boxes');
+    assert.equal((await last()).furniture, 'boxes');
+    await ed('.opt-furniture').selectOption('');
+    assert.equal('furniture' in (await last()), false);
   });
   await check('remove entity', async () => {
     await ed('.ent button.remove').click();

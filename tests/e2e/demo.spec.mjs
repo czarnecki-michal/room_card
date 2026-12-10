@@ -637,6 +637,32 @@ try {
     assert.deepEqual(twinErrors, []);
   });
 
+  await check('3D objects from the card config: a model file from www in 3D, a box on the 2D plan', async () => {
+    const obj = ['v 0 0 0', 'v 1 0 0', 'v 1 2 0', 'v 0 2 0', 'v 0 0 1', 'v 1 0 1', 'v 1 2 1', 'v 0 2 1',
+      'f 1 2 3 4', 'f 5 6 7 8', 'f 1 2 6 5', 'f 2 3 7 6', 'f 3 4 8 7', 'f 4 1 5 8'].join('\n');
+    await twin.route((u) => new URL(u).pathname === '/local/modele/klarta.obj', (r) => r.fulfill({ body: obj, contentType: 'text/plain' }));
+    await twin.evaluate(() => {
+      const c = document.querySelector('floorplan-card');
+      c.setConfig({ ...c._config, objects: [
+        { id: 'a', name: 'Klarta', model: 'homeassistant/www/modele/klarta.obj', x: 1500, y: 1300, height: 70, angle: 30 },
+        { id: 'b', name: 'Brak', model: 'brak.glb', x: 1400, y: 1300 },
+      ] });
+    });
+    await card(twin, 'svg g.objects .obj').first().waitFor({ state: 'attached' });
+    assert.equal(await card(twin, 'svg g.objects .obj').count(), 2);
+    await card(twin, '.v-mode').click();
+    await twin.waitForFunction(() => {
+      const t = document.querySelector('floorplan-card')._twin;
+      return t && t.api && t.api.info().objects === 1 && t.api.info().objectErrors.length === 1;
+    }, null, { timeout: 15000 });
+    assert.match(await card(twin, '.twin-status').innerText(), /Obiekty 3D: Brak/);
+    await twin.evaluate(() => {
+      const c = document.querySelector('floorplan-card');
+      c.setConfig({ ...c._config, objects: undefined });
+    });
+    await twin.waitForFunction(() => document.querySelector('floorplan-card')._twin.api.info().objects === 0);
+    await card(twin, '.v-mode').click();
+  });
   await check('3D light: day from sun.sun, the slider overrides it, Auto goes back', async () => {
     const info = () => twin.evaluate(() => document.querySelector('floorplan-card')._twin.api.info());
     await card(twin, '.v-mode').click(); // back to 3D

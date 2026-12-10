@@ -6,8 +6,9 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
 import { MTLLoader } from 'three/addons/loaders/MTLLoader.js';
 import { ColladaLoader } from 'three/addons/loaders/ColladaLoader.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { readZipEntry, zipIndex } from './sh3d.js';
-import { twinData, floorUv, wallProfiles, DEFAULT_MATERIALS } from './twin-data.js';
+import { twinData, floorUv, wallProfiles, objectSize, DEFAULT_MATERIALS } from './twin-data.js';
 import { wallOpenings, WALL_LEVELS } from './plan3d.js';
 
 const decoder = new TextDecoder();
@@ -163,7 +164,8 @@ export function createTwin(host, { url, buffer: given, level = 'medium', shadows
 
   const wallsGroup = new THREE.Group();
   const homeGroup = new THREE.Group();
-  scene.add(homeGroup, wallsGroup);
+  const extraGroup = new THREE.Group(); // objects added in the card (not in the Sweet Home file)
+  scene.add(homeGroup, wallsGroup, extraGroup);
   const lampLights = [];
 
   let data = null;
@@ -440,6 +442,80 @@ export function createTwin(host, { url, buffer: given, level = 'medium', shadows
     }
   }
 
+  // ---- objects added in the card: a model file from Home Assistant's www folder ----
+  const external = new Map(); // url -> Promise<{ root, unit }> (unit: cm per model unit)
+  let objectsKey = '';
+  let objectsRun = 0;
+  let objectErrors = [];
+
+  function loadExternal(url) {
+    if (!external.has(url)) {
+      external.set(url, (async () => {
+        const ext = (url.split('?')[0].split('.').pop() || '').toLowerCase();
+        if (ext === 'glb' || ext === 'gltf') {
+          const g = await new GLTFLoader().loadAsync(url);
+          return { root: withoutLines(g.scene), unit: 100 }; // glTF is in metres
+        }
+        if (ext === 'dae') {
+          const d = await new ColladaLoader().loadAsync(url);
+          return { root: withoutLines(d.scene), unit: 100 }; // the loader applies the file's unit: metres
+        }
+        if (ext === 'obj') {
+          const res = await fetch(url);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const text = await res.text();
+          const loader = new OBJLoader();
+          const lib = text.match(/^\s*mtllib\s+(.+?)\s*$/m);
+          if (lib) {
+            const dir = url.slice(0, url.lastIndexOf('/') + 1);
+            try {
+              const materials = await new MTLLoader().setResourcePath(dir).loadAsync(dir + lib[1]);
+              materials.preload();
+              loader.setMaterials(materials);
+            } catch (e) {
+              /* no .mtl next to it: plain grey */
+            }
+          }
+          return { root: withoutLines(loader.parse(text)), unit: 1 }; // Sweet Home style: centimetres
+        }
+        throw new Error(`nieobsługiwany format .${ext} (GLB, glTF, OBJ albo DAE)`);
+      })());
+    }
+    return external.get(url);
+  }
+
+  async function buildObjects(list) {
+    const run = ++objectsRun;
+    const built = [];
+    objectErrors = [];
+    for (const o of list) {
+      if (!o.url) continue;
+      try {
+        const { root, unit } = await loadExternal(o.url);
+        if (run !== objectsRun) return;
+        const box = new THREE.Box3().setFromObject(root, true);
+        const size = box.getSize(new THREE.Vector3()).multiplyScalar(unit);
+        const dims = objectSize({ w: size.x, d: size.z, h: size.y }, o);
+        const obj = place(root, {
+          x: Number(o.x) || 0, y: Number(o.y) || 0, elevation: Number(o.elevation) || 0,
+          ...dims, angle: ((Number(o.angle) || 0) * Math.PI) / 180, rotation: null, mirrored: false, name: o.name || o.url,
+        });
+        if (obj) {
+          obj.name = `object:${o.id || o.name || o.url}`;
+          built.push(obj);
+        }
+      } catch (err) {
+        external.delete(o.url); // try again after the file is fixed
+        objectErrors.push(`${o.name || o.url}: ${err.message}`);
+      }
+    }
+    if (run !== objectsRun) return;
+    extraGroup.clear();
+    for (const obj of built) extraGroup.add(obj);
+    if (objectErrors.length) status({ phase: 'objects', errors: objectErrors });
+    refreshShadows();
+  }
+
   function clipToCut(obj) {
     const done = new Map();
     obj.traverse((o) => {
@@ -653,6 +729,13 @@ export function createTwin(host, { url, buffer: given, level = 'medium', shadows
       return { x: ((v.x + 1) / 2) * host.clientWidth, y: ((1 - v.y) / 2) * host.clientHeight };
     },
     // What got built (tests, debugging).
+    // Objects added in the card: [{ id, name, url, x, y, angle (deg), width, depth, height, elevation }].
+    setObjects(list) {
+      const key = JSON.stringify(list || []);
+      if (key === objectsKey) return Promise.resolve();
+      objectsKey = key;
+      return buildObjects(list || []);
+    },
     info() {
       let pieces = 0;
       homeGroup.children.forEach((o) => { if (o.name.startsWith('piece:')) pieces++; });
@@ -660,6 +743,8 @@ export function createTwin(host, { url, buffer: given, level = 'medium', shadows
         walls: wallsGroup.children.filter((m) => m.material !== shadowOnly).length,
         floors: data ? data.rooms.length : 0,
         pieces,
+        objects: extraGroup.children.length,
+        objectErrors,
         lights: lampLights.filter((l) => l.visible).length,
         daylight: daylight.level,
         sun: sun.visible ? sun.intensity : 0,

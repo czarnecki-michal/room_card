@@ -115,6 +115,67 @@ export function removeEntity(config, index) {
   return next;
 }
 
+// ---- objects added in the card (config `objects`): a model file in www, placed on the plan ----
+
+export function addObject(config, bounds) {
+  const b = bounds || { minX: 0, minY: 0, maxX: 0, maxY: 0 };
+  const next = clone(config);
+  const objects = [...(config.objects || [])];
+  objects.push({
+    id: `o${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`,
+    name: `Obiekt ${objects.length + 1}`,
+    model: '',
+    x: Math.round((b.minX + b.maxX) / 2),
+    y: Math.round((b.minY + b.maxY) / 2),
+    angle: 0,
+  });
+  next.objects = objects;
+  return next;
+}
+
+export function updateObject(config, index, patch) {
+  const next = clone(config);
+  const objects = [...(config.objects || [])];
+  const o = { ...objects[index] };
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === '' || value === null || value === undefined || (typeof value === 'number' && Number.isNaN(value))) delete o[key];
+    else o[key] = value;
+  }
+  objects[index] = o;
+  next.objects = objects;
+  return next;
+}
+
+export function moveObject(config, index, x, y, bounds) {
+  const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
+  return updateObject(config, index, {
+    x: Math.round(clamp(x, bounds.minX, bounds.maxX)),
+    y: Math.round(clamp(y, bounds.minY, bounds.maxY)),
+  });
+}
+
+export function rotateObject(config, index, by) {
+  const a = Number((config.objects || [])[index].angle) || 0;
+  return updateObject(config, index, { angle: (((a + by) % 360) + 360) % 360 });
+}
+
+export function removeObject(config, index) {
+  const next = clone(config);
+  const objects = [...(config.objects || [])];
+  objects.splice(index, 1);
+  if (objects.length) next.objects = objects;
+  else delete next.objects;
+  return next;
+}
+
+// Card options that are a plain switch: true when on.
+export function setFlag(config, key, on, defaultOn) {
+  const next = clone(config);
+  if (on === defaultOn) delete next[key];
+  else next[key] = on;
+  return next;
+}
+
 export function plural(n, [one, few, many]) {
   if (n === 1) return `${n} ${one}`;
   const d = n % 10;
@@ -125,23 +186,39 @@ export function plural(n, [one, few, many]) {
 // ---- element ----
 
 const STYLE = `
-  :host { display:block; color: var(--primary-text-color, #e6e9ee); }
-  .bar { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:12px; }
-  .model { display:flex; flex-direction:column; gap:4px; flex:1; min-width:240px; font-size:.85rem; }
-  .model b { font-weight:500; }
+  :host { display:block; color: var(--primary-text-color, #e6e9ee); --line: rgba(255,255,255,.12); --soft: rgba(255,255,255,.04); }
+  .sec { border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:12px; background: var(--soft); }
+  .sec > summary { list-style:none; cursor:pointer; display:flex; align-items:center; gap:10px; }
+  .sec > summary::-webkit-details-marker { display:none; }
+  .sec > summary::after { content:'▾'; margin-left:auto; opacity:.5; transition: transform .2s; }
+  .sec:not([open]) > summary::after { transform: rotate(-90deg); }
+  .sec[open] > summary { margin-bottom:12px; }
+  .num { width:24px; height:24px; border-radius:50%; flex:none; display:inline-flex; align-items:center; justify-content:center;
+         background: var(--primary-color, #4fa3ff); color:#fff; font-size:.8rem; font-weight:600; }
+  .sec h3 { margin:0; font-size:1rem; font-weight:600; }
+  .sec .what { font-size:.8rem; opacity:.6; font-weight:400; margin-left:4px; }
+  .ver { opacity:.45; font-size:.75rem; margin-left:auto; }
+  .hint { font-size:.8rem; opacity:.65; margin:6px 2px 0; }
+  .field { display:flex; flex-direction:column; gap:4px; font-size:.85rem; margin-bottom:10px; }
+  .field > b { font-weight:500; }
   .modes { display:flex; gap:6px; flex-wrap:wrap; margin:4px 0 10px; }
   .modes button { flex:1; min-width:120px; padding:10px 12px; border-radius:12px; cursor:pointer; font:inherit; text-align:left;
-                  border:1px solid rgba(255,255,255,.15); background: rgba(255,255,255,.04); color:inherit; }
+                  border:1px solid var(--line); background: var(--soft); color:inherit; }
   .modes button b { display:block; font-weight:600; }
   .modes button span { font-size:.78rem; opacity:.65; }
   .modes button.on { border-color: var(--primary-color, #4fa3ff); background: rgba(79,163,255,.14); }
   .shrink { display:inline-flex; align-items:center; gap:6px; padding:5px 12px; border-radius:16px; cursor:pointer;
             background: rgba(255,255,255,.1); font-size:.85rem; }
   .shrink input { display:none; }
-  .status { opacity:.7; font-size:.9rem; }
-  .ver { margin-left:auto; opacity:.45; font-size:.75rem; }
-  .opt { display:flex; align-items:center; gap:8px; font-size:.9rem; cursor:pointer; }
-  .error { color: var(--error-color, #ff6b6b); font-size:.9rem; }
+  .status { opacity:.75; font-size:.88rem; }
+  .status.ok::before { content:'✓ '; color:#7bd88f; }
+  .opt { display:flex; align-items:center; gap:8px; font-size:.9rem; cursor:pointer; margin:6px 0; }
+  .opt select { font:inherit; padding:5px 8px; border-radius:8px; color:inherit; background: var(--card-background-color, #1f2630);
+                border:1px solid var(--line); margin-left:auto; }
+  .error { display:block; color: var(--error-color, #ff6b6b); font-size:.88rem; margin-top:4px; }
+  .help { font-size:.82rem; opacity:.8; margin:6px 0 0; }
+  .help summary { cursor:pointer; opacity:.85; }
+  .help ol { margin:6px 0 0; padding-left:20px; line-height:1.5; }
   .preview { position:relative; border-radius:12px; overflow:hidden; background:#1b2027; touch-action:none; }
   .preview svg { display:block; width:100%; height:auto; }
   .room { fill:#232a33; stroke:#2c343f; stroke-width:2; cursor:pointer; }
@@ -160,32 +237,51 @@ const STYLE = `
   .drag-badge { position:absolute; transform:translate(-50%,-50%); width:36px; height:36px; border-radius:50%;
                 display:flex; align-items:center; justify-content:center; cursor:grab; user-select:none;
                 background: var(--primary-color, #4fa3ff); color:#fff; box-shadow:0 2px 8px rgba(0,0,0,.5);
-                border:2px solid rgba(255,255,255,.85); touch-action:none; }
-  .drag-badge.dragging { cursor:grabbing; transform:translate(-50%,-50%) scale(1.15); z-index:2; }
-  .drag-badge.hl { outline:3px solid #ffd166; }
-  .hint { font-size:.8rem; opacity:.6; margin:6px 2px 0; }
-  h4 { margin:18px 0 8px; font-size:.8rem; text-transform:uppercase; letter-spacing:.08em; opacity:.65; font-weight:500; }
-  .rooms { display:grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap:8px; }
-  .rooms .room-temp, .rooms .room-hum { flex:.7; }
-  .rooms label { display:flex; align-items:center; gap:6px; font-size:.85rem; }
-  .rooms label span { opacity:.6; width:1.5em; text-align:right; }
-  input[type=text] { flex:1; min-width:0; box-sizing:border-box; padding:7px 9px; border-radius:8px; font:inherit;
-                     border:1px solid rgba(255,255,255,.15); background: rgba(255,255,255,.04); color:inherit; }
-  input[type=text]:focus { outline:none; border-color: var(--primary-color, #4fa3ff); }
-  .ent { display:grid; grid-template-columns: 28px 1fr 1fr 1fr 32px; gap:6px; align-items:center; margin-bottom:6px; }
-  .ent .id { font-size:.8rem; opacity:.75; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .ent button.remove { background:none; border:0; color:inherit; cursor:pointer; opacity:.6; border-radius:50%; height:32px; }
-  .ent button.remove:hover { opacity:1; background:rgba(255,255,255,.08); }
-  .add { display:flex; gap:8px; margin-top:8px; align-items:center; }
-  .add button { padding:7px 14px; border-radius:8px; border:0; cursor:pointer; font:inherit;
+                border:2px solid rgba(255,255,255,.85); touch-action:none; z-index:2; }
+  .drag-badge.dragging { cursor:grabbing; transform:translate(-50%,-50%) scale(1.15); z-index:3; }
+  .drag-badge.hl, .drag-obj.hl { outline:3px solid #ffd166; }
+  .drag-obj { position:absolute; box-sizing:border-box; border:2px dashed #ffd166; border-radius:4px; background:rgba(255,209,102,.16);
+              cursor:grab; touch-action:none; user-select:none; z-index:1; }
+  .drag-obj span { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); white-space:nowrap; font-size:11px;
+                   font-weight:600; color:#ffd166; text-shadow:0 1px 2px #000; pointer-events:none; }
+  .drag-obj.dragging { cursor:grabbing; background:rgba(255,209,102,.3); }
+  .legend { display:flex; gap:14px; flex-wrap:wrap; font-size:.8rem; opacity:.7; margin-top:8px; }
+  .legend i { display:inline-block; width:12px; height:12px; border-radius:50%; background: var(--primary-color, #4fa3ff); vertical-align:-2px; margin-right:4px; }
+  .legend i.o { border-radius:2px; background:rgba(255,209,102,.3); border:1px dashed #ffd166; }
+  input[type=text], input[type=number] { flex:1; min-width:0; box-sizing:border-box; padding:7px 9px; border-radius:8px; font:inherit;
+                     border:1px solid var(--line); background: rgba(255,255,255,.04); color:inherit; }
+  input:focus { outline:none; border-color: var(--primary-color, #4fa3ff); }
+  .rooms { width:100%; border-collapse:separate; border-spacing:0 6px; font-size:.85rem; }
+  .rooms th { text-align:left; font-weight:500; opacity:.6; font-size:.75rem; text-transform:uppercase; letter-spacing:.06em; padding:0 4px; }
+  .rooms td { padding:0 3px; }
+  .rooms td:first-child { width:1.6em; text-align:right; opacity:.55; }
+  .rooms input { width:100%; }
+  .ents { display:flex; flex-direction:column; gap:8px; }
+  .ent { display:grid; grid-template-columns: 36px minmax(0,1.3fr) minmax(0,1fr) 32px; gap:6px 8px; align-items:center;
+         padding:8px; border-radius:12px; border:1px solid var(--line); background: rgba(0,0,0,.12); }
+  .ent > ha-icon { justify-self:center; }
+  .ent .who { display:flex; flex-direction:column; gap:4px; min-width:0; }
+  .ent .id { font-size:.75rem; opacity:.6; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  button.remove { background:none; border:0; color:inherit; cursor:pointer; opacity:.6; border-radius:50%; height:32px; width:32px; }
+  button.remove:hover { opacity:1; background:rgba(255,255,255,.08); }
+  .add { display:flex; gap:8px; margin-top:10px; align-items:center; }
+  .add button, .btn { padding:7px 14px; border-radius:8px; border:0; cursor:pointer; font:inherit;
                 background: rgba(255,255,255,.1); color:inherit; }
+  .btn.primary { background: var(--primary-color, #4fa3ff); color:#fff; }
   .add ha-form { flex:1; }
   .ent .ent-power, .ent .vac-rooms { grid-column: 2 / -1; }
   .vac-rooms summary { cursor:pointer; font-size:.85rem; opacity:.8; }
   .vac-rooms label { display:grid; grid-template-columns: 1fr 1fr; gap:6px; align-items:center; font-size:.85rem; margin:4px 0; }
   .vac-rooms select, .vac-rooms input { font:inherit; padding:5px 6px; border-radius:8px; color:inherit;
     background: var(--card-background-color, #1f2630); border:1px solid var(--divider-color, rgba(255,255,255,.15)); }
-  @media (max-width: 500px) { .ent { grid-template-columns: 28px minmax(0,1fr) minmax(0,1fr) 32px; } .ent .ent-icon { display:none; } }
+  .objs { display:flex; flex-direction:column; gap:8px; }
+  .obj { padding:10px; border-radius:12px; border:1px solid var(--line); background: rgba(0,0,0,.12); display:flex; flex-direction:column; gap:8px; }
+  .obj .row { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+  .obj .row label { display:flex; flex-direction:column; gap:2px; font-size:.72rem; opacity:.85; flex:1; min-width:70px; }
+  .obj .rot { display:flex; align-items:center; gap:4px; font-size:.85rem; }
+  .obj .rot button { width:32px; height:32px; border-radius:8px; border:0; cursor:pointer; background: rgba(255,255,255,.1); color:inherit; }
+  .obj .obj-name { font-weight:600; }
+  @media (max-width: 500px) { .ent { grid-template-columns: 30px minmax(0,1fr) 32px; } .ent .ent-icon { grid-column: 2 / 3; } }
 `;
 
 if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-card-editor')) {
@@ -269,58 +365,97 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-card-ed
         : cfg.plan
           ? `Plan z pliku: ${cfg.plan}`
           : '';
+      const ok = !!plan && !this._error && !this._status;
+      const objects = cfg.objects || [];
+      this._secOpen = this._secOpen || {};
+      const sec = (key, n, title, what, body, open = true) => `<details class="sec" data-sec="${key}" ${(this._secOpen[key] ?? open) ? 'open' : ''}>
+          <summary><span class="num">${n}</span><h3>${title}<span class="what">${what}</span></h3></summary>${body}</details>`;
       this.shadowRoot.innerHTML = `
         <style>${STYLE}</style>
-        <div class="bar">
-          <label class="model"><b>Plik Sweet Home 3D (.sh3d)</b>
+        ${sec('file', 1, 'Plik i rodzaj karty', '', `
+          <label class="field"><b>Plik Sweet Home 3D (.sh3d) <span class="ver">v${CARD_VERSION}</span></b>
             <input type="text" class="opt-model" value="${escapeHtml(model || '')}" placeholder="homeassistant/www/mieszkanie.sh3d"></label>
-          <span class="ver">v${CARD_VERSION}</span>
-        </div>
-        <div class="modes">${[
-          ['2d', 'Plan 2D', 'Widok z góry, ikony urządzeń'],
-          ['3d', 'Model 3D', 'Mieszkanie w 3D, pokoje i światło dnia'],
-          ['both', '2D + 3D', 'Plan z przełącznikiem na 3D'],
-        ].map(([m, t, d]) => `<button class="mode${(cfg.mode || 'both') === m ? ' on' : ''}" data-mode="${m}"><b>${t}</b><span>${d}</span></button>`).join('')}</div>
-        <p class="hint">W dodatku File editor wrzuć plik do folderu <b>homeassistant/www/</b> (ikona folderu → www → Upload)
-          i wpisz tu jego ścieżkę albo samą nazwę. Z tego pliku karta rysuje plan 2D i bliźniaka 3D; po zmianie modelu
-          w Sweet Home wystarczy podmienić plik.</p>
-        <p class="hint">Plik nie chce się wrzucić? Home Assistant przyjmuje pliki do ok. 16 MB, a Sweet Home zapisuje
-          modele bez kompresji. <label class="shrink"><input type="file" class="shrink-file" accept=".sh3d,application/zip">🗜 Zmniejsz plik .sh3d</label>
-          <span class="shrink-status">${escapeHtml(this._shrinkStatus || '')}</span></p>
-        <p><span class="status">${escapeHtml(this._status || summary)}</span>
-          ${this._error ? `<span class="error">${escapeHtml(this._error)}</span>` : ''}</p>
-        ${plan ? `<div class="preview">${renderPlanSvg(plan)}</div>
-          <p class="hint">Przeciągnij ikony w miejsca, gdzie stoją urządzenia. Kliknij pokój, aby zmienić jego nazwę.</p>` : ''}
-        ${plan ? `<h4>Pokoje</h4><div class="rooms">${rooms
-          .map((r) => `<label><span>${r.index}</span><input type="text" class="room-name" data-room-id="${escapeHtml(r.id)}"
-              value="${escapeHtml(r.name || '')}" placeholder="Pokój ${r.index}"><input type="text" class="room-temp"
-              data-room-id="${escapeHtml(r.id)}" list="fp-temp-entities" title="Temperatura w pokoju"
-              value="${escapeHtml((cfg.room_temperatures || {})[r.id] || '')}" placeholder="🌡 temperatura"><input type="text"
-              class="room-hum" data-room-id="${escapeHtml(r.id)}" list="fp-hum-entities" title="Wilgotność w pokoju"
-              value="${escapeHtml((cfg.room_humidities || {})[r.id] || '')}" placeholder="💧 wilgotność"></label>`)
-          .join('')}</div>
-          <datalist id="fp-hum-entities">${humidityEntities(this._hass && this._hass.states)
-            .map((id) => `<option value="${escapeHtml(id)}"></option>`).join('')}</datalist>
+          <p class="hint">Wrzuć plik do folderu <b>homeassistant/www/</b> (dodatek File editor) i wpisz tu jego ścieżkę albo samą nazwę.
+            Z tego pliku karta rysuje plan 2D i model 3D.</p>
+          <p><span class="status ${ok ? 'ok' : ''}">${escapeHtml(this._status || summary)}</span>
+            ${this._error ? `<span class="error">${escapeHtml(this._error)}</span>` : ''}</p>
+          <details class="help"><summary>Jak wrzucić plik i co, gdy się nie da?</summary><ol>
+            <li>Ustawienia → Dodatki → File editor → Otwórz. Kliknij ikonę folderu u góry.</li>
+            <li>Wejdź do <b>www</b> (nie ma go? Utwórz folder i uruchom Home Assistant ponownie).</li>
+            <li>Ikona „Upload file”, wskaż plik .sh3d. Po zmianie mieszkania w Sweet Home podmień ten plik.</li>
+            <li>Home Assistant przyjmuje pliki do ok. 16 MB, a Sweet Home zapisuje modele bez kompresji:
+              <label class="shrink"><input type="file" class="shrink-file" accept=".sh3d,application/zip">🗜 Zmniejsz plik .sh3d</label>
+              <span class="shrink-status">${escapeHtml(this._shrinkStatus || '')}</span></li></ol></details>
+          <div class="field" style="margin-top:12px"><b>Rodzaj karty</b></div>
+          <div class="modes">${[
+            ['2d', 'Plan 2D', 'Widok z góry, ikony urządzeń'],
+            ['3d', 'Model 3D', 'Mieszkanie w 3D, pokoje i światło dnia'],
+            ['both', '2D + 3D', 'Plan z przełącznikiem na 3D'],
+          ].map(([m, t, d]) => `<button class="mode${(cfg.mode || 'both') === m ? ' on' : ''}" data-mode="${m}"><b>${t}</b><span>${d}</span></button>`).join('')}</div>`)}
+        ${plan ? sec('place', 2, 'Rozmieszczenie', 'przeciągnij ikony i obiekty', `
+          <div class="preview">${renderPlanSvg(plan)}</div>
+          <div class="legend"><span><i></i>urządzenie</span>${objects.length ? '<span><i class="o"></i>obiekt 3D</span>' : ''}
+            <span>klik w pokój → jego nazwa niżej</span></div>`) : ''}
+        ${plan ? sec('rooms', 3, 'Pokoje', 'nazwy i czujniki pod nazwą', `
+          <table class="rooms"><thead><tr><th></th><th>Nazwa</th><th>🌡 Temperatura</th><th>💧 Wilgotność</th></tr></thead><tbody>${rooms
+            .map((r) => `<tr><td>${r.index}</td>
+              <td><input type="text" class="room-name" data-room-id="${escapeHtml(r.id)}" value="${escapeHtml(r.name || '')}" placeholder="Pokój ${r.index}"></td>
+              <td><input type="text" class="room-temp" data-room-id="${escapeHtml(r.id)}" list="fp-temp-entities" title="Temperatura w pokoju"
+                value="${escapeHtml((cfg.room_temperatures || {})[r.id] || '')}" placeholder="sensor.… / climate.…"></td>
+              <td><input type="text" class="room-hum" data-room-id="${escapeHtml(r.id)}" list="fp-hum-entities" title="Wilgotność w pokoju"
+                value="${escapeHtml((cfg.room_humidities || {})[r.id] || '')}" placeholder="sensor.… / humidifier.…"></td></tr>`)
+            .join('')}</tbody></table>
           <datalist id="fp-temp-entities">${temperatureEntities(this._hass && this._hass.states)
             .map((id) => `<option value="${escapeHtml(id)}"></option>`).join('')}</datalist>
-          <p class="hint">🌡 temperatura i 💧 wilgotność pokoju (czujnik, termostat albo nawilżacz) pokazują się pod nazwą pokoju.</p>` : ''}
-        <h4>Opcje</h4>
-        <label class="opt"><input type="checkbox" class="opt-group" ${cfg.group ? 'checked' : ''}>
-          Grupuj ikony leżące blisko siebie (kliknięcie rozwija grupę)</label>
-        <h4>Encje</h4>
-        <div class="ents">${cfg.entities
-          .map((e, i) => `<div class="ent" data-i="${i}">
-              <ha-icon icon="${escapeHtml(this._iconFor(e))}"></ha-icon>
-              <span class="id" title="${escapeHtml(e.entity)}">${escapeHtml(e.entity)}</span>
-              <input type="text" class="ent-name" placeholder="Nazwa" value="${escapeHtml(e.name || '')}">
-              <input type="text" class="ent-icon" placeholder="Ikona (mdi:…)" value="${escapeHtml(e.icon || '')}">
-              <button class="remove" title="Usuń">✕</button>
-              ${e.entity.startsWith('vacuum.') && plan ? this._vacRoomsHtml(e, plan) : ''}
-              ${e.entity.startsWith('media_player.') ? `<input type="text" class="ent-power" value="${escapeHtml(e.power_entity || '')}"
-                placeholder="Blokada / zasilanie: input_boolean.… albo switch.… (opcjonalnie)">` : ''}
-            </div>`)
-          .join('')}</div>
-        <div class="add"></div>`;
+          <datalist id="fp-hum-entities">${humidityEntities(this._hass && this._hass.states)
+            .map((id) => `<option value="${escapeHtml(id)}"></option>`).join('')}</datalist>`) : ''}
+        ${sec('ents', plan ? 4 : 2, 'Urządzenia', `${cfg.entities.length || ''}`, `
+          <div class="ents">${cfg.entities
+            .map((e, i) => `<div class="ent" data-i="${i}">
+                <ha-icon icon="${escapeHtml(this._iconFor(e))}"></ha-icon>
+                <div class="who"><input type="text" class="ent-name" placeholder="Nazwa (domyślnie z HA)" value="${escapeHtml(e.name || '')}">
+                  <span class="id" title="${escapeHtml(e.entity)}">${escapeHtml(e.entity)}</span></div>
+                <input type="text" class="ent-icon" placeholder="Ikona (mdi:…)" value="${escapeHtml(e.icon || '')}">
+                <button class="remove" title="Usuń">✕</button>
+                ${e.entity.startsWith('vacuum.') && plan ? this._vacRoomsHtml(e, plan) : ''}
+                ${e.entity.startsWith('media_player.') ? `<input type="text" class="ent-power" value="${escapeHtml(e.power_entity || '')}"
+                  placeholder="Blokada / zasilanie: input_boolean.… albo switch.… (opcjonalnie)">` : ''}
+              </div>`)
+            .join('')}</div>
+          <div class="add"></div>`)}
+        ${plan && model ? sec('objs', 5, 'Obiekty 3D', 'własne modele w widoku 3D', `
+          <div class="objs">${objects.map((o, i) => `<div class="obj" data-i="${i}">
+              <div class="row"><input type="text" class="obj-name" value="${escapeHtml(o.name || '')}" placeholder="Nazwa">
+                <button class="remove obj-remove" title="Usuń obiekt">✕</button></div>
+              <label class="field"><span>Plik modelu w www (.glb, .gltf, .obj, .dae)</span>
+                <input type="text" class="obj-model" value="${escapeHtml(o.model || '')}" placeholder="homeassistant/www/modele/oczyszczacz.glb"></label>
+              <div class="row">
+                <label>Szerokość cm<input type="number" class="obj-dim" data-k="width" min="1" value="${o.width ?? ''}" placeholder="auto"></label>
+                <label>Głębokość cm<input type="number" class="obj-dim" data-k="depth" min="1" value="${o.depth ?? ''}" placeholder="auto"></label>
+                <label>Wysokość cm<input type="number" class="obj-dim" data-k="height" min="1" value="${o.height ?? ''}" placeholder="auto"></label>
+                <label>Nad podłogą cm<input type="number" class="obj-dim" data-k="elevation" min="0" value="${o.elevation ?? ''}" placeholder="0"></label>
+              </div>
+              <div class="row"><span class="rot">Obrót <button class="obj-rot" data-by="-15" title="Obróć w lewo o 15°">⟲</button>
+                <b class="obj-angle">${Number(o.angle) || 0}°</b><button class="obj-rot" data-by="15" title="Obróć w prawo o 15°">⟳</button></span>
+                <span class="hint">Pozycję ustawiasz, przeciągając żółty prostokąt na planie wyżej.</span></div>
+            </div>`).join('')}</div>
+          <div class="add"><button class="btn primary obj-add">+ Dodaj obiekt</button></div>
+          <details class="help"><summary>Skąd wziąć model i jak go ustawić?</summary><ol>
+            <li>Modele znajdziesz np. na Sketchfab albo w 3D Warehouse. Najlepiej pobierz <b>GLB</b> (jeden plik z teksturami).</li>
+            <li>Wrzuć plik do <b>homeassistant/www/</b> (np. do podfolderu modele) i wpisz jego ścieżkę wyżej.</li>
+            <li>Podaj jeden wymiar, np. wysokość: pozostałe dopasują się w proporcji. Podaj wszystkie trzy, żeby rozciągnąć model.</li>
+            <li>Obiekt widać w widoku 3D, a na planie 2D jako prostokąt.</li></ol></details>`) : ''}
+        ${sec('opts', plan ? (model ? 6 : 5) : 3, 'Opcje', '', `
+          <label class="opt"><input type="checkbox" class="opt-group" ${cfg.group ? 'checked' : ''}>
+            Grupuj ikony leżące blisko siebie (2D, klik rozwija grupę)</label>
+          ${model ? `<label class="opt"><input type="checkbox" class="opt-daylight" ${cfg.daylight === false ? '' : 'checked'}>
+            Światło według słońca w 3D (noc: ciemno, świecą lampy)</label>
+          <label class="opt"><input type="checkbox" class="opt-shadows" ${cfg.twin_shadows === false ? '' : 'checked'}>
+            Cienie w 3D (wyłącz na słabym tablecie)</label>` : ''}
+          <label class="opt">Meble na planie 2D <select class="opt-furniture">
+            <option value="" ${!cfg.furniture && cfg.furniture !== false ? 'selected' : ''}>kształty z modeli</option>
+            <option value="boxes" ${cfg.furniture === 'boxes' ? 'selected' : ''}>proste prostokąty</option>
+            <option value="off" ${cfg.furniture === false ? 'selected' : ''}>ukryte</option></select></label>`, false)}`;
       this._bind();
     }
 
@@ -349,7 +484,8 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-card-ed
       }).join('');
       const note = segs === null || segs === undefined ? 'Pobieranie pokoi z odkurzacza…'
         : segs.length ? 'Pokoje z planu połączone z pokojami odkurzacza. „auto” łączy po nazwie.'
-          : 'Nie udało się pobrać pokoi (roborock.get_maps). Wpisz id segmentów ręcznie.';
+          : 'Odkurzacz nie podał pokoi (usługa roborock.get_maps). Pokoje muszą być wydzielone i nazwane w aplikacji Roborock '
+            + '(Mapa → Edytuj → Podziel pokoje / Nazwij). Możesz też wpisać id segmentów ręcznie.';
       return `<details class="vac-rooms"><summary>Pokoje do sprzątania</summary><p class="hint">${note}</p>${rows}</details>`;
     }
 
@@ -364,6 +500,51 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-card-ed
         this._fire(setMode(this._config, b.dataset.mode));
       }));
       root.querySelector('.shrink-file').addEventListener('change', (e) => this._shrink(e.target.files[0]));
+      root.querySelectorAll('details.sec').forEach((d) => d.addEventListener('toggle', () => { this._secOpen[d.dataset.sec] = d.open; }));
+      const flag = (sel, key, defaultOn) => {
+        const el = root.querySelector(sel);
+        if (el) el.addEventListener('change', () => this._fire(setFlag(this._config, key, el.checked, defaultOn), false));
+      };
+      flag('.opt-daylight', 'daylight', true);
+      flag('.opt-shadows', 'twin_shadows', true);
+      const furn = root.querySelector('.opt-furniture');
+      if (furn) furn.addEventListener('change', () => {
+        const next = { ...this._config };
+        if (furn.value === 'boxes') next.furniture = 'boxes';
+        else if (furn.value === 'off') next.furniture = false;
+        else delete next.furniture;
+        this._fire(next, false);
+        this._refreshPreview();
+      });
+      // Objects added in the card.
+      const objAdd = root.querySelector('.obj-add');
+      if (objAdd) objAdd.addEventListener('click', () => {
+        this._secOpen.objs = true;
+        this._fire(addObject(this._config, this._plan && this._plan.bounds));
+      });
+      root.querySelectorAll('.obj').forEach((row) => {
+        const i = Number(row.dataset.i);
+        row.querySelector('.obj-name').addEventListener('change', (e) => {
+          this._fire(updateObject(this._config, i, { name: e.target.value.trim() }), false);
+          this._refreshPreview();
+        });
+        row.querySelector('.obj-model').addEventListener('change', (e) => {
+          this._fire(updateObject(this._config, i, { model: e.target.value.trim() }), false);
+        });
+        row.querySelectorAll('.obj-dim').forEach((inp) => inp.addEventListener('change', () => {
+          const v = inp.value === '' ? '' : Math.max(0, Number(inp.value));
+          this._fire(updateObject(this._config, i, { [inp.dataset.k]: v }), false);
+          this._refreshPreview();
+        }));
+        row.querySelectorAll('.obj-rot').forEach((b) => b.addEventListener('click', () => {
+          this._fire(rotateObject(this._config, i, Number(b.dataset.by)), false);
+          row.querySelector('.obj-angle').textContent = `${this._config.objects[i].angle || 0}°`;
+          this._refreshPreview();
+        }));
+        row.querySelector('.obj-remove').addEventListener('click', () => this._fire(removeObject(this._config, i)));
+        row.addEventListener('mouseenter', () => this._highlightObj(i, true));
+        row.addEventListener('mouseleave', () => this._highlightObj(i, false));
+      });
       root.querySelector('.opt-model').addEventListener('change', (e) => {
         this._fire(setModel(this._config, e.target.value), false);
         this._loadPlan();
@@ -434,6 +615,58 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-card-ed
         p.addEventListener('click', () => this._selectRoom(p.dataset.roomId, true)));
       if (this._selectedRoom) this._selectRoom(this._selectedRoom, false);
 
+      (this._config.objects || []).forEach((o, i) => {
+        const box = document.createElement('div');
+        box.className = 'drag-obj';
+        box.dataset.i = String(i);
+        box.title = o.name || 'Obiekt 3D';
+        box.innerHTML = '<span></span>';
+        box.firstChild.textContent = o.name || '';
+        const w = Number(o.width) || 40;
+        const d = Number(o.depth) || 40;
+        box.style.width = `${(w / vb.w) * 100}%`;
+        box.style.height = `${(d / vb.h) * 100}%`;
+        const put = (x, y) => {
+          const { left, top } = toPercent(vb, x, y);
+          box.style.left = `${left}%`;
+          box.style.top = `${top}%`;
+          box.style.transform = `translate(-50%,-50%) rotate(${Number(o.angle) || 0}deg)`;
+        };
+        put(o.x, o.y);
+        let at = null;
+        const toPlan = (e) => {
+          const pt = svg.createSVGPoint();
+          pt.x = e.clientX;
+          pt.y = e.clientY;
+          return pt.matrixTransform(svg.getScreenCTM().inverse());
+        };
+        box.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          box.setPointerCapture(e.pointerId);
+          box.classList.add('dragging');
+          const p = toPlan(e);
+          at = { dx: o.x - p.x, dy: o.y - p.y, x: o.x, y: o.y };
+        });
+        box.addEventListener('pointermove', (e) => {
+          if (!at) return;
+          const p = toPlan(e);
+          at.x = p.x + at.dx;
+          at.y = p.y + at.dy;
+          put(at.x, at.y);
+        });
+        const end = () => {
+          if (!at) return;
+          box.classList.remove('dragging');
+          const { x, y } = at;
+          at = null;
+          this._fire(moveObject(this._config, i, x, y, plan.bounds), false);
+          o = this._config.objects[i];
+          put(o.x, o.y);
+        };
+        box.addEventListener('pointerup', end);
+        box.addEventListener('pointercancel', end);
+        preview.appendChild(box);
+      });
       this._config.entities.forEach((conf, i) => {
         const badge = document.createElement('div');
         badge.className = 'drag-badge';
@@ -502,6 +735,11 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-card-ed
         const input = root.querySelector(`.room-name[data-room-id="${CSS.escape(roomId)}"]`);
         if (input) input.focus();
       }
+    }
+
+    _highlightObj(i, on) {
+      const box = this.shadowRoot.querySelector(`.drag-obj[data-i="${i}"]`);
+      if (box) box.classList.toggle('hl', on);
     }
 
     _highlight(i, on) {

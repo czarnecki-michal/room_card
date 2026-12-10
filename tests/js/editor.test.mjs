@@ -99,3 +99,20 @@ test('setRoomHumidity links a humidity sensor to a room', async () => {
   assert.deepEqual(one.room_humidities, { r1: 'sensor.h' });
   assert.equal('room_humidities' in setRoomHumidity(one, 'r1', ' '), false);
 });
+
+test('objects: add at the plan centre, update, move within bounds, rotate, remove', async () => {
+  const { addObject, updateObject, moveObject, rotateObject, removeObject, setFlag } = await import('../../www/floorplan/floorplan-card-editor.js');
+  const b = { minX: 0, minY: 0, maxX: 200, maxY: 100 };
+  const one = addObject({ entities: [] }, b);
+  assert.equal(one.objects.length, 1);
+  assert.deepEqual([one.objects[0].x, one.objects[0].y, one.objects[0].angle], [100, 50, 0]);
+  const sized = updateObject(one, 0, { model: 'm.glb', height: 70, width: '' });
+  assert.equal(sized.objects[0].height, 70);
+  assert.equal('width' in sized.objects[0], false);
+  assert.deepEqual([moveObject(sized, 0, 999, -5, b).objects[0].x, moveObject(sized, 0, 999, -5, b).objects[0].y], [200, 0]);
+  assert.equal(rotateObject(sized, 0, -15).objects[0].angle, 345);
+  assert.equal('objects' in removeObject(sized, 0), false);
+  assert.equal(one.objects[0].model, '', 'input untouched');
+  assert.equal(setFlag({ entities: [] }, 'daylight', false, true).daylight, false);
+  assert.equal('daylight' in setFlag({ entities: [], daylight: false }, 'daylight', true, true), false);
+});

@@ -401,6 +401,7 @@ class FloorplanCard extends HTMLElement {
       .map((c) => ({ id: c.entity, x: c.x, y: c.y }));
     stage.innerHTML = `<div class="scene">${renderPlanSvg(this._furniturePlan(), { glows, furniture: this._config.furniture !== false })}</div>`;
     const scene = stage.querySelector('.scene');
+    this._drawObjects(stage.querySelector('svg.plan'));
     this._glows = [...stage.querySelectorAll('circle.glow')].map((circle) => {
       const grad = stage.querySelector(circle.getAttribute('fill').replace(/^url\((.*)\)$/, '$1'));
       const conf = this._config.entities.find((c) => c.entity === circle.dataset.entity);
@@ -618,12 +619,14 @@ class FloorplanCard extends HTMLElement {
             if (s.phase === 'models') status.textContent = `Modele mebli: ${s.done}/${s.total}`;
             else if (s.phase === 'download') status.textContent = 'Pobieranie modelu…';
             else if (s.phase === 'done') status.textContent = '';
+            else if (s.phase === 'objects') status.textContent = `Obiekty 3D: ${s.errors.join('; ')}`;
           },
         });
         t.api.ready.catch((err) => {
           status.textContent = `Nie udało się wczytać bliźniaka: ${err.message}`;
         });
         t.api.setLevel(this._viewState().level);
+        this._syncTwinObjects();
         this._updateTwinLights();
         this._updateDaylight();
         t.api.resize();
@@ -637,8 +640,21 @@ class FloorplanCard extends HTMLElement {
     if (t.api) {
       t.api.setLevel(this._viewState().level);
       t.api.resize();
+      this._syncTwinObjects();
     }
     this._placeTwinBadges();
+  }
+
+  // Objects added in the card (config `objects`), placed in the twin from their model files.
+  _syncTwinObjects() {
+    const t = this._twin;
+    if (!t || !t.api || !t.api.setObjects) return;
+    const list = (this._config.objects || [])
+      .filter((o) => o && o.model)
+      .map((o) => ({ ...o, url: modelUrl(o.model) }));
+    t.api.setObjects(list).then(() => {
+      if (t.status.textContent.startsWith('Obiekty 3D') && !t.api.info().objectErrors.length) t.status.textContent = '';
+    });
   }
 
   // Badges stand on their entity's spot in the twin, a little above the floor.
@@ -813,6 +829,33 @@ class FloorplanCard extends HTMLElement {
     if (t.api) t.api.dispose();
     t.host.remove();
     t.status.remove();
+  }
+
+  // Objects added in the card, seen from above on the 2D plan (a box with the object's name).
+  _drawObjects(svg) {
+    const list = (this._config.objects || []).filter((o) => o && typeof o.x === 'number' && typeof o.y === 'number');
+    if (!svg || !list.length) return;
+    const NS = 'http://www.w3.org/2000/svg';
+    const g = document.createElementNS(NS, 'g');
+    g.setAttribute('class', 'objects');
+    for (const o of list) {
+      const w = Number(o.width) || 40;
+      const d = Number(o.depth) || 40;
+      const item = document.createElementNS(NS, 'g');
+      item.setAttribute('class', 'furn obj');
+      item.setAttribute('transform', `translate(${o.x} ${o.y}) rotate(${Number(o.angle) || 0})`);
+      const r = document.createElementNS(NS, 'rect');
+      r.setAttribute('class', 'f-base');
+      r.setAttribute('x', String(-w / 2));
+      r.setAttribute('y', String(-d / 2));
+      r.setAttribute('width', String(w));
+      r.setAttribute('height', String(d));
+      r.setAttribute('rx', '4');
+      item.appendChild(r);
+      g.appendChild(item);
+    }
+    const labels = svg.querySelector('g.labels');
+    svg.insertBefore(g, labels);
   }
 
   _furniturePlan() {

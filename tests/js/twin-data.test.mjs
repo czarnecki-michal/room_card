@@ -141,3 +141,12 @@ test('twinData reads the compass north', () => {
   assert.equal(twinData("<home><compass northDirection='1.5'/></home>").north, 1.5);
   assert.equal(twinData('<home></home>').north, 0);
 });
+
+test('objectSize: own size, one dimension scales evenly, three stretch', async () => {
+  const { objectSize } = await import('../../www/floorplan/twin-data.js');
+  const n = { w: 30, d: 30, h: 70 };
+  assert.deepEqual(objectSize(n, {}), { width: 30, depth: 30, height: 70 });
+  assert.deepEqual(objectSize(n, { height: 35 }), { width: 15, depth: 15, height: 35 });
+  assert.deepEqual(objectSize(n, { width: 60 }), { width: 60, depth: 60, height: 140 });
+  assert.deepEqual(objectSize(n, { width: 10, depth: 20, height: 30 }), { width: 10, depth: 20, height: 30 });
+});

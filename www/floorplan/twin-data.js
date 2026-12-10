@@ -227,3 +227,14 @@ function dedupe(points) {
     return Math.abs(p[0] - q[0]) > 1e-6 || Math.abs(p[1] - q[1]) > 1e-6;
   });
 }
+
+// Size (cm) of an object added in the card. natural: the model's own size in cm ({ w, d, h }).
+// All three given: stretched to them. Some given: scaled evenly from the first of height, width,
+// depth. None: the model's own size.
+export function objectSize(natural, o = {}) {
+  const want = { h: Number(o.height), w: Number(o.width), d: Number(o.depth) };
+  const given = ['h', 'w', 'd'].filter((k) => want[k] > 0);
+  if (given.length === 3) return { width: want.w, depth: want.d, height: want.h };
+  const k = given.length ? want[given[0]] / (natural[given[0]] || 1) : 1;
+  return { width: natural.w * k, depth: natural.d * k, height: natural.h * k };
+}

@@ -66,6 +66,13 @@ otwierają popup z paskiem „teraz gra” i ostatnio odtwarzanymi playlistami.
   three.js jest w osobnym pliku `floorplan-twin.js` (~600 kB, HACS pobiera go
   razem z kartą). Wczytuje się dopiero po kliknięciu **3D**, więc plan 2D się
   nie spowalnia.
+- **Obiekty 3D (sekcja 5 w edytorze):** własne modele, których nie ma w pliku
+  Sweet Home, np. oczyszczacz. Wrzuć plik modelu (najlepiej **GLB**, też glTF,
+  OBJ, DAE) do `homeassistant/www/`, kliknij **+ Dodaj obiekt** i wpisz jego
+  ścieżkę. Na podglądzie przeciągasz żółty prostokąt, przyciskami ⟲ ⟳ obracasz
+  co 15°. Wymiary podajesz w cm: jeden wymiar skaluje model w proporcji, trzy
+  go rozciągają. Obiekt jest w widoku 3D (z cieniem), a na planie 2D jako
+  prostokąt. Modele znajdziesz np. na Sketchfab albo w 3D Warehouse.
 - **Pełny ekran:** przycisk ⛶ w prawym górnym rogu powiększa kartę na cały
   ekran (w 2D i 3D), nad nagłówkiem i menu Home Assistant. Popupy urządzeń
   działają normalnie. Esc zamyka najpierw popup, potem pełny ekran (albo ✕).
@@ -154,8 +161,8 @@ karty SD) – dla RPi używaj przełącznika pomocnika i blueprintu.
 
 **Nie widzisz nowych funkcji po aktualizacji?** Przeglądarka i aplikacja HA
 mocno trzymają stary plik karty w pamięci podręcznej. Sprawdź wersję: w
-edytorze karty, w prawym górnym rogu (np. `v0.8.3`), albo w konsoli
-przeglądarki (napis `FLOORPLAN-CARD 0.8.3`). Jeśli jest starsza:
+edytorze karty, w prawym górnym rogu (np. `v0.9.0`), albo w konsoli
+przeglądarki (napis `FLOORPLAN-CARD 0.9.0`). Jeśli jest starsza:
 HACS → Floorplan Card → ⋮ → **Redownload**. Potem zrób twarde odświeżenie
 (Ctrl+Shift+R). W aplikacji mobilnej: Ustawienia → Companion app →
 Debugowanie → **Wyczyść pamięć podręczną ramek**.
@@ -262,6 +269,7 @@ entities:
 | `room_humidities` | `{ id_pokoju: sensor.… / humidifier.… }`: wilgotność pod nazwą pokoju (ustawia ją edytor) |
 | `entities[].room` | id pokoju, do którego należy ikona w 3D (domyślnie pokój, w którym stoi) |
 | `daylight` | `false`: widok 3D zawsze w świetle dziennym (domyślnie według `sun.sun`) |
+| `objects` | obiekty 3D dodane w karcie: `[{ name, model, x, y, angle, width, depth, height, elevation }]` (ustawia je edytor; wymiary w cm, kąt w stopniach) |
 | `twin_shadows` | `false` wyłącza cienie w 3D (szybciej na słabych tabletach) |
 | `twin_script` | własny adres `floorplan-twin.js`, gdy nie leży obok pliku karty |
 | `entities[].z` | wysokość ikony nad podłogą w 3D, w cm (domyślnie `110`) |
@@ -282,6 +290,21 @@ Popup głośnika używa usług `music_assistant.get_library` (playlisty posortow
 po `last_played_desc`) i `music_assistant.play_media`. Potrzebna jest więc
 integracja **Music Assistant** w Home Assistant. Odtwarzacze muszą być encjami
 tej integracji.
+
+## Odkurzacz: pokoje do sprzątania
+
+Popup odkurzacza pozwala wybrać pokoje i sprząta tylko je. Karta pobiera listę
+pokoi z odkurzacza usługą `roborock.get_maps` (integracja Roborock) i łączy je
+z pokojami planu po nazwie. Jeśli lista jest pusta:
+
+1. W aplikacji Roborock otwórz mapę → **Edytuj mapę** → podziel mieszkanie na
+   pokoje i **nadaj im nazwy**. Odkurzacz musi mieć zapisaną mapę.
+2. W Home Assistant sprawdź: Narzędzia deweloperskie → Akcje →
+   `roborock.get_maps`, cel: Twój odkurzacz → **Wykonaj akcję**. W odpowiedzi
+   powinny być pokoje z numerami (`rooms: {16: Salon, …}`).
+3. W edytorze karty, przy odkurzaczu, rozwiń **Pokoje do sprzątania**. Pokoje
+   o takich samych nazwach połączą się same. Inne wybierzesz z listy albo
+   wpiszesz numer pokoju (segmentu) z odpowiedzi z kroku 2.
 
 ## Rozwój
 
