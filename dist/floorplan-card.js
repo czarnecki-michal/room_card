@@ -409,7 +409,7 @@ var init_registry = __esm({
 var CARD_VERSION;
 var init_version = __esm({
   "www/floorplan/version.js"() {
-    CARD_VERSION = "0.12.2";
+    CARD_VERSION = "0.12.3";
   }
 });
 
@@ -4218,7 +4218,6 @@ var CARD_STYLE = `
   .stage.istwin:not(.focused) .scene > .badge, .stage.istwin.focused .scene > .badge.out { transform: translate(-50%,-50%) scale(.6); }
   .stage.istwin:not(.focused) .scene > .badge:hover, .stage.istwin.focused .scene > .badge.out:hover { transform: translate(-50%,-50%) scale(.7); }
   .stage.istwin:not(.focused) .scene > .badge .lbl, .stage.istwin.focused .scene > .badge.out .lbl { display:none; }
-  .stage.focused .rlabel, .stage.focused.istwin .rlabel { display:none; }
   .view-ctl .v-back { display:none; }
   .stage.focused .view-ctl .v-back { display:inline-block; }
   .stage.istwin .rlabel { display:block; position:absolute; transform:translate(-50%,-100%); pointer-events:auto; cursor:pointer;
@@ -4227,8 +4226,11 @@ var CARD_STYLE = `
                           font:600 11px/1.45 system-ui, sans-serif; white-space:nowrap; transition: opacity .2s; }
   @container (max-width: 520px) { .stage.istwin .rlabel { font-size:10px; padding:0 5px; } }
   .stage.istwin .rlabel.behind { display:none; }
-  /* 3D: no room tags (rooms are plain to see); a hint says they can be tapped. */
-  .stage.istwin .rlabel { display:none; }
+  /* 3D: no room names (rooms are plain to see), only the readings ("21,6\xB0 41%"); a hint says
+     rooms can be tapped. A room without sensors has no tag. */
+  .stage.istwin .rlabel .n { display:none; }
+  .stage.istwin .rlabel .t { margin-left:0; }
+  .stage.istwin .rlabel.empty { display:none; }
   .room-hint { display:none; position:absolute; left:50%; bottom:14px; transform:translateX(-50%); z-index:2; pointer-events:none;
                padding:7px 14px; border-radius:999px; background:rgba(16,20,26,.75); color:#e6e9ee; white-space:nowrap;
                -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); border:1px solid rgba(255,255,255,.12);
@@ -4582,7 +4584,8 @@ var FloorplanCard = class extends HTMLElement {
     const vb = viewBox(this._plan);
     for (const lbl of stage.querySelectorAll("svg .room-label")) {
       const tag = document.createElement("div");
-      tag.className = "rlabel";
+      tag.className = "rlabel empty";
+      this._roomAreas = null;
       tag.dataset.roomId = lbl.dataset.roomId;
       const room = this._plan.rooms.find((r) => r.id === lbl.dataset.roomId);
       tag.innerHTML = `<span class="n"></span><span class="t"></span>`;
@@ -4870,6 +4873,50 @@ var FloorplanCard = class extends HTMLElement {
       btn.style.left = `${p.x.toFixed(1)}px`;
       btn.style.top = `${p.y.toFixed(1)}px`;
     }
+    const cut = (this._plan.wallHeight || 250) * (WALL_LEVELS[this._viewState().level] || 1);
+    for (const tag of this.shadowRoot.querySelectorAll(".rlabel:not(.empty)")) {
+      const p = t.api.project(Number(tag.dataset.x), Number(tag.dataset.y), cut + 15);
+      tag.classList.toggle("behind", !p);
+      if (!p) continue;
+      tag.style.left = `${p.x.toFixed(1)}px`;
+      tag.style.top = `${p.y.toFixed(1)}px`;
+    }
+    this._declutterTags();
+  }
+  // Room tags never cover each other: bigger rooms first; a smaller room's tag moves up or down
+  // a little, or hides when there is no room for it.
+  _declutterTags() {
+    const tags = [...this.shadowRoot.querySelectorAll(".stage.istwin .rlabel:not(.behind):not(.empty)")];
+    if (!tags.length) return;
+    if (!this._roomAreas) {
+      this._roomAreas = new Map((this._plan.rooms || []).map((r) => {
+        let a = 0;
+        r.points.forEach(([x1, y1], i) => {
+          const [x2, y2] = r.points[(i + 1) % r.points.length];
+          a += x1 * y2 - x2 * y1;
+        });
+        return [r.id, Math.abs(a / 2)];
+      }));
+    }
+    tags.sort((a, b) => (this._roomAreas.get(b.dataset.roomId) || 0) - (this._roomAreas.get(a.dataset.roomId) || 0));
+    const placed = [];
+    const hits = (r) => placed.some((q) => r.left < q.right + 2 && q.left < r.right + 2 && r.top < q.bottom + 1 && q.top < r.bottom + 1);
+    for (const tag of tags) {
+      tag.classList.remove("crowded");
+      tag.style.marginTop = "";
+      const base = tag.getBoundingClientRect();
+      let rect = null;
+      for (const dy of [0, -(base.height + 2), base.height + 2]) {
+        const r = { left: base.left, right: base.right, top: base.top + dy, bottom: base.bottom + dy };
+        if (!hits(r)) {
+          rect = r;
+          if (dy) tag.style.marginTop = `${dy}px`;
+          break;
+        }
+      }
+      if (rect) placed.push(rect);
+      else tag.classList.add("crowded");
+    }
   }
   _hideTwin() {
     this._twinShown = false;
@@ -4897,7 +4944,11 @@ var FloorplanCard = class extends HTMLElement {
     const text = (room) => [temperatureText(st(temps[room])), humidityText(st(hums[room]))].filter(Boolean).join("  \xB7  ");
     for (const tag of root.querySelectorAll(".rlabel")) {
       const t = text(tag.dataset.roomId).replace(/ °C/g, "\xB0").replace(/ %/g, "%").replace(/\s+·\s+/g, " ");
-      if (tag.lastChild.textContent !== t) tag.lastChild.textContent = t;
+      if (tag.lastChild.textContent !== t) {
+        tag.lastChild.textContent = t;
+        tag.classList.toggle("empty", !t);
+        if (this._twinShown) this._placeTwinBadges();
+      }
     }
     for (const lbl of root.querySelectorAll("svg .room-label")) {
       const t = text(lbl.dataset.roomId);

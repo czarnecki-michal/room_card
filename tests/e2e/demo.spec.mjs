@@ -634,8 +634,12 @@ try {
     assert.ok(await card(twin, '.stage.istwin').count() === 1);
     assert.equal(twinFetches, fetchesBefore, 'the twin reuses the bytes the plan was read from');
     assert.equal(await card(twin, '.view-ctl .v-mode').innerText(), '2D');
-    // The whole flat: the model alone (no room tags, no device icons) and a hint to tap a room.
-    assert.equal(await card(twin, '.rlabel').evaluateAll((els) => els.filter((e) => e.getClientRects().length).length), 0);
+    // The whole flat: no room names, only each room's readings, and a hint to tap a room.
+    const tags = () => card(twin, '.rlabel').evaluateAll((els) => els.filter((e) => e.getClientRects().length).map((e) => e.innerText.trim()));
+    const readings = await tags();
+    assert.equal(readings.length, 2, JSON.stringify(readings));
+    assert.ok(readings.every((t) => /^-?[\d,]+°( \d+%)?$/.test(t)), JSON.stringify(readings));
+    assert.ok(readings.some((t) => /%/.test(t)), 'humidity next to the temperature');
     // Only devices that are on, as small icons (60%) without labels.
     const shown = await card(twin, '.scene > .badge').evaluateAll((els) => els.filter((e) => e.getClientRects().length)
       .map((e) => ({ id: e.dataset.entity, active: e.classList.contains('active'), w: e.getBoundingClientRect().width,
@@ -648,6 +652,7 @@ try {
     // Tapping a room flies the camera in; then its devices appear at projected points.
     await clickRoom(twin, 'Salon');
     await twin.waitForTimeout(1100);
+    assert.equal((await tags()).length, 2, 'the readings stay inside a room');
     const near = await camPos();
     assert.ok(near.distance < home.distance * 0.8, `${home.distance} -> ${near.distance}`);
     const pos = () => twin.evaluate(() => {
