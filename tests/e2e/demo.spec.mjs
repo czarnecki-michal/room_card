@@ -621,8 +621,19 @@ try {
     assert.equal(await card(twin, '.view-ctl .v-mode').innerText(), '2D');
     // The whole flat: room tags (with temperatures) over the model, no device icons.
     const tags = () => card(twin, '.rlabel').evaluateAll((els) => els.filter((e) => e.getClientRects().length).map((e) => e.textContent));
-    assert.ok((await tags()).some((t) => /^Salon\s*20,4 °C/.test(t)), String(await tags()));
+    assert.ok((await tags()).some((t) => /^Salon\s*20,4°/.test(t)), String(await tags()));
     assert.equal(await card(twin, '.scene > .badge').evaluateAll((els) => els.filter((e) => e.getClientRects().length).length), 0);
+    // Tags never cover each other.
+    const tagRects = await card(twin, '.rlabel').evaluateAll((els) => els
+      .filter((e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden')
+      .map((e) => e.getBoundingClientRect().toJSON()));
+    for (let i = 0; i < tagRects.length; i++) {
+      for (let j = i + 1; j < tagRects.length; j++) {
+        const a = tagRects[i];
+        const b = tagRects[j];
+        assert.ok(!(a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1), 'room tags overlap');
+      }
+    }
     const camPos = () => twin.evaluate(() => document.querySelector('floorplan-card')._twin.api.cameraState());
     const home = await camPos();
     // Tapping a room tag flies the camera in; then its devices appear at projected points.

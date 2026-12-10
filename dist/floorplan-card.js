@@ -409,7 +409,7 @@ var init_registry = __esm({
 var CARD_VERSION;
 var init_version = __esm({
   "www/floorplan/version.js"() {
-    CARD_VERSION = "0.11.1";
+    CARD_VERSION = "0.11.2";
   }
 });
 
@@ -4170,8 +4170,8 @@ var CARD_STYLE = `
   .badge.lbl-right .lbl { top:50%; left:100%; transform:translateY(-50%); margin:0 0 0 4px; }
   .badge.lbl-left .lbl { top:50%; left:auto; right:100%; transform:translateY(-50%); margin:0 4px 0 0; }
   .rlabel { display:none; }
-  .rlabel { text-align:center; }
-  .rlabel .t { display:block; color:#ffcf9a; font-weight:600; font-size:11px; white-space:pre; }
+  /* Room tags in 3D: small, see-through, readings on the same line ("Sypialnia 21,6\xB0 41%"). */
+  .rlabel .t { margin-left:5px; color:#ffcf9a; font-weight:600; font-size:.9em; }
   .rlabel .t:empty { display:none; }
   .room-temp { fill:#ffcf9a; font-weight:600; white-space:pre; text-anchor:middle; dominant-baseline:middle; pointer-events:none; }
   /* 3D: the whole flat shows rooms (name, temperature); a tapped room zooms in and shows its devices. */
@@ -4180,9 +4180,13 @@ var CARD_STYLE = `
   .view-ctl .v-back { display:none; }
   .stage.focused .view-ctl .v-back { display:inline-block; }
   .stage.istwin .rlabel { display:block; position:absolute; transform:translate(-50%,-100%); pointer-events:auto; cursor:pointer;
-                          padding:2px 8px; border-radius:9px; background:rgba(20,24,30,.78); color:rgba(255,255,255,.88);
-                          font:600 12px/1.4 system-ui, sans-serif; letter-spacing:.3px; white-space:nowrap; }
+                          padding:1px 7px; border-radius:7px; background:rgba(16,20,26,.58); color:rgba(255,255,255,.9);
+                          -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); border:1px solid rgba(255,255,255,.08);
+                          font:600 11px/1.45 system-ui, sans-serif; white-space:nowrap; transition: opacity .2s; }
+  @container (max-width: 520px) { .stage.istwin .rlabel { font-size:10px; padding:0 5px; } }
   .stage.istwin .rlabel.behind { display:none; }
+  /* A tag that would cover a bigger room's tag gives way (the room stays tappable on its floor). */
+  .stage.istwin .rlabel.crowded { visibility:hidden; }
   .badge.anim-spin ha-icon { animation: fp-spin 1.4s linear infinite; }
   .badge.anim-clean ha-icon { animation: fp-wiggle 1.1s ease-in-out infinite; }
   .badge.anim-clean::before { content:''; position:absolute; inset:-6px; border-radius:50%;
@@ -4489,6 +4493,7 @@ var FloorplanCard = class extends HTMLElement {
   }
   _render() {
     const stage = this.shadowRoot.querySelector(".stage");
+    this._roomAreas = null;
     this._clearGroups();
     this._twinShown = false;
     if (this._twin && (!this._model || this._twin.url !== this._model.url)) this._disposeTwin();
@@ -4761,6 +4766,42 @@ var FloorplanCard = class extends HTMLElement {
       tag.style.left = `${p.x.toFixed(1)}px`;
       tag.style.top = `${p.y.toFixed(1)}px`;
     }
+    this._declutterTags();
+  }
+  // Room tags never cover each other: bigger rooms first; a smaller room's tag moves up or down
+  // a little, or hides when there is no room for it.
+  _declutterTags() {
+    const tags = [...this.shadowRoot.querySelectorAll(".stage.istwin:not(.focused) .rlabel:not(.behind)")];
+    if (!tags.length) return;
+    if (!this._roomAreas) {
+      this._roomAreas = new Map((this._plan.rooms || []).map((r) => {
+        let a = 0;
+        r.points.forEach(([x1, y1], i) => {
+          const [x2, y2] = r.points[(i + 1) % r.points.length];
+          a += x1 * y2 - x2 * y1;
+        });
+        return [r.id, Math.abs(a / 2)];
+      }));
+    }
+    tags.sort((a, b) => (this._roomAreas.get(b.dataset.roomId) || 0) - (this._roomAreas.get(a.dataset.roomId) || 0));
+    const placed = [];
+    const hits = (r) => placed.some((q) => r.left < q.right + 2 && q.left < r.right + 2 && r.top < q.bottom + 1 && q.top < r.bottom + 1);
+    for (const tag of tags) {
+      tag.classList.remove("crowded");
+      tag.style.marginTop = "";
+      const base = tag.getBoundingClientRect();
+      let rect = null;
+      for (const dy of [0, -(base.height + 2), base.height + 2]) {
+        const r = { left: base.left, right: base.right, top: base.top + dy, bottom: base.bottom + dy };
+        if (!hits(r)) {
+          rect = r;
+          if (dy) tag.style.marginTop = `${dy}px`;
+          break;
+        }
+      }
+      if (rect) placed.push(rect);
+      else tag.classList.add("crowded");
+    }
   }
   _hideTwin() {
     this._twinShown = false;
@@ -4774,7 +4815,8 @@ var FloorplanCard = class extends HTMLElement {
     for (const tag of this.shadowRoot.querySelectorAll(".rlabel")) {
       tag.style.left = tag.dataset.left;
       tag.style.top = tag.dataset.top;
-      tag.classList.remove("behind");
+      tag.style.marginTop = "";
+      tag.classList.remove("behind", "crowded");
     }
   }
   // Room readings (room_temperatures / room_humidities: { room id: entity }) with their units,
@@ -4786,7 +4828,7 @@ var FloorplanCard = class extends HTMLElement {
     const st = (id) => id && this._hass.states[id];
     const text = (room) => [temperatureText(st(temps[room])), humidityText(st(hums[room]))].filter(Boolean).join("  \xB7  ");
     for (const tag of root.querySelectorAll(".rlabel")) {
-      const t = text(tag.dataset.roomId);
+      const t = text(tag.dataset.roomId).replace(/ °C/g, "\xB0").replace(/ %/g, "%").replace(/\s+·\s+/g, " ");
       if (tag.lastChild.textContent !== t) tag.lastChild.textContent = t;
     }
     for (const lbl of root.querySelectorAll("svg .room-label")) {
