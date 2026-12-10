@@ -427,6 +427,8 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-card-ed
           <div class="objs">${objects.map((o, i) => `<div class="obj" data-i="${i}">
               <div class="row"><input type="text" class="obj-name" value="${escapeHtml(o.name || '')}" placeholder="Nazwa">
                 <button class="remove obj-remove" title="Usuń obiekt">✕</button></div>
+              <label class="field"><span>Urządzenie (jego ikona stanie nad obiektem)</span>
+                <input type="text" class="obj-entity" list="fp-all-entities" value="${escapeHtml(o.entity || '')}" placeholder="np. fan.klarta (opcjonalnie)"></label>
               <label class="field"><span>Plik modelu w www (.glb, .gltf, .obj, .dae)</span>
                 <input type="text" class="obj-model" value="${escapeHtml(o.model || '')}" placeholder="homeassistant/www/modele/oczyszczacz.glb"></label>
               <div class="row">
@@ -439,6 +441,8 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-card-ed
                 <b class="obj-angle">${Number(o.angle) || 0}°</b><button class="obj-rot" data-by="15" title="Obróć w prawo o 15°">⟳</button></span>
                 <span class="hint">Pozycję ustawiasz, przeciągając żółty prostokąt na planie wyżej.</span></div>
             </div>`).join('')}</div>
+          <datalist id="fp-all-entities">${Object.keys((this._hass && this._hass.states) || {}).sort()
+            .map((id) => `<option value="${escapeHtml(id)}"></option>`).join('')}</datalist>
           <div class="add"><button class="btn primary obj-add">+ Dodaj obiekt</button></div>
           <details class="help"><summary>Skąd wziąć model i jak go ustawić?</summary><ol>
             <li>Modele znajdziesz np. na Sketchfab albo w 3D Warehouse. Najlepiej pobierz <b>GLB</b> (jeden plik z teksturami).</li>
@@ -526,6 +530,10 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-card-ed
         const i = Number(row.dataset.i);
         row.querySelector('.obj-name').addEventListener('change', (e) => {
           this._fire(updateObject(this._config, i, { name: e.target.value.trim() }), false);
+          this._refreshPreview();
+        });
+        row.querySelector('.obj-entity').addEventListener('change', (e) => {
+          this._fire(updateObject(this._config, i, { entity: e.target.value.trim() }), false);
           this._refreshPreview();
         });
         row.querySelector('.obj-model').addEventListener('change', (e) => {
@@ -667,7 +675,10 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-card-ed
         box.addEventListener('pointercancel', end);
         preview.appendChild(box);
       });
+      // Entities linked to an object follow it: no badge of their own to drag.
+      const onObject = new Set((this._config.objects || []).map((o) => o && o.entity).filter(Boolean));
       this._config.entities.forEach((conf, i) => {
+        if (onObject.has(conf.entity)) return;
         const badge = document.createElement('div');
         badge.className = 'drag-badge';
         badge.dataset.i = String(i);

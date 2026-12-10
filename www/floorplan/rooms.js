@@ -72,3 +72,18 @@ export function humidityEntities(states) {
     .map((s) => s.entity_id)
     .sort();
 }
+
+// Entities linked to objects added in the card (objects[].entity) stand where their object is:
+// an entity already on the card moves there, others are added. conf.object names the object.
+export function linkObjectEntities(entities, objects) {
+  const linked = (objects || []).filter((o) => o && o.entity && typeof o.x === 'number' && typeof o.y === 'number');
+  if (!linked.length) return entities;
+  const out = entities.map((e) => {
+    const o = linked.find((l) => l.entity === e.entity);
+    return o ? { ...e, x: o.x, y: o.y, object: o.id || o.entity } : e;
+  });
+  for (const o of linked) {
+    if (!out.some((e) => e.entity === o.entity)) out.push({ entity: o.entity, x: o.x, y: o.y, object: o.id || o.entity });
+  }
+  return out;
+}

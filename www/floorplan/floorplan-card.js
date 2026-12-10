@@ -8,7 +8,7 @@ import { CARD_VERSION } from './version.js';
 import { badgeLabelSide } from './labels.js';
 import { clusterPoints, ringPositions, ringRadius, springStep } from './cluster.js';
 import { placePopover } from './popover.js';
-import { roomAt, temperatureText, humidityText } from './rooms.js';
+import { roomAt, temperatureText, humidityText, linkObjectEntities } from './rooms.js';
 import { loadModel, cachedModel, modelUrl, configModel, withRoomNames } from './model-loader.js';
 import { daylightFromSun } from './daylight.js';
 import { miniPlayerRows } from './mini-player.js';
@@ -277,7 +277,8 @@ class FloorplanCard extends HTMLElement {
       }
     });
     const prev = this._config;
-    this._config = { ...config, entities };
+    // Entities linked to 3D objects stand on their object.
+    this._config = { ...config, entities: linkObjectEntities(entities, config.objects) };
     this.maEntryId = config.ma_config_entry_id || null;
     const source = this._sourceKey(config);
     if (this._basePlan && prev && source === this._sourceKey(prev)) {
@@ -624,17 +625,6 @@ class FloorplanCard extends HTMLElement {
     } else if (this._twinShown) this._hideTwin();
   }
 
-  // The room under the pointer lights up while the whole flat is shown: rooms are what you tap.
-  _hoverRoom(pt) {
-    const t = this._twin;
-    if (!t || !t.api || !t.api.highlightRoom) return;
-    const id = !this._focus && pt ? roomAt(this._plan.rooms, pt.x, pt.y, 0) : null;
-    const room = id && this._plan.rooms.find((r) => r.id === id);
-    t.api.highlightRoom(room ? room.points : null);
-    const canvas = t.host.querySelector('canvas');
-    if (canvas) canvas.style.cursor = room ? 'pointer' : '';
-  }
-
   // A short hint when the whole flat appears in 3D: tap a room to see its devices.
   _showRoomHint(stage) {
     let hint = stage.querySelector('.room-hint');
@@ -654,7 +644,6 @@ class FloorplanCard extends HTMLElement {
     if ((id || null) === (this._focus || null)) return;
     this._focus = id || null;
     if (this._twin) this._twin.focus = this._focus;
-    if (this._twin && this._twin.api && this._twin.api.highlightRoom) this._twin.api.highlightRoom(null);
     const hint = this.shadowRoot.querySelector('.room-hint');
     if (hint) hint.classList.add('gone');
     const t = this._twin;
@@ -708,7 +697,6 @@ class FloorplanCard extends HTMLElement {
           shadows: this._config.twin_shadows !== false,
           onFrame: () => t.owner && t.owner._placeTwinBadges(),
           onPick: (pt) => t.owner && t.owner._focusRoom(pt ? roomAt(t.owner._plan.rooms, pt.x, pt.y, 0) : null),
-          onHover: (pt) => t.owner && t.owner._hoverRoom(pt),
           onStatus: (s) => {
             if (s.phase === 'models') status.textContent = `Modele mebli: ${s.done}/${s.total}`;
             else if (s.phase === 'download') status.textContent = 'Pobieranie modelu…';
@@ -762,7 +750,10 @@ class FloorplanCard extends HTMLElement {
     const t = this._twin;
     if (!this._twinShown || !t || !t.api) return;
     for (const { btn, conf } of this._badges.values()) {
-      const p = t.api.project(conf.x, conf.y, typeof conf.z === 'number' ? conf.z : 110);
+      // On a 3D object: a little above its top; otherwise at conf.z (110 cm by default).
+      const top = conf.object && t.api.objectTop ? t.api.objectTop(conf.object) : null;
+      const z = top !== null ? top + 25 : typeof conf.z === 'number' ? conf.z : 110;
+      const p = t.api.project(conf.x, conf.y, z);
       btn.classList.toggle('behind', !p);
       if (!p) continue;
       btn.style.left = `${p.x.toFixed(1)}px`;

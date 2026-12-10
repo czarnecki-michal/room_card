@@ -127,7 +127,7 @@ async function loadModel(archive, name) {
 
 const SHADOW_SIZE = 2048;
 
-export function createTwin(host, { url, buffer: given, level = 'medium', shadows = true, onFrame, onStatus, onPick, onHover } = {}) {
+export function createTwin(host, { url, buffer: given, level = 'medium', shadows = true, onFrame, onStatus, onPick } = {}) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: false });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -264,70 +264,17 @@ export function createTwin(host, { url, buffer: given, level = 'medium', shadows
     return hit ? { x: hit.x, y: hit.z } : null;
   }
 
-  // A tap (not a drag) on the canvas picks the floor point under it; the mouse (or a finger
-  // going down) reports what it is over, so the card can light that room up.
+  // A tap (not a drag) on the canvas picks the floor point under it.
   let down = null;
-  let hoverRaf = 0;
   canvas.addEventListener('pointerdown', (e) => {
     down = { x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId };
-    if (onHover && e.pointerType !== 'mouse') onHover(floorAt(e.clientX, e.clientY));
   });
-  canvas.addEventListener('pointermove', (e) => {
-    if (!onHover || e.pointerType !== 'mouse' || e.buttons) return;
-    if (hoverRaf) return;
-    const { clientX, clientY } = e;
-    hoverRaf = requestAnimationFrame(() => {
-      hoverRaf = 0;
-      onHover(floorAt(clientX, clientY));
-    });
-  });
-  canvas.addEventListener('pointerleave', () => onHover && onHover(null));
-  canvas.addEventListener('pointercancel', () => onHover && onHover(null));
   canvas.addEventListener('pointerup', (e) => {
     const d = down;
     down = null;
     const tap = d && d.id === e.pointerId && Math.hypot(e.clientX - d.x, e.clientY - d.y) <= 6 && performance.now() - d.t <= 600;
-    if (!tap) {
-      if (onHover && e.pointerType !== 'mouse') onHover(null);
-      return;
-    }
-    if (onPick) onPick(floorAt(e.clientX, e.clientY));
+    if (tap && onPick) onPick(floorAt(e.clientX, e.clientY));
   });
-
-  // A room lit up under the pointer: its floor outline, slightly raised and glowing.
-  // Light added on top (not paint over): the floor brightens with a blue tint; the outline is a
-  // thin glowing strip along the walls.
-  const glowMat = new THREE.MeshBasicMaterial({ color: 0x3d7fc2, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending });
-  const edgeMat = new THREE.MeshBasicMaterial({ color: 0x9fd0ff, transparent: true, opacity: 0.95, depthWrite: false });
-  const glow = new THREE.Group();
-  glow.renderOrder = 2;
-  scene.add(glow);
-  let glowKey = '';
-  function highlight(points) {
-    const key = points ? JSON.stringify(points) : '';
-    if (key === glowKey) return;
-    glowKey = key;
-    for (const o of glow.children) o.geometry.dispose();
-    glow.clear();
-    if (points && points.length > 2) {
-      const shape = new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, -y)));
-      const geo = new THREE.ShapeGeometry(shape);
-      geo.rotateX(-Math.PI / 2);
-      const fill = new THREE.Mesh(geo, glowMat);
-      fill.position.y = 1.5;
-      glow.add(fill);
-      points.forEach(([x1, y1], i) => {
-        const [x2, y2] = points[(i + 1) % points.length];
-        const len = Math.hypot(x2 - x1, y2 - y1);
-        if (len < 1) return;
-        const strip = new THREE.Mesh(new THREE.BoxGeometry(len, 2, 4), edgeMat);
-        strip.position.set((x1 + x2) / 2, 2, (y1 + y2) / 2);
-        strip.rotation.y = -Math.atan2(y2 - y1, x2 - x1);
-        glow.add(strip);
-      });
-    }
-    request();
-  }
   controls.addEventListener('change', request);
   controls.addEventListener('start', () => {
     userMoved = true;
@@ -802,7 +749,6 @@ export function createTwin(host, { url, buffer: given, level = 'medium', shadows
         floors: data ? data.rooms.length : 0,
         pieces,
         objects: extraGroup.children.length,
-        highlight: glow.children.length > 0,
         objectErrors,
         lights: lampLights.filter((l) => l.visible).length,
         daylight: daylight.level,
@@ -855,9 +801,12 @@ export function createTwin(host, { url, buffer: given, level = 'medium', shadows
       rotTween = { start: performance.now(), from: 0, to: (deg * Math.PI) / 180, offset: cur ? cur.offset.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), cur.to) : offset };
       request();
     },
-    // Light a room's floor up (its polygon in plan cm), or null to clear.
-    highlightRoom(points) {
-      highlight(points);
+    // Top (cm above the floor) of an object added in the card, or null while it is not built.
+    objectTop(id) {
+      const obj = extraGroup.getObjectByName(`object:${id}`);
+      if (!obj) return null;
+      if (obj.userData.top === undefined) obj.userData.top = new THREE.Box3().setFromObject(obj).max.y;
+      return obj.userData.top;
     },
     // Outdoor light: { level 0..1, azimuth, elevation } (degrees, from sun.sun; may be absent).
     setDaylight(d) {

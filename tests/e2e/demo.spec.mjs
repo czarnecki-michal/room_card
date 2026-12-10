@@ -638,11 +638,6 @@ try {
     assert.equal(await card(twin, '.rlabel').evaluateAll((els) => els.filter((e) => e.getClientRects().length).length), 0);
     assert.equal(await card(twin, '.scene > .badge').evaluateAll((els) => els.filter((e) => e.getClientRects().length).length), 0);
     assert.match(await card(twin, '.room-hint').innerText(), /Dotknij pokoju/);
-    // The mouse over a room lights its floor up.
-    const salon = await roomPoint(twin, 'Salon');
-    await twin.mouse.move(salon.x, salon.y);
-    await twin.waitForFunction(() => document.querySelector('floorplan-card')._twin.api.info().highlight);
-    await twin.mouse.move(2, 2);
     const camPos = () => twin.evaluate(() => document.querySelector('floorplan-card')._twin.api.cameraState());
     const home = await camPos();
     // Tapping a room flies the camera in; then its devices appear at projected points.
@@ -714,7 +709,7 @@ try {
     await twin.evaluate(() => {
       const c = document.querySelector('floorplan-card');
       c.setConfig({ ...c._config, objects: [
-        { id: 'a', name: 'Klarta', model: 'homeassistant/www/modele/klarta.obj', x: 1500, y: 1300, height: 70, angle: 30 },
+        { id: 'a', name: 'Klarta', model: 'homeassistant/www/modele/klarta.obj', x: 1500, y: 1300, height: 70, angle: 30, entity: 'fan.klarta' },
         { id: 'b', name: 'Brak', model: 'brak.glb', x: 1400, y: 1300 },
       ] });
     });
@@ -726,6 +721,17 @@ try {
       return t && t.api && t.api.info().objects === 1 && t.api.info().objectErrors.length === 1;
     }, null, { timeout: 15000 });
     assert.match(await card(twin, '.twin-status').innerText(), /Obiekty 3D: Brak/);
+    // The linked entity's icon stands on the object, a little above its top.
+    const link = await twin.evaluate(() => {
+      const c = document.querySelector('floorplan-card');
+      const { btn, conf } = c._badges.get('fan.klarta');
+      const top = c._twin.api.objectTop('a');
+      const p = c._twin.api.project(conf.x, conf.y, top + 25);
+      return { x: conf.x, y: conf.y, object: conf.object, top, left: parseFloat(btn.style.left), py: parseFloat(btn.style.top), px: p.x, pyExp: p.y };
+    });
+    assert.deepEqual([link.x, link.y, link.object], [1500, 1300, 'a']);
+    assert.ok(Math.abs(link.top - 70) < 1, `top ${link.top}`);
+    assert.ok(Math.abs(link.left - link.px) < 1 && Math.abs(link.py - link.pyExp) < 1, JSON.stringify(link));
     await twin.evaluate(() => {
       const c = document.querySelector('floorplan-card');
       c.setConfig({ ...c._config, objects: undefined });

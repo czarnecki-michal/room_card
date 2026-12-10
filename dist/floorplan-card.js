@@ -409,7 +409,7 @@ var init_registry = __esm({
 var CARD_VERSION;
 var init_version = __esm({
   "www/floorplan/version.js"() {
-    CARD_VERSION = "0.12.0";
+    CARD_VERSION = "0.12.1";
   }
 });
 
@@ -459,6 +459,18 @@ function temperatureEntities(states) {
 }
 function humidityEntities(states) {
   return Object.values(states || {}).filter((s) => s.entity_id.startsWith("sensor.") && s.attributes && s.attributes.device_class === "humidity" || (s.entity_id.startsWith("humidifier.") || s.entity_id.startsWith("climate.")) && s.attributes && typeof s.attributes.current_humidity === "number").map((s) => s.entity_id).sort();
+}
+function linkObjectEntities(entities, objects) {
+  const linked = (objects || []).filter((o) => o && o.entity && typeof o.x === "number" && typeof o.y === "number");
+  if (!linked.length) return entities;
+  const out = entities.map((e) => {
+    const o = linked.find((l) => l.entity === e.entity);
+    return o ? { ...e, x: o.x, y: o.y, object: o.id || o.entity } : e;
+  });
+  for (const o of linked) {
+    if (!out.some((e) => e.entity === o.entity)) out.push({ entity: o.entity, x: o.x, y: o.y, object: o.id || o.entity });
+  }
+  return out;
 }
 var fmtNum;
 var init_rooms = __esm({
@@ -2233,6 +2245,8 @@ var init_floorplan_card_editor = __esm({
           <div class="objs">${objects.map((o, i) => `<div class="obj" data-i="${i}">
               <div class="row"><input type="text" class="obj-name" value="${escapeHtml(o.name || "")}" placeholder="Nazwa">
                 <button class="remove obj-remove" title="Usu\u0144 obiekt">\u2715</button></div>
+              <label class="field"><span>Urz\u0105dzenie (jego ikona stanie nad obiektem)</span>
+                <input type="text" class="obj-entity" list="fp-all-entities" value="${escapeHtml(o.entity || "")}" placeholder="np. fan.klarta (opcjonalnie)"></label>
               <label class="field"><span>Plik modelu w www (.glb, .gltf, .obj, .dae)</span>
                 <input type="text" class="obj-model" value="${escapeHtml(o.model || "")}" placeholder="homeassistant/www/modele/oczyszczacz.glb"></label>
               <div class="row">
@@ -2245,6 +2259,7 @@ var init_floorplan_card_editor = __esm({
                 <b class="obj-angle">${Number(o.angle) || 0}\xB0</b><button class="obj-rot" data-by="15" title="Obr\xF3\u0107 w prawo o 15\xB0">\u27F3</button></span>
                 <span class="hint">Pozycj\u0119 ustawiasz, przeci\u0105gaj\u0105c \u017C\xF3\u0142ty prostok\u0105t na planie wy\u017Cej.</span></div>
             </div>`).join("")}</div>
+          <datalist id="fp-all-entities">${Object.keys(this._hass && this._hass.states || {}).sort().map((id) => `<option value="${escapeHtml(id)}"></option>`).join("")}</datalist>
           <div class="add"><button class="btn primary obj-add">+ Dodaj obiekt</button></div>
           <details class="help"><summary>Sk\u0105d wzi\u0105\u0107 model i jak go ustawi\u0107?</summary><ol>
             <li>Modele znajdziesz np. na Sketchfab albo w 3D Warehouse. Najlepiej pobierz <b>GLB</b> (jeden plik z teksturami).</li>
@@ -2325,6 +2340,10 @@ var init_floorplan_card_editor = __esm({
             const i = Number(row.dataset.i);
             row.querySelector(".obj-name").addEventListener("change", (e) => {
               this._fire(updateObject(this._config, i, { name: e.target.value.trim() }), false);
+              this._refreshPreview();
+            });
+            row.querySelector(".obj-entity").addEventListener("change", (e) => {
+              this._fire(updateObject(this._config, i, { entity: e.target.value.trim() }), false);
               this._refreshPreview();
             });
             row.querySelector(".obj-model").addEventListener("change", (e) => {
@@ -2463,7 +2482,9 @@ var init_floorplan_card_editor = __esm({
             box.addEventListener("pointercancel", end);
             preview.appendChild(box);
           });
+          const onObject = new Set((this._config.objects || []).map((o) => o && o.entity).filter(Boolean));
           this._config.entities.forEach((conf, i) => {
+            if (onObject.has(conf.entity)) return;
             const badge = document.createElement("div");
             badge.className = "drag-badge";
             badge.dataset.i = String(i);
@@ -4392,7 +4413,7 @@ var FloorplanCard = class extends HTMLElement {
       }
     });
     const prev = this._config;
-    this._config = { ...config, entities };
+    this._config = { ...config, entities: linkObjectEntities(entities, config.objects) };
     this.maEntryId = config.ma_config_entry_id || null;
     const source = this._sourceKey(config);
     if (this._basePlan && prev && source === this._sourceKey(prev)) {
@@ -4718,16 +4739,6 @@ var FloorplanCard = class extends HTMLElement {
       if (entering && !this._focus && this._twin && this._twin.loaded) this._showRoomHint(stage);
     } else if (this._twinShown) this._hideTwin();
   }
-  // The room under the pointer lights up while the whole flat is shown: rooms are what you tap.
-  _hoverRoom(pt) {
-    const t = this._twin;
-    if (!t || !t.api || !t.api.highlightRoom) return;
-    const id = !this._focus && pt ? roomAt(this._plan.rooms, pt.x, pt.y, 0) : null;
-    const room = id && this._plan.rooms.find((r) => r.id === id);
-    t.api.highlightRoom(room ? room.points : null);
-    const canvas = t.host.querySelector("canvas");
-    if (canvas) canvas.style.cursor = room ? "pointer" : "";
-  }
   // A short hint when the whole flat appears in 3D: tap a room to see its devices.
   _showRoomHint(stage) {
     let hint = stage.querySelector(".room-hint");
@@ -4746,7 +4757,6 @@ var FloorplanCard = class extends HTMLElement {
     if ((id || null) === (this._focus || null)) return;
     this._focus = id || null;
     if (this._twin) this._twin.focus = this._focus;
-    if (this._twin && this._twin.api && this._twin.api.highlightRoom) this._twin.api.highlightRoom(null);
     const hint = this.shadowRoot.querySelector(".room-hint");
     if (hint) hint.classList.add("gone");
     const t = this._twin;
@@ -4798,7 +4808,6 @@ var FloorplanCard = class extends HTMLElement {
           shadows: this._config.twin_shadows !== false,
           onFrame: () => t.owner && t.owner._placeTwinBadges(),
           onPick: (pt) => t.owner && t.owner._focusRoom(pt ? roomAt(t.owner._plan.rooms, pt.x, pt.y, 0) : null),
-          onHover: (pt) => t.owner && t.owner._hoverRoom(pt),
           onStatus: (s) => {
             if (s.phase === "models") status.textContent = `Modele mebli: ${s.done}/${s.total}`;
             else if (s.phase === "download") status.textContent = "Pobieranie modelu\u2026";
@@ -4847,7 +4856,9 @@ var FloorplanCard = class extends HTMLElement {
     const t = this._twin;
     if (!this._twinShown || !t || !t.api) return;
     for (const { btn, conf } of this._badges.values()) {
-      const p = t.api.project(conf.x, conf.y, typeof conf.z === "number" ? conf.z : 110);
+      const top = conf.object && t.api.objectTop ? t.api.objectTop(conf.object) : null;
+      const z = top !== null ? top + 25 : typeof conf.z === "number" ? conf.z : 110;
+      const p = t.api.project(conf.x, conf.y, z);
       btn.classList.toggle("behind", !p);
       if (!p) continue;
       btn.style.left = `${p.x.toFixed(1)}px`;

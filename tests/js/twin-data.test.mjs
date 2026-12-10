@@ -150,3 +150,16 @@ test('objectSize: own size, one dimension scales evenly, three stretch', async (
   assert.deepEqual(objectSize(n, { width: 60 }), { width: 60, depth: 60, height: 140 });
   assert.deepEqual(objectSize(n, { width: 10, depth: 20, height: 30 }), { width: 10, depth: 20, height: 30 });
 });
+
+test('linkObjectEntities: an entity linked to an object stands on it (moved or added)', async () => {
+  const { linkObjectEntities } = await import('../../www/floorplan/rooms.js');
+  const ents = [{ entity: 'fan.k', x: 1, y: 2, name: 'K' }, { entity: 'light.a', x: 5, y: 5 }];
+  const objs = [{ id: 'o1', entity: 'fan.k', x: 100, y: 200 }, { id: 'o2', entity: 'sensor.new', x: 300, y: 400 }, { id: 'o3', x: 9, y: 9 }];
+  const out = linkObjectEntities(ents, objs);
+  assert.deepEqual(out[0], { entity: 'fan.k', x: 100, y: 200, name: 'K', object: 'o1' });
+  assert.deepEqual(out[1], { entity: 'light.a', x: 5, y: 5 });
+  assert.deepEqual(out[2], { entity: 'sensor.new', x: 300, y: 400, object: 'o2' });
+  assert.equal(out.length, 3);
+  assert.equal(linkObjectEntities(ents, undefined), ents);
+  assert.equal(ents[0].x, 1, 'input untouched');
+});

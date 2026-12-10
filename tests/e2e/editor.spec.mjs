@@ -220,6 +220,11 @@ sys.stdout.buffer.write(b.getvalue())
     await ed('.obj .obj-model').fill('homeassistant/www/modele/klarta.glb');
     await ed('.obj .obj-model').press('Enter');
     await ed('.obj .obj-model').blur();
+    await ed('.obj .obj-entity').fill('light.salon');
+    await ed('.obj .obj-entity').press('Enter');
+    await ed('.obj .obj-entity').blur();
+    assert.equal((await last()).objects[0].entity, 'light.salon');
+    assert.equal(await ed('.drag-badge[data-entity="light.salon"]').count(), 0, 'a linked entity follows its object');
     await ed('.obj .obj-dim[data-k="height"]').fill('70');
     await ed('.obj .obj-dim[data-k="height"]').press('Enter');
     await ed('.obj .obj-dim[data-k="height"]').blur();
@@ -230,6 +235,7 @@ sys.stdout.buffer.write(b.getvalue())
     assert.equal(o.height, 70);
     assert.equal(o.angle, 30);
     assert.equal(await ed('.obj .obj-angle').innerText(), '30°');
+    await ed('.drag-obj').scrollIntoViewIfNeeded();
     const box = await ed('.drag-obj').boundingBox();
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.down();

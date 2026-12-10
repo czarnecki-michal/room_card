@@ -57,8 +57,8 @@ otwierają popup z paskiem „teraz gra” i ostatnio odtwarzanymi playlistami.
   Ściany zatrzymują światło, nawet przycięte. Suwak ☀ obok przycisków ścian
   ustawia jasność ręcznie (do testów), a **Auto** wraca do słońca.
   `daylight: false` wyłącza zmianę światła (zawsze dzień).
-  Całe mieszkanie pokazuje sam model, bez etykiet. Pokój pod kursorem (albo
-  palcem) podświetla się, a przy wejściu na chwilę pojawia się podpowiedź
+  Całe mieszkanie pokazuje sam model, bez etykiet. Po wczytaniu na chwilę
+  pojawia się podpowiedź
   „Dotknij pokoju, żeby zobaczyć urządzenia”. **Klik w pokój**
   (w podłogę albo w nazwę) płynnie podlatuje kamerą do pokoju. Dopiero wtedy
   widać jego urządzenia, a ikony działają jak w 2D. **← Mieszkanie** albo klik
@@ -75,6 +75,9 @@ otwierają popup z paskiem „teraz gra” i ostatnio odtwarzanymi playlistami.
   co 15°. Wymiary podajesz w cm: jeden wymiar skaluje model w proporcji, trzy
   go rozciągają. Obiekt jest w widoku 3D (z cieniem), a na planie 2D jako
   prostokąt. Modele znajdziesz np. na Sketchfab albo w 3D Warehouse.
+  W polu **Urządzenie** możesz połączyć obiekt z encją, np. model oczyszczacza
+  z `fan.klarta`. Ikona tej encji stoi wtedy na obiekcie (w 3D trochę nad nim)
+  i przesuwa się razem z nim. Nie trzeba jej dodawać osobno w Urządzeniach.
 - **Pełny ekran:** przycisk ⛶ w prawym górnym rogu powiększa kartę na cały
   ekran (w 2D i 3D), nad nagłówkiem i menu Home Assistant. Popupy urządzeń
   działają normalnie. Esc zamyka najpierw popup, potem pełny ekran (albo ✕).
@@ -177,8 +180,8 @@ karty SD) – dla RPi używaj przełącznika pomocnika i blueprintu.
 
 **Nie widzisz nowych funkcji po aktualizacji?** Przeglądarka i aplikacja HA
 mocno trzymają stary plik karty w pamięci podręcznej. Sprawdź wersję: w
-edytorze karty, w prawym górnym rogu (np. `v0.12.0`), albo w konsoli
-przeglądarki (napis `FLOORPLAN-CARD 0.12.0`). Jeśli jest starsza:
+edytorze karty, w prawym górnym rogu (np. `v0.12.1`), albo w konsoli
+przeglądarki (napis `FLOORPLAN-CARD 0.12.1`). Jeśli jest starsza:
 HACS → Floorplan Card → ⋮ → **Redownload**. Potem zrób twarde odświeżenie
 (Ctrl+Shift+R). W aplikacji mobilnej: Ustawienia → Companion app →
 Debugowanie → **Wyczyść pamięć podręczną ramek**.
@@ -285,7 +288,7 @@ entities:
 | `room_humidities` | `{ id_pokoju: sensor.… / humidifier.… }`: wilgotność pod nazwą pokoju (ustawia ją edytor) |
 | `entities[].room` | id pokoju, do którego należy ikona w 3D (domyślnie pokój, w którym stoi) |
 | `daylight` | `false`: widok 3D zawsze w świetle dziennym (domyślnie według `sun.sun`) |
-| `objects` | obiekty 3D dodane w karcie: `[{ name, model, x, y, angle, width, depth, height, elevation }]` (ustawia je edytor; wymiary w cm, kąt w stopniach) |
+| `objects` | obiekty 3D dodane w karcie: `[{ name, model, x, y, angle, width, depth, height, elevation, entity }]` (ustawia je edytor; wymiary w cm, kąt w stopniach; `entity`: ikona tej encji stoi na obiekcie) |
 | `twin_shadows` | `false` wyłącza cienie w 3D (szybciej na słabych tabletach) |
 | `twin_script` | własny adres `floorplan-twin.js`, gdy nie leży obok pliku karty |
 | `entities[].z` | wysokość ikony nad podłogą w 3D, w cm (domyślnie `110`) |
