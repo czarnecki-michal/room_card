@@ -94,6 +94,8 @@ function makeHass() {
     },
     async callService(domain, service, data = {}, target = {}) {
       window.__calls.push([domain, service, data, target]);
+      // ?lag=1500: devices that take their time (Zigbee, cloud) before HA reports the new state.
+      if (params.get('lag')) await new Promise((r) => setTimeout(r, Number(params.get('lag'))));
       const id = target.entity_id || data.entity_id;
       if (Array.isArray(id)) {
         for (const one of id) await this.callService(domain, service, { ...data, entity_id: one });

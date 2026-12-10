@@ -134,6 +134,9 @@ export function createTwin(host, { url, buffer: given, level = 'medium', shadows
   renderer.toneMappingExposure = 1.05;
   renderer.shadowMap.enabled = shadows;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  // Shadows do not depend on the camera: redraw them only when the scene or its lights change,
+  // not on every frame of orbiting (each lamp's shadow is six extra renders).
+  renderer.shadowMap.autoUpdate = false;
   renderer.localClippingEnabled = true;
   const canvas = renderer.domElement;
   canvas.className = 'twin-canvas';
@@ -206,6 +209,11 @@ export function createTwin(host, { url, buffer: given, level = 'medium', shadows
     renderer.render(scene, camera);
     if (onFrame) onFrame();
     if (more) request();
+  }
+
+  function refreshShadows() {
+    renderer.shadowMap.needsUpdate = true;
+    request();
   }
 
   function request() {
@@ -509,13 +517,14 @@ export function createTwin(host, { url, buffer: given, level = 'medium', shadows
       done++;
       status({ phase: 'models', done, total: todo.length });
       if (done % 4 === 0) {
-        request();
+        refreshShadows();
         await new Promise((r) => setTimeout(r, 0));
       }
     }
   }
 
   let homeView = null;
+  let lightsKey = '';
   let homeRadius = 500;
   // Daylight: level 0 (night) .. 1 (day); the sun where Home Assistant's sun.sun says it is.
   const daylight = { level: 1, azimuth: null, elevation: null };
@@ -548,7 +557,7 @@ export function createTwin(host, { url, buffer: given, level = 'medium', shadows
     sun.visible = sun.intensity > 0.01;
     renderer.toneMappingExposure = 0.8 + 0.25 * l;
     placeSun();
-    request();
+    refreshShadows();
   }
   let focused = null;
   function frameCamera() {
@@ -600,6 +609,7 @@ export function createTwin(host, { url, buffer: given, level = 'medium', shadows
     camera.updateProjectionMatrix();
     homeRadius = radius;
     placeSun();
+    renderer.shadowMap.needsUpdate = true;
     const sc = sun.shadow.camera;
     sc.left = sc.bottom = -radius * 1.2;
     sc.right = sc.top = radius * 1.2;
@@ -625,10 +635,10 @@ export function createTwin(host, { url, buffer: given, level = 'medium', shadows
     frameCamera();
     await buildFloors();
     buildWalls();
-    request();
+    refreshShadows();
     await buildPieces();
     status({ phase: 'done' });
-    request();
+    refreshShadows();
   })();
   ready.catch(() => {});
 
@@ -662,7 +672,7 @@ export function createTwin(host, { url, buffer: given, level = 'medium', shadows
         buildWalls();
         if (!userMoved) frameCamera();
       }
-      request();
+      refreshShadows();
     },
     // Fly into a room (its floor polygon in plan cm), keeping the viewing direction but steeper.
     focusRoom(points) {
@@ -709,6 +719,9 @@ export function createTwin(host, { url, buffer: given, level = 'medium', shadows
     // Lamps that are on in Home Assistant: [{ x, y, z, color: '#rrggbb', level: 0..1 }].
     // They light their room (walls stop them, even cut ones), most noticeably at night.
     setLights(list) {
+      const key = JSON.stringify(list);
+      if (key === lightsKey) return;
+      lightsKey = key;
       while (lampLights.length < list.length && lampLights.length < 8) {
         const l = new THREE.PointLight(0xffffff, 0, 650, 0);
         if (shadows && lampLights.length < 4) {
@@ -729,7 +742,7 @@ export function createTwin(host, { url, buffer: given, level = 'medium', shadows
         l.color.set(s.color || '#ffd9a0');
         l.intensity = 2.2 * (s.level ?? 1);
       });
-      request();
+      refreshShadows();
     },
     dispose() {
       disposed = true;

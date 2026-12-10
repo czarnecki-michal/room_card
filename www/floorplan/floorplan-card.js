@@ -274,9 +274,51 @@ class FloorplanCard extends HTMLElement {
   }
 
   set hass(hass) {
+    const prev = this._hass;
     this._hass = hass;
-    this._updateBadges();
     if (this._popup) this._popup.content.hass = hass;
+    // Home Assistant hands over a new hass on every state change in the house. Redraw only
+    // when something this card shows changed (state objects are replaced only when they change).
+    if (prev && this._watched && this._watched.every((id) => prev.states[id] === hass.states[id])) return;
+    this._updateBadges();
+  }
+
+  // Entities whose state the card shows.
+  _watchList() {
+    const c = this._config;
+    const ids = new Set(['sun.sun']);
+    for (const e of c.entities) {
+      ids.add(e.entity);
+      if (e.power_entity) ids.add(e.power_entity);
+      for (const r of [].concat(e.related || [])) if (typeof r === 'string') ids.add(r);
+    }
+    for (const id of Object.values(c.room_temperatures || {})) ids.add(id);
+    // Speakers grouped with ours show in the mini player.
+    for (const id of [...ids]) {
+      const st = this._hass && this._hass.states[id];
+      for (const m of (st && st.attributes && st.attributes.group_members) || []) ids.add(m);
+    }
+    return [...ids];
+  }
+
+  // State shown right after a tap, before Home Assistant confirms it (lights can take a while).
+  setOptimistic(ids, state, ms = 5000) {
+    this._optimistic = this._optimistic || new Map();
+    for (const id of [].concat(ids)) this._optimistic.set(id, { state, until: Date.now() + ms });
+    clearTimeout(this._optimisticTimer);
+    this._optimisticTimer = setTimeout(() => this._updateBadges(), ms + 50);
+    this._updateBadges();
+  }
+
+  _state(id) {
+    const real = this._hass && this._hass.states[id];
+    const o = this._optimistic && this._optimistic.get(id);
+    if (!o) return real;
+    if (Date.now() > o.until || (real && real.state === o.state)) {
+      this._optimistic.delete(id);
+      return real;
+    }
+    return real ? { ...real, state: o.state } : real;
   }
 
   get hass() {
@@ -752,7 +794,7 @@ class FloorplanCard extends HTMLElement {
     if (!t || !t.api || !this._hass) return;
     const lights = [];
     for (const g of this._glows || []) {
-      const glow = moduleFor(g.conf).glow(this._hass.states[g.entity]);
+      const glow = moduleFor(g.conf).glow(this._state(g.entity));
       if (!glow || !glow.opacity) continue;
       lights.push({ x: g.conf.x, y: g.conf.y, z: 200, color: glow.color, level: Math.min(1, glow.opacity / 0.4) });
     }
@@ -809,7 +851,7 @@ class FloorplanCard extends HTMLElement {
 
   _updateGlows() {
     for (const g of this._glows || []) {
-      const glow = moduleFor(g.conf).glow(this._hass.states[g.entity]);
+      const glow = moduleFor(g.conf).glow(this._state(g.entity));
       g.circle.setAttribute('opacity', String(glow.opacity));
       g.circle.classList.toggle('pulse', !!glow.pulse);
       g.stops.forEach((stop) => stop.setAttribute('stop-color', glow.color));
@@ -823,8 +865,9 @@ class FloorplanCard extends HTMLElement {
     this._updateTwinLights();
     this._updateDaylight();
     this._updateRoomTemps();
+    this._watched = this._watchList();
     for (const { btn, conf } of this._badges.values()) {
-      const stateObj = this._hass.states[conf.entity];
+      const stateObj = this._state(conf.entity);
       const b = moduleFor(conf).badge(stateObj, conf, this._hass);
       const icon = btn.firstChild;
       if (icon.getAttribute('icon') !== b.icon) icon.setAttribute('icon', b.icon);

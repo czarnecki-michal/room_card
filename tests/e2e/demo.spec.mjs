@@ -754,6 +754,41 @@ try {
     await pg.close();
   });
 
+  await check('a tap shows at once, before a slow device confirms; unrelated updates do not redraw', async () => {
+    const pg = await browser.newPage({ viewport: { width: 1000, height: 900 } });
+    await useDist(pg);
+    await pg.goto(`${base}?lag=1500`);
+    await card(pg, 'svg.plan').waitFor();
+    const badge = card(pg, 'button.badge[data-entity="light.salon"]');
+    assert.ok(await badge.evaluate((b) => b.classList.contains('active')));
+    await badge.click();
+    const power = pg.locator('.fp-popup-host').locator('.power');
+    await power.waitFor();
+    const t0 = Date.now();
+    await power.click();
+    assert.equal(await power.evaluate((b) => b.classList.contains('on')), false, 'the switch flips at once');
+    assert.equal(await badge.evaluate((b) => b.classList.contains('active')), false, 'the plan follows at once');
+    assert.ok(Date.now() - t0 < 1000);
+    await pg.waitForTimeout(1800); // HA confirms: still off, nothing jumps back
+    assert.equal(await badge.evaluate((b) => b.classList.contains('active')), false);
+    assert.equal(await power.evaluate((b) => b.classList.contains('on')), false);
+    // A sensor the card does not show changes: no redraw.
+    const calls = await pg.evaluate(() => {
+      const c = document.querySelector('floorplan-card');
+      let n = 0;
+      const orig = c._updateBadges.bind(c);
+      c._updateBadges = () => { n++; orig(); };
+      const h = c.hass;
+      c.hass = { ...h, states: { ...h.states, 'sensor.other': { entity_id: 'sensor.other', state: String(Math.random()), attributes: {} } } };
+      const a = n;
+      const h2 = c.hass;
+      c.hass = { ...h2, states: { ...h2.states, 'light.salon': { ...h2.states['light.salon'], state: 'on' } } };
+      return [a, n];
+    });
+    assert.deepEqual(calls, [0, 1]);
+    await pg.close();
+  });
+
   const missing = await browser.newPage();
   await missing.goto(`${base}?model=brak.sh3d`);
   await check('a missing model file says where to put it', async () => {
