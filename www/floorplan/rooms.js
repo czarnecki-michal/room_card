@@ -28,14 +28,31 @@ export function roomAt(rooms, x, y, tol = 60) {
   return best;
 }
 
-// Current temperature of a sensor (state) or a thermostat (current_temperature), as "21.3°".
-export function temperatureText(stateObj) {
+const fmtNum = (v, digits) => {
+  const k = 10 ** digits;
+  return String(Math.round(v * k) / k).replace('.', ',');
+};
+
+function reading(stateObj, attr, digits, defUnit) {
   if (!stateObj) return null;
   const a = stateObj.attributes || {};
-  const raw = stateObj.entity_id && stateObj.entity_id.startsWith('climate.') ? a.current_temperature : stateObj.state;
-  const t = Number(raw);
-  if (raw === null || raw === undefined || raw === '' || !Number.isFinite(t)) return null;
-  return `${Math.round(t * 10) / 10}°`;
+  const domain = String(stateObj.entity_id || '').split('.')[0];
+  const fromAttr = ['climate', 'humidifier', 'weather', 'fan'].includes(domain);
+  const raw = fromAttr ? a[attr] : stateObj.state;
+  const v = Number(raw);
+  if (raw === null || raw === undefined || raw === '' || !Number.isFinite(v)) return null;
+  const unit = fromAttr ? defUnit : a.unit_of_measurement || defUnit;
+  return `${fmtNum(v, digits)}${unit === '%' ? ' %' : ` ${unit}`}`;
+}
+
+// Room temperature: a sensor's state or a thermostat's current_temperature, as "21,3 °C".
+export function temperatureText(stateObj) {
+  return reading(stateObj, 'current_temperature', 1, '°C');
+}
+
+// Room humidity: a sensor's state or a humidifier's / thermostat's current_humidity, as "45 %".
+export function humidityText(stateObj) {
+  return reading(stateObj, 'current_humidity', 0, '%');
 }
 
 // Entities that can give a room temperature (for the editor's suggestions).
@@ -43,6 +60,15 @@ export function temperatureEntities(states) {
   return Object.values(states || {})
     .filter((s) => s.entity_id.startsWith('climate.')
       || (s.entity_id.startsWith('sensor.') && s.attributes && s.attributes.device_class === 'temperature'))
+    .map((s) => s.entity_id)
+    .sort();
+}
+
+export function humidityEntities(states) {
+  return Object.values(states || {})
+    .filter((s) => (s.entity_id.startsWith('sensor.') && s.attributes && s.attributes.device_class === 'humidity')
+      || ((s.entity_id.startsWith('humidifier.') || s.entity_id.startsWith('climate.')) && s.attributes
+        && typeof s.attributes.current_humidity === 'number'))
     .map((s) => s.entity_id)
     .sort();
 }

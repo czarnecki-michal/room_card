@@ -1,4 +1,5 @@
 // Mini player rows: what is playing (or paused) on the card's speakers, one row per group.
+import { safeImageUrl } from './image-url.js';
 
 export function miniPlayerRows(hass, entityConfs) {
   const confs = entityConfs.filter((c) => String(c.entity).startsWith('media_player.') && hass.states[c.entity]);
@@ -20,7 +21,7 @@ export function miniPlayerRows(hass, entityConfs) {
       entity: c.entity,
       title: a.media_title || 'Bez tytułu',
       artist: a.media_artist || '',
-      picture: a.entity_picture || null,
+      picture: safeImageUrl(a.entity_picture, st),
       playing: st.state === 'playing',
       speakers: (members.length > 1 ? members.filter((m) => onCard.has(m)) : [c.entity]).map(nameOf),
     });

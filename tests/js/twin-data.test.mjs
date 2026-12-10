@@ -114,14 +114,27 @@ test('roomAt: inside, near a wall, far away', async () => {
   assert.equal(roomAt(rooms, 150, 130), 'b', 'icon on the outer wall');
   assert.equal(roomAt(rooms, 150, 300), null);
   assert.equal(roomAt(rooms, 150, 130, 0), null);
-  assert.equal(temperatureText({ entity_id: 'sensor.t', state: '21.63', attributes: {} }), '21.6°');
-  assert.equal(temperatureText({ entity_id: 'climate.x', state: 'heat', attributes: { current_temperature: 20 } }), '20°');
+  assert.equal(temperatureText({ entity_id: 'sensor.t', state: '21.63', attributes: { unit_of_measurement: '°C' } }), '21,6 °C');
+  assert.equal(temperatureText({ entity_id: 'sensor.t', state: '70.1', attributes: { unit_of_measurement: '°F' } }), '70,1 °F');
+  assert.equal(temperatureText({ entity_id: 'climate.x', state: 'heat', attributes: { current_temperature: 20 } }), '20 °C');
   assert.equal(temperatureText({ entity_id: 'sensor.t', state: 'unavailable', attributes: {} }), null);
   assert.deepEqual(temperatureEntities({
     'sensor.a': { entity_id: 'sensor.a', attributes: { device_class: 'temperature' } },
     'sensor.h': { entity_id: 'sensor.h', attributes: { device_class: 'humidity' } },
     'climate.c': { entity_id: 'climate.c', attributes: {} },
   }), ['climate.c', 'sensor.a']);
+});
+
+test('humidityText and humidityEntities', async () => {
+  const { humidityText, humidityEntities } = await import('../../www/floorplan/rooms.js');
+  assert.equal(humidityText({ entity_id: 'sensor.h', state: '45.6', attributes: { unit_of_measurement: '%' } }), '46 %');
+  assert.equal(humidityText({ entity_id: 'humidifier.x', state: 'on', attributes: { current_humidity: 41 } }), '41 %');
+  assert.equal(humidityText({ entity_id: 'sensor.h', state: 'unknown', attributes: {} }), null);
+  assert.deepEqual(humidityEntities({
+    'sensor.h': { entity_id: 'sensor.h', attributes: { device_class: 'humidity' } },
+    'sensor.t': { entity_id: 'sensor.t', attributes: { device_class: 'temperature' } },
+    'humidifier.x': { entity_id: 'humidifier.x', attributes: { current_humidity: 40 } },
+  }), ['humidifier.x', 'sensor.h']);
 });
 
 test('twinData reads the compass north', () => {

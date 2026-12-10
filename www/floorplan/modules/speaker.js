@@ -3,13 +3,14 @@ import { BASE_STYLE } from './popup-style.js';
 import { registerModule } from './registry.js';
 import { findMaEntryId, recentPlaylists } from '../ma-api.js';
 import { escapeHtml } from '../plan-render.js';
+import { safeImageUrl } from '../image-url.js';
 
 export function nowPlaying(stateObj) {
   const a = (stateObj && stateObj.attributes) || {};
   return {
     title: a.media_title || 'Nic nie gra',
     artist: a.media_artist || '',
-    picture: a.entity_picture || null,
+    picture: safeImageUrl(a.entity_picture, stateObj),
     playing: !!stateObj && stateObj.state === 'playing',
     volume: typeof a.volume_level === 'number' ? a.volume_level : 0,
   };
@@ -488,6 +489,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-speaker
       else if (view === 'empty') host.innerHTML = '<div class="msg">Brak ostatnio odtwarzanych playlist.</div>';
       else {
         host.innerHTML = `<div class="grid">${this._list.items
+          .map((p) => ({ ...p, image: safeImageUrl(p.image) }))
           .map(
             (p, i) => `
             <button class="tile" data-i="${i}" title="${escapeHtml(p.name)}">

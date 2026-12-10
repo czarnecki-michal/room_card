@@ -50,6 +50,10 @@
         r1: 'climate.salon', // rooms of the generated test model
         r2: 'sensor.smartmi_temperature',
       },
+      room_humidities: {
+        'room-43951100-fd85-4e66-a830-6e5333b2ea1d': 'sensor.smartmi_humidity',
+        r2: 'sensor.smartmi_humidity',
+      },
       // ?model=/file.sh3d: plan and 3D twin from a Sweet Home file (instead of plan.json).
       ...(params.get('mode') ? { mode: params.get('mode') } : {}),
       ...(params.get('model') ? {

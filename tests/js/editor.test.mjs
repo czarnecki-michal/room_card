@@ -92,3 +92,10 @@ test('setMode picks a 2D card, a 3D card or both', async () => {
   assert.equal('mode' in setMode({ ...cfg, mode: '3d' }, 'both'), false);
   assert.equal(cfg.mode, undefined);
 });
+
+test('setRoomHumidity links a humidity sensor to a room', async () => {
+  const { setRoomHumidity } = await import('../../www/floorplan/floorplan-card-editor.js');
+  const one = setRoomHumidity({ entities: [] }, 'r1', 'sensor.h');
+  assert.deepEqual(one.room_humidities, { r1: 'sensor.h' });
+  assert.equal('room_humidities' in setRoomHumidity(one, 'r1', ' '), false);
+});

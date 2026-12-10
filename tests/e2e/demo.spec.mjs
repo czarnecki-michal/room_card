@@ -425,7 +425,9 @@ try {
   await check('a plan without the Sweet Home file has no 3D, temperatures sit under room names', async () => {
     assert.equal(await card(page, '.view-ctl .v-mode').count(), 0, '3D is the twin: it needs the file');
     assert.equal(await card(page, 'svg text.room-temp').count(), 2);
-    assert.match(await card(page, 'svg text.room-temp').first().textContent(), /°$/);
+    const readings = await card(page, 'svg text.room-temp').allTextContents();
+    assert.ok(readings.includes('21,6 °C  ·  41 %'), JSON.stringify(readings));
+    assert.ok(readings.includes('20,4 °C'), JSON.stringify(readings));
   });
   await check('vacuum without rooms explains why', async () => {
     await page.evaluate(() => { window.__noMaps = true; });
@@ -594,7 +596,7 @@ try {
     assert.equal(await card(twin, '.view-ctl .v-mode').innerText(), '2D');
     // The whole flat: room tags (with temperatures) over the model, no device icons.
     const tags = () => card(twin, '.rlabel').evaluateAll((els) => els.filter((e) => e.getClientRects().length).map((e) => e.textContent));
-    assert.ok((await tags()).some((t) => /^Salon\s*20\.4°/.test(t)), String(await tags()));
+    assert.ok((await tags()).some((t) => /^Salon\s*20,4 °C/.test(t)), String(await tags()));
     assert.equal(await card(twin, '.scene > .badge').evaluateAll((els) => els.filter((e) => e.getClientRects().length).length), 0);
     const camPos = () => twin.evaluate(() => document.querySelector('floorplan-card')._twin.api.cameraState());
     const home = await camPos();

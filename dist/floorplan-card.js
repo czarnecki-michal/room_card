@@ -407,7 +407,7 @@ var init_registry = __esm({
 var CARD_VERSION;
 var init_version = __esm({
   "www/floorplan/version.js"() {
-    CARD_VERSION = "0.8.2";
+    CARD_VERSION = "0.8.3";
   }
 });
 
@@ -435,20 +435,37 @@ function roomAt(rooms, x, y, tol = 60) {
   }
   return best;
 }
-function temperatureText(stateObj) {
+function reading(stateObj, attr, digits, defUnit) {
   if (!stateObj) return null;
   const a = stateObj.attributes || {};
-  const raw = stateObj.entity_id && stateObj.entity_id.startsWith("climate.") ? a.current_temperature : stateObj.state;
-  const t = Number(raw);
-  if (raw === null || raw === void 0 || raw === "" || !Number.isFinite(t)) return null;
-  return `${Math.round(t * 10) / 10}\xB0`;
+  const domain = String(stateObj.entity_id || "").split(".")[0];
+  const fromAttr = ["climate", "humidifier", "weather", "fan"].includes(domain);
+  const raw = fromAttr ? a[attr] : stateObj.state;
+  const v = Number(raw);
+  if (raw === null || raw === void 0 || raw === "" || !Number.isFinite(v)) return null;
+  const unit = fromAttr ? defUnit : a.unit_of_measurement || defUnit;
+  return `${fmtNum(v, digits)}${unit === "%" ? " %" : ` ${unit}`}`;
+}
+function temperatureText(stateObj) {
+  return reading(stateObj, "current_temperature", 1, "\xB0C");
+}
+function humidityText(stateObj) {
+  return reading(stateObj, "current_humidity", 0, "%");
 }
 function temperatureEntities(states) {
   return Object.values(states || {}).filter((s) => s.entity_id.startsWith("climate.") || s.entity_id.startsWith("sensor.") && s.attributes && s.attributes.device_class === "temperature").map((s) => s.entity_id).sort();
 }
+function humidityEntities(states) {
+  return Object.values(states || {}).filter((s) => s.entity_id.startsWith("sensor.") && s.attributes && s.attributes.device_class === "humidity" || (s.entity_id.startsWith("humidifier.") || s.entity_id.startsWith("climate.")) && s.attributes && typeof s.attributes.current_humidity === "number").map((s) => s.entity_id).sort();
+}
+var fmtNum;
 var init_rooms = __esm({
   "www/floorplan/rooms.js"() {
     init_labels();
+    fmtNum = (v, digits) => {
+      const k = 10 ** digits;
+      return String(Math.round(v * k) / k).replace(".", ",");
+    };
   }
 });
 
@@ -1554,6 +1571,7 @@ __export(floorplan_card_editor_exports, {
   renameRoom: () => renameRoom,
   setMode: () => setMode,
   setModel: () => setModel,
+  setRoomHumidity: () => setRoomHumidity,
   setRoomTemperature: () => setRoomTemperature,
   setVacuumRoom: () => setVacuumRoom,
   updateEntity: () => updateEntity
@@ -1591,14 +1609,14 @@ function renameRoom(config, roomId, name) {
   else delete next.room_names;
   return next;
 }
-function setRoomTemperature(config, roomId, entityId) {
+function setRoomSensor(config, key, roomId, entityId) {
   const next = clone(config);
-  const map = { ...config.room_temperatures || {} };
+  const map = { ...config[key] || {} };
   const id = String(entityId || "").trim();
   if (id) map[roomId] = id;
   else delete map[roomId];
-  if (Object.keys(map).length) next.room_temperatures = map;
-  else delete next.room_temperatures;
+  if (Object.keys(map).length) next[key] = map;
+  else delete next[key];
   return next;
 }
 function addEntity(config, entityId, bounds) {
@@ -1650,7 +1668,7 @@ function plural(n3, [one, few, many]) {
   const dd = n3 % 100;
   return `${n3} ${d >= 2 && d <= 4 && (dd < 12 || dd > 14) ? few : many}`;
 }
-var clone, STYLE6;
+var clone, setRoomTemperature, setRoomHumidity, STYLE6;
 var init_floorplan_card_editor = __esm({
   "www/floorplan/floorplan-card-editor.js"() {
     init_plan_render();
@@ -1661,6 +1679,8 @@ var init_floorplan_card_editor = __esm({
     init_rooms();
     init_sh3d_compress();
     clone = (config) => ({ ...config, entities: [...config.entities || []] });
+    setRoomTemperature = (config, roomId, entityId) => setRoomSensor(config, "room_temperatures", roomId, entityId);
+    setRoomHumidity = (config, roomId, entityId) => setRoomSensor(config, "room_humidities", roomId, entityId);
     STYLE6 = `
   :host { display:block; color: var(--primary-text-color, #e6e9ee); }
   .bar { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:12px; }
@@ -1702,8 +1722,8 @@ var init_floorplan_card_editor = __esm({
   .drag-badge.hl { outline:3px solid #ffd166; }
   .hint { font-size:.8rem; opacity:.6; margin:6px 2px 0; }
   h4 { margin:18px 0 8px; font-size:.8rem; text-transform:uppercase; letter-spacing:.08em; opacity:.65; font-weight:500; }
-  .rooms { display:grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap:8px; }
-  .rooms .room-temp { flex:.8; }
+  .rooms { display:grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap:8px; }
+  .rooms .room-temp, .rooms .room-hum { flex:.7; }
   .rooms label { display:flex; align-items:center; gap:6px; font-size:.85rem; }
   .rooms label span { opacity:.6; width:1.5em; text-align:right; }
   input[type=text] { flex:1; min-width:0; box-sizing:border-box; padding:7px 9px; border-radius:8px; font:inherit;
@@ -1818,9 +1838,12 @@ var init_floorplan_card_editor = __esm({
         ${plan ? `<h4>Pokoje</h4><div class="rooms">${rooms.map((r) => `<label><span>${r.index}</span><input type="text" class="room-name" data-room-id="${escapeHtml(r.id)}"
               value="${escapeHtml(r.name || "")}" placeholder="Pok\xF3j ${r.index}"><input type="text" class="room-temp"
               data-room-id="${escapeHtml(r.id)}" list="fp-temp-entities" title="Temperatura w pokoju"
-              value="${escapeHtml((cfg.room_temperatures || {})[r.id] || "")}" placeholder="\u{1F321} sensor.\u2026 / climate.\u2026"></label>`).join("")}</div>
+              value="${escapeHtml((cfg.room_temperatures || {})[r.id] || "")}" placeholder="\u{1F321} temperatura"><input type="text"
+              class="room-hum" data-room-id="${escapeHtml(r.id)}" list="fp-hum-entities" title="Wilgotno\u015B\u0107 w pokoju"
+              value="${escapeHtml((cfg.room_humidities || {})[r.id] || "")}" placeholder="\u{1F4A7} wilgotno\u015B\u0107"></label>`).join("")}</div>
+          <datalist id="fp-hum-entities">${humidityEntities(this._hass && this._hass.states).map((id) => `<option value="${escapeHtml(id)}"></option>`).join("")}</datalist>
           <datalist id="fp-temp-entities">${temperatureEntities(this._hass && this._hass.states).map((id) => `<option value="${escapeHtml(id)}"></option>`).join("")}</datalist>
-          <p class="hint">\u{1F321} Temperatura pokoju (czujnik albo termostat) pokazuje si\u0119 przy nazwie pokoju.</p>` : ""}
+          <p class="hint">\u{1F321} temperatura i \u{1F4A7} wilgotno\u015B\u0107 pokoju (czujnik, termostat albo nawil\u017Cacz) pokazuj\u0105 si\u0119 pod nazw\u0105 pokoju.</p>` : ""}
         <h4>Opcje</h4>
         <label class="opt"><input type="checkbox" class="opt-group" ${cfg.group ? "checked" : ""}>
           Grupuj ikony le\u017C\u0105ce blisko siebie (klikni\u0119cie rozwija grup\u0119)</label>
@@ -1886,6 +1909,11 @@ var init_floorplan_card_editor = __esm({
           root.querySelectorAll(".room-temp").forEach((input) => {
             input.addEventListener("change", () => {
               this._fire(setRoomTemperature(this._config, input.dataset.roomId, input.value), false);
+            });
+          });
+          root.querySelectorAll(".room-hum").forEach((input) => {
+            input.addEventListener("change", () => {
+              this._fire(setRoomHumidity(this._config, input.dataset.roomId, input.value), false);
             });
           });
           root.querySelectorAll(".room-name").forEach((input) => {
@@ -2180,6 +2208,38 @@ function daylightFromSun(sunState) {
   return { level: Math.round((NIGHT_LEVEL + (1 - NIGHT_LEVEL) * t) * 1e3) / 1e3, azimuth, elevation };
 }
 
+// www/floorplan/image-url.js
+function isLocalHost(host) {
+  const h = String(host || "").toLowerCase().replace(/^\[|\]$/g, "");
+  if (h === "localhost" || h.endsWith(".local") || h.endsWith(".lan") || h.endsWith(".home") || h.endsWith(".internal")) return true;
+  const m = h.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
+  if (m) {
+    const [a, b] = [Number(m[1]), Number(m[2])];
+    return a === 10 || a === 127 || a === 192 && b === 168 || a === 172 && b >= 16 && b <= 31 || a === 169 && b === 254 || a === 100 && b >= 64 && b <= 127;
+  }
+  if (h.includes(":")) return h === "::1" || /^f[cd]/.test(h) || h.startsWith("fe80");
+  return !h.includes(".");
+}
+function safeImageUrl(url, player = null, loc = typeof location !== "undefined" ? location : null) {
+  if (!url) return null;
+  if (!loc) return url;
+  let u;
+  try {
+    u = new URL(url, loc.href);
+  } catch (e) {
+    return null;
+  }
+  if (u.protocol === "data:" || u.protocol === "blob:" || u.origin === loc.origin) return url;
+  const reachesHome = isLocalHost(u.hostname) && !isLocalHost(loc.hostname);
+  const mixed = loc.protocol === "https:" && u.protocol === "http:";
+  if (!reachesHome && !mixed) return url;
+  const token = player && player.attributes && player.attributes.access_token;
+  if (player && player.entity_id && token) {
+    return `/api/media_player_proxy/${player.entity_id}?token=${encodeURIComponent(token)}&cache=${encodeURIComponent(url.slice(-24))}`;
+  }
+  return null;
+}
+
 // www/floorplan/mini-player.js
 function miniPlayerRows(hass, entityConfs) {
   const confs = entityConfs.filter((c) => String(c.entity).startsWith("media_player.") && hass.states[c.entity]);
@@ -2201,7 +2261,7 @@ function miniPlayerRows(hass, entityConfs) {
       entity: c.entity,
       title: a.media_title || "Bez tytu\u0142u",
       artist: a.media_artist || "",
-      picture: a.entity_picture || null,
+      picture: safeImageUrl(a.entity_picture, st),
       playing: st.state === "playing",
       speakers: (members.length > 1 ? members.filter((m) => onCard.has(m)) : [c.entity]).map(nameOf)
     });
@@ -2243,7 +2303,7 @@ function nowPlaying(stateObj) {
   return {
     title: a.media_title || "Nic nie gra",
     artist: a.media_artist || "",
-    picture: a.entity_picture || null,
+    picture: safeImageUrl(a.entity_picture, stateObj),
     playing: !!stateObj && stateObj.state === "playing",
     volume: typeof a.volume_level === "number" ? a.volume_level : 0
   };
@@ -2669,7 +2729,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-speaker
       else if (view === "error") host.innerHTML = '<div class="msg">Nie uda\u0142o si\u0119 pobra\u0107 playlist.</div>';
       else if (view === "empty") host.innerHTML = '<div class="msg">Brak ostatnio odtwarzanych playlist.</div>';
       else {
-        host.innerHTML = `<div class="grid">${this._list.items.map(
+        host.innerHTML = `<div class="grid">${this._list.items.map((p) => ({ ...p, image: safeImageUrl(p.image) })).map(
           (p, i) => `
             <button class="tile" data-i="${i}" title="${escapeHtml(p.name)}">
               <div class="cover" ${p.image ? `style="background-image:url(&quot;${escapeHtml(p.image)}&quot;)"` : ""}>
@@ -3432,9 +3492,10 @@ var CARD_STYLE = `
   .badge.lbl-right .lbl { top:50%; left:100%; transform:translateY(-50%); margin:0 0 0 4px; }
   .badge.lbl-left .lbl { top:50%; left:auto; right:100%; transform:translateY(-50%); margin:0 4px 0 0; }
   .rlabel { display:none; }
-  .rlabel .t { margin-left:6px; color:#ffcf9a; font-weight:700; }
+  .rlabel { text-align:center; }
+  .rlabel .t { display:block; color:#ffcf9a; font-weight:600; font-size:11px; white-space:pre; }
   .rlabel .t:empty { display:none; }
-  .room-temp { fill:#ffcf9a; font-weight:700; text-anchor:middle; dominant-baseline:middle; pointer-events:none; }
+  .room-temp { fill:#ffcf9a; font-weight:600; white-space:pre; text-anchor:middle; dominant-baseline:middle; pointer-events:none; }
   /* 3D: the whole flat shows rooms (name, temperature); a tapped room zooms in and shows its devices. */
   .stage.istwin:not(.focused) .scene > .badge, .stage.focused .scene > .badge.out, .stage.istwin .gplate { display:none; }
   .stage.focused .rlabel, .stage.focused.istwin .rlabel { display:none; }
@@ -3654,6 +3715,7 @@ var FloorplanCard = class extends HTMLElement {
       for (const r of [].concat(e.related || [])) if (typeof r === "string") ids.add(r);
     }
     for (const id of Object.values(c.room_temperatures || {})) ids.add(id);
+    for (const id of Object.values(c.room_humidities || {})) ids.add(id);
     for (const id of [...ids]) {
       const st = this._hass && this._hass.states[id];
       for (const m of st && st.attributes && st.attributes.group_members || []) ids.add(m);
@@ -4020,12 +4082,14 @@ var FloorplanCard = class extends HTMLElement {
       tag.classList.remove("behind");
     }
   }
-  // Room temperatures (room_temperatures: { room id: sensor / climate }): next to the room
-  // name in 3D and the twin, under it on the 2D plan.
+  // Room readings (room_temperatures / room_humidities: { room id: entity }) with their units,
+  // under the room name on the 2D plan and on the room tags in 3D.
   _updateRoomTemps() {
-    const map = this._config.room_temperatures || {};
+    const temps = this._config.room_temperatures || {};
+    const hums = this._config.room_humidities || {};
     const root = this.shadowRoot;
-    const text = (id) => map[id] ? temperatureText(this._hass.states[map[id]]) || "" : "";
+    const st = (id) => id && this._hass.states[id];
+    const text = (room) => [temperatureText(st(temps[room])), humidityText(st(hums[room]))].filter(Boolean).join("  \xB7  ");
     for (const tag of root.querySelectorAll(".rlabel")) {
       const t = text(tag.dataset.roomId);
       if (tag.lastChild.textContent !== t) tag.lastChild.textContent = t;
@@ -4045,7 +4109,7 @@ var FloorplanCard = class extends HTMLElement {
         const lines = Math.max(1, lbl.querySelectorAll("tspan").length);
         el.setAttribute("x", lbl.getAttribute("x"));
         el.setAttribute("y", String(Number(lbl.getAttribute("y")) + size * (0.6 * lines + 0.55)));
-        el.style.fontSize = `${Math.round(size * 0.8)}px`;
+        el.style.fontSize = `${Math.round(size * 0.72)}px`;
         if (lbl.getAttribute("transform")) el.setAttribute("transform", lbl.getAttribute("transform"));
         lbl.after(el);
       }

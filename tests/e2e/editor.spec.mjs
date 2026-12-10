@@ -128,6 +128,8 @@ sys.stdout.buffer.write(b.getvalue())
     });
     assert.equal(await focused(), 'room-temp|room-a');
     await page.keyboard.press('Tab');
+    assert.equal(await focused(), 'room-hum|room-a');
+    await page.keyboard.press('Tab');
     assert.equal(await focused(), 'room-name|room-b');
     assert.match(await ed('.preview .room-label').first().textContent(), /Salon2/);
     await ed('input.room-name[data-room-id="room-a"]').fill('Salon');
@@ -138,6 +140,10 @@ sys.stdout.buffer.write(b.getvalue())
     await ed('input.room-temp[data-room-id="room-b"]').press('Enter');
     await ed('input.room-temp[data-room-id="room-b"]').blur();
     assert.deepEqual((await last()).room_temperatures, { 'room-b': 'sensor.temp_b' });
+    await ed('input.room-hum[data-room-id="room-b"]').fill('sensor.hum_b');
+    await ed('input.room-hum[data-room-id="room-b"]').press('Enter');
+    await ed('input.room-hum[data-room-id="room-b"]').blur();
+    assert.deepEqual((await last()).room_humidities, { 'room-b': 'sensor.hum_b' });
   });
   await check('add entity via fallback input', async () => {
     await ed('input.add-entity').fill('light.salon');

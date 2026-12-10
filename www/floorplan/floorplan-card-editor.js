@@ -4,7 +4,7 @@ import { loadModel, modelUrl, configModel, withRoomNames } from './model-loader.
 import { moduleFor } from './modules/registry.js';
 import { fetchSegments, vacuumRooms } from './modules/vacuum.js';
 import { CARD_VERSION } from './version.js';
-import { temperatureEntities } from './rooms.js';
+import { temperatureEntities, humidityEntities } from './rooms.js';
 import { compressSh3d } from './sh3d-compress.js';
 
 // ---- pure config helpers (never mutate their input) ----
@@ -51,17 +51,20 @@ export function renameRoom(config, roomId, name) {
   return next;
 }
 
-// Room temperatures live in `room_temperatures: { <room id>: <sensor or climate entity> }`.
-export function setRoomTemperature(config, roomId, entityId) {
+// Room sensors live in `room_temperatures` / `room_humidities: { <room id>: <entity> }`.
+function setRoomSensor(config, key, roomId, entityId) {
   const next = clone(config);
-  const map = { ...(config.room_temperatures || {}) };
+  const map = { ...(config[key] || {}) };
   const id = String(entityId || '').trim();
   if (id) map[roomId] = id;
   else delete map[roomId];
-  if (Object.keys(map).length) next.room_temperatures = map;
-  else delete next.room_temperatures;
+  if (Object.keys(map).length) next[key] = map;
+  else delete next[key];
   return next;
 }
+
+export const setRoomTemperature = (config, roomId, entityId) => setRoomSensor(config, 'room_temperatures', roomId, entityId);
+export const setRoomHumidity = (config, roomId, entityId) => setRoomSensor(config, 'room_humidities', roomId, entityId);
 
 export function addEntity(config, entityId, bounds) {
   if ((config.entities || []).some((e) => e.entity === entityId)) return config;
@@ -162,8 +165,8 @@ const STYLE = `
   .drag-badge.hl { outline:3px solid #ffd166; }
   .hint { font-size:.8rem; opacity:.6; margin:6px 2px 0; }
   h4 { margin:18px 0 8px; font-size:.8rem; text-transform:uppercase; letter-spacing:.08em; opacity:.65; font-weight:500; }
-  .rooms { display:grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap:8px; }
-  .rooms .room-temp { flex:.8; }
+  .rooms { display:grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap:8px; }
+  .rooms .room-temp, .rooms .room-hum { flex:.7; }
   .rooms label { display:flex; align-items:center; gap:6px; font-size:.85rem; }
   .rooms label span { opacity:.6; width:1.5em; text-align:right; }
   input[type=text] { flex:1; min-width:0; box-sizing:border-box; padding:7px 9px; border-radius:8px; font:inherit;
@@ -292,11 +295,15 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-card-ed
           .map((r) => `<label><span>${r.index}</span><input type="text" class="room-name" data-room-id="${escapeHtml(r.id)}"
               value="${escapeHtml(r.name || '')}" placeholder="Pokój ${r.index}"><input type="text" class="room-temp"
               data-room-id="${escapeHtml(r.id)}" list="fp-temp-entities" title="Temperatura w pokoju"
-              value="${escapeHtml((cfg.room_temperatures || {})[r.id] || '')}" placeholder="🌡 sensor.… / climate.…"></label>`)
+              value="${escapeHtml((cfg.room_temperatures || {})[r.id] || '')}" placeholder="🌡 temperatura"><input type="text"
+              class="room-hum" data-room-id="${escapeHtml(r.id)}" list="fp-hum-entities" title="Wilgotność w pokoju"
+              value="${escapeHtml((cfg.room_humidities || {})[r.id] || '')}" placeholder="💧 wilgotność"></label>`)
           .join('')}</div>
+          <datalist id="fp-hum-entities">${humidityEntities(this._hass && this._hass.states)
+            .map((id) => `<option value="${escapeHtml(id)}"></option>`).join('')}</datalist>
           <datalist id="fp-temp-entities">${temperatureEntities(this._hass && this._hass.states)
             .map((id) => `<option value="${escapeHtml(id)}"></option>`).join('')}</datalist>
-          <p class="hint">🌡 Temperatura pokoju (czujnik albo termostat) pokazuje się przy nazwie pokoju.</p>` : ''}
+          <p class="hint">🌡 temperatura i 💧 wilgotność pokoju (czujnik, termostat albo nawilżacz) pokazują się pod nazwą pokoju.</p>` : ''}
         <h4>Opcje</h4>
         <label class="opt"><input type="checkbox" class="opt-group" ${cfg.group ? 'checked' : ''}>
           Grupuj ikony leżące blisko siebie (kliknięcie rozwija grupę)</label>
@@ -371,6 +378,11 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-card-ed
       root.querySelectorAll('.room-temp').forEach((input) => {
         input.addEventListener('change', () => {
           this._fire(setRoomTemperature(this._config, input.dataset.roomId, input.value), false);
+        });
+      });
+      root.querySelectorAll('.room-hum').forEach((input) => {
+        input.addEventListener('change', () => {
+          this._fire(setRoomHumidity(this._config, input.dataset.roomId, input.value), false);
         });
       });
       root.querySelectorAll('.room-name').forEach((input) => {

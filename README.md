@@ -75,11 +75,11 @@ otwierają popup z paskiem „teraz gra” i ostatnio odtwarzanymi playlistami.
   *Floorplan Card – model 3D*. Rodzaj można też zmienić w edytorze (Plan 2D /
   Model 3D / 2D + 3D z przełącznikiem). Karty skonfigurowane wcześniej mają
   przełącznik 2D/3D jak dotąd.
-- **Temperatura pokoju (`room_temperatures`, albo pole 🌡 przy pokoju w
-  edytorze):** do każdego pokoju możesz przypiąć czujnik temperatury
-  (`sensor.*`) albo termostat (`climate.*`, liczy się jego aktualna
-  temperatura). Temperatura pojawia się pod nazwą pokoju w 2D i obok nazwy
-  w 3D.
+- **Temperatura i wilgotność pokoju (`room_temperatures`, `room_humidities`,
+  albo pola 🌡 i 💧 przy pokoju w edytorze):** do każdego pokoju możesz przypiąć
+  czujnik temperatury (`sensor.*` albo termostat `climate.*`) i czujnik
+  wilgotności (`sensor.*` albo nawilżacz `humidifier.*`). Wartości z jednostką,
+  np. `21,6 °C · 41 %`, pokazują się pod nazwą pokoju w 2D i w 3D.
 - **Meble z Sweet Home 3D:** plan 2D pokazuje meble i lampy z modelu
   widziane z góry. Kształt każdego mebla jest liczony z jego modelu 3D (OBJ i
   Collada z pliku), więc krzesła, fotele, stoły czy telewizory mają swój
@@ -154,8 +154,8 @@ karty SD) – dla RPi używaj przełącznika pomocnika i blueprintu.
 
 **Nie widzisz nowych funkcji po aktualizacji?** Przeglądarka i aplikacja HA
 mocno trzymają stary plik karty w pamięci podręcznej. Sprawdź wersję: w
-edytorze karty, w prawym górnym rogu (np. `v0.8.2`), albo w konsoli
-przeglądarki (napis `FLOORPLAN-CARD 0.8.2`). Jeśli jest starsza:
+edytorze karty, w prawym górnym rogu (np. `v0.8.3`), albo w konsoli
+przeglądarki (napis `FLOORPLAN-CARD 0.8.3`). Jeśli jest starsza:
 HACS → Floorplan Card → ⋮ → **Redownload**. Potem zrób twarde odświeżenie
 (Ctrl+Shift+R). W aplikacji mobilnej: Ustawienia → Companion app →
 Debugowanie → **Wyczyść pamięć podręczną ramek**.
@@ -258,7 +258,8 @@ entities:
 | `entities[].rooms` | odkurzacz: `{ id_pokoju_planu: id_segmentu }`, nadpisuje łączenie po nazwie |
 | `mode` | `2d`: tylko plan, `3d`: tylko model 3D (karta `custom:floorplan-3d-card` ma to domyślnie); bez tej opcji plan z przełącznikiem na 3D |
 | `view` | przy przełączniku: widok na start, `2d` (domyślnie) albo `3d` |
-| `room_temperatures` | `{ id_pokoju: sensor.… / climate.… }`: temperatura pokazywana przy nazwie pokoju (ustawia ją edytor) |
+| `room_temperatures` | `{ id_pokoju: sensor.… / climate.… }`: temperatura pod nazwą pokoju (ustawia ją edytor) |
+| `room_humidities` | `{ id_pokoju: sensor.… / humidifier.… }`: wilgotność pod nazwą pokoju (ustawia ją edytor) |
 | `entities[].room` | id pokoju, do którego należy ikona w 3D (domyślnie pokój, w którym stoi) |
 | `daylight` | `false`: widok 3D zawsze w świetle dziennym (domyślnie według `sun.sun`) |
 | `twin_shadows` | `false` wyłącza cienie w 3D (szybciej na słabych tabletach) |
@@ -272,6 +273,10 @@ entities:
 | `ma_config_entry_id` | id wpisu Music Assistant (domyślnie wykrywany automatycznie) |
 | `mini_player` | `false` ukrywa mini player pod planem (domyślnie włączony) |
 | `debug` | pokazuje współrzędne kliknięcia, przydatne do ustawiania ikon |
+
+Okładki z serwera Music Assistant w sieci domowej karta pokazuje przez Home
+Assistant (proxy odtwarzacza) albo wcale. Gdy otwierasz HA z zewnątrz, Chrome
+i Edge nie pytają więc o „dostęp do urządzeń w sieci lokalnej”.
 
 Popup głośnika używa usług `music_assistant.get_library` (playlisty posortowane
 po `last_played_desc`) i `music_assistant.play_media`. Potrzebna jest więc

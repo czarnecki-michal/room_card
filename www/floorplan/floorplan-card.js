@@ -8,7 +8,7 @@ import { CARD_VERSION } from './version.js';
 import { badgeLabelSide } from './labels.js';
 import { clusterPoints, ringPositions, ringRadius, springStep } from './cluster.js';
 import { placePopover } from './popover.js';
-import { roomAt, temperatureText } from './rooms.js';
+import { roomAt, temperatureText, humidityText } from './rooms.js';
 import { loadModel, modelUrl, configModel, withRoomNames } from './model-loader.js';
 import { daylightFromSun } from './daylight.js';
 import { miniPlayerRows } from './mini-player.js';
@@ -60,9 +60,10 @@ const CARD_STYLE = `
   .badge.lbl-right .lbl { top:50%; left:100%; transform:translateY(-50%); margin:0 0 0 4px; }
   .badge.lbl-left .lbl { top:50%; left:auto; right:100%; transform:translateY(-50%); margin:0 4px 0 0; }
   .rlabel { display:none; }
-  .rlabel .t { margin-left:6px; color:#ffcf9a; font-weight:700; }
+  .rlabel { text-align:center; }
+  .rlabel .t { display:block; color:#ffcf9a; font-weight:600; font-size:11px; white-space:pre; }
   .rlabel .t:empty { display:none; }
-  .room-temp { fill:#ffcf9a; font-weight:700; text-anchor:middle; dominant-baseline:middle; pointer-events:none; }
+  .room-temp { fill:#ffcf9a; font-weight:600; white-space:pre; text-anchor:middle; dominant-baseline:middle; pointer-events:none; }
   /* 3D: the whole flat shows rooms (name, temperature); a tapped room zooms in and shows its devices. */
   .stage.istwin:not(.focused) .scene > .badge, .stage.focused .scene > .badge.out, .stage.istwin .gplate { display:none; }
   .stage.focused .rlabel, .stage.focused.istwin .rlabel { display:none; }
@@ -293,6 +294,7 @@ class FloorplanCard extends HTMLElement {
       for (const r of [].concat(e.related || [])) if (typeof r === 'string') ids.add(r);
     }
     for (const id of Object.values(c.room_temperatures || {})) ids.add(id);
+    for (const id of Object.values(c.room_humidities || {})) ids.add(id);
     // Speakers grouped with ours show in the mini player.
     for (const id of [...ids]) {
       const st = this._hass && this._hass.states[id];
@@ -676,12 +678,14 @@ class FloorplanCard extends HTMLElement {
     }
   }
 
-  // Room temperatures (room_temperatures: { room id: sensor / climate }): next to the room
-  // name in 3D and the twin, under it on the 2D plan.
+  // Room readings (room_temperatures / room_humidities: { room id: entity }) with their units,
+  // under the room name on the 2D plan and on the room tags in 3D.
   _updateRoomTemps() {
-    const map = this._config.room_temperatures || {};
+    const temps = this._config.room_temperatures || {};
+    const hums = this._config.room_humidities || {};
     const root = this.shadowRoot;
-    const text = (id) => (map[id] ? temperatureText(this._hass.states[map[id]]) || '' : '');
+    const st = (id) => id && this._hass.states[id];
+    const text = (room) => [temperatureText(st(temps[room])), humidityText(st(hums[room]))].filter(Boolean).join('  ·  ');
     for (const tag of root.querySelectorAll('.rlabel')) {
       const t = text(tag.dataset.roomId);
       if (tag.lastChild.textContent !== t) tag.lastChild.textContent = t;
@@ -701,7 +705,7 @@ class FloorplanCard extends HTMLElement {
         const lines = Math.max(1, lbl.querySelectorAll('tspan').length);
         el.setAttribute('x', lbl.getAttribute('x'));
         el.setAttribute('y', String(Number(lbl.getAttribute('y')) + size * (0.6 * lines + 0.55)));
-        el.style.fontSize = `${Math.round(size * 0.8)}px`;
+        el.style.fontSize = `${Math.round(size * 0.72)}px`;
         if (lbl.getAttribute('transform')) el.setAttribute('transform', lbl.getAttribute('transform'));
         lbl.after(el);
       }
