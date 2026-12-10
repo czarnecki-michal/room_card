@@ -679,11 +679,54 @@ try {
     await card(twin, '.v-mode').click();
     const svg = await card(twin, 'svg.plan').boundingBox();
     assert.ok(svg.height <= st.height + 1 && svg.width <= st.width + 1, JSON.stringify({ svg, st }));
+    // Popups open on top of the full-screen card; Esc closes the popup first, then full screen.
+    await card(twin, 'button.badge[data-entity="light.salon"]').click();
+    const pop = card(twin, '.fs-dialog .fp-popup-host');
+    await pop.waitFor({ state: 'attached' });
+    const r = await pop.evaluate((h) => h.shadowRoot.querySelector('.fp-pop').getBoundingClientRect().toJSON());
+    const onTop = await pop.evaluate((h, p) => {
+      const el = h.shadowRoot.elementFromPoint(p.x + p.width / 2, p.y + p.height / 2);
+      return !!el && h.shadowRoot.contains(el);
+    }, r);
+    assert.ok(onTop, 'the popup is visible above the card');
+    await twin.keyboard.press('Escape');
+    assert.equal(await card(twin, '.fs-dialog .fp-popup-host').count(), 0);
+    assert.equal(await card(twin, 'ha-card.fs').count(), 1, 'still full screen');
     await card(twin, '.fs-btn').click();
     await twin.waitForTimeout(300);
     assert.equal(await card(twin, 'ha-card.fs').count(), 0);
     assert.notEqual(await card(twin, 'ha-card').evaluate((c) => getComputedStyle(c).position), 'fixed');
     assert.equal(await card(twin, '.fs-btn').getAttribute('title'), 'Pełny ekran');
+  });
+
+  await check('card kinds: a 3D card shows only the model, a 2D card only the plan', async () => {
+    const pg = await browser.newPage({ viewport: { width: 380, height: 800 } });
+    await pg.route((u) => new URL(u).pathname === '/local/twin-test.sh3d', (r) => r.fulfill({ path: twinFile }));
+    if (DIST) {
+      const twinDist = (await import('node:fs')).readFileSync(path.join(root, 'dist/floorplan-twin.js'), 'utf8');
+      await pg.route('**/www/floorplan/floorplan-twin.js*', (r) => r.fulfill({ body: twinDist, contentType: 'text/javascript' }));
+      await useDist(pg);
+    }
+    await pg.goto(`${base}?model=twin-test.sh3d&mode=3d`);
+    await card(pg, '.stage.istwin').waitFor({ timeout: 10000 });
+    assert.equal(await card(pg, '.v-mode').count(), 0, 'no 2D switch on a 3D card');
+    await card(pg, '.twin-host canvas').waitFor({ timeout: 10000 });
+    // Narrow card: the toolbar wraps instead of overlapping.
+    const boxes = await card(pg, '.topbar button:visible, .topbar input:visible').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON()));
+    for (let i = 0; i < boxes.length; i++) {
+      for (let j = i + 1; j < boxes.length; j++) {
+        const a = boxes[i];
+        const b = boxes[j];
+        const overlap = a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+        assert.ok(!overlap, `toolbar items overlap: ${JSON.stringify([a, b])}`);
+      }
+    }
+    await pg.goto(`${base}?model=twin-test.sh3d&mode=2d`);
+    await card(pg, 'svg.plan').waitFor({ timeout: 10000 });
+    assert.equal(await card(pg, '.v-mode').count(), 0);
+    assert.equal(await card(pg, '.v3d').count(), 0);
+    assert.equal(await card(pg, '.stage.istwin').count(), 0);
+    await pg.close();
   });
 
   const missing = await browser.newPage();

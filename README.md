@@ -67,8 +67,14 @@ otwierają popup z paskiem „teraz gra” i ostatnio odtwarzanymi playlistami.
   razem z kartą). Wczytuje się dopiero po kliknięciu **3D**, więc plan 2D się
   nie spowalnia.
 - **Pełny ekran:** przycisk ⛶ w prawym górnym rogu powiększa kartę na cały
-  ekran (w 2D i 3D). ✕ albo Esc wraca. Tam, gdzie przeglądarka nie pozwala na
-  prawdziwy pełny ekran (np. aplikacja na iPhonie), karta zakrywa całe okno.
+  ekran (w 2D i 3D), nad nagłówkiem i menu Home Assistant. Popupy urządzeń
+  działają normalnie. Esc zamyka najpierw popup, potem pełny ekran (albo ✕).
+  Encja bez własnego popupu otwiera okno Home Assistant: wtedy karta wychodzi
+  z pełnego ekranu.
+- **Dwie karty do wyboru:** w **Dodaj kartę** są *Floorplan Card – plan 2D* i
+  *Floorplan Card – model 3D*. Rodzaj można też zmienić w edytorze (Plan 2D /
+  Model 3D / 2D + 3D z przełącznikiem). Karty skonfigurowane wcześniej mają
+  przełącznik 2D/3D jak dotąd.
 - **Temperatura pokoju (`room_temperatures`, albo pole 🌡 przy pokoju w
   edytorze):** do każdego pokoju możesz przypiąć czujnik temperatury
   (`sensor.*`) albo termostat (`climate.*`, liczy się jego aktualna
@@ -148,8 +154,8 @@ karty SD) – dla RPi używaj przełącznika pomocnika i blueprintu.
 
 **Nie widzisz nowych funkcji po aktualizacji?** Przeglądarka i aplikacja HA
 mocno trzymają stary plik karty w pamięci podręcznej. Sprawdź wersję: w
-edytorze karty, w prawym górnym rogu (np. `v0.7.0`), albo w konsoli
-przeglądarki (napis `FLOORPLAN-CARD 0.7.0`). Jeśli jest starsza:
+edytorze karty, w prawym górnym rogu (np. `v0.8.0`), albo w konsoli
+przeglądarki (napis `FLOORPLAN-CARD 0.8.0`). Jeśli jest starsza:
 HACS → Floorplan Card → ⋮ → **Redownload**. Potem zrób twarde odświeżenie
 (Ctrl+Shift+R). W aplikacji mobilnej: Ustawienia → Companion app →
 Debugowanie → **Wyczyść pamięć podręczną ramek**.
@@ -250,7 +256,8 @@ entities:
 | `entities[].type` | wymuszenie modułu: `speaker` albo `default` |
 | `entities[].power_entity` | głośniki: `input_boolean` lub `switch` blokady albo zasilania (patrz „Przełącznik głośnika i blokada na noc”) |
 | `entities[].rooms` | odkurzacz: `{ id_pokoju_planu: id_segmentu }`, nadpisuje łączenie po nazwie |
-| `view` | domyślny widok: `2d` (domyślnie) albo `3d` |
+| `mode` | `2d`: tylko plan, `3d`: tylko model 3D (karta `custom:floorplan-3d-card` ma to domyślnie); bez tej opcji plan z przełącznikiem na 3D |
+| `view` | przy przełączniku: widok na start, `2d` (domyślnie) albo `3d` |
 | `room_temperatures` | `{ id_pokoju: sensor.… / climate.… }`: temperatura pokazywana przy nazwie pokoju (ustawia ją edytor) |
 | `entities[].room` | id pokoju, do którego należy ikona w 3D (domyślnie pokój, w którym stoi) |
 | `daylight` | `false`: widok 3D zawsze w świetle dziennym (domyślnie według `sun.sun`) |

@@ -404,7 +404,7 @@ var init_registry = __esm({
 var CARD_VERSION;
 var init_version = __esm({
   "www/floorplan/version.js"() {
-    CARD_VERSION = "0.7.0";
+    CARD_VERSION = "0.8.0";
   }
 });
 
@@ -1549,6 +1549,7 @@ __export(floorplan_card_editor_exports, {
   plural: () => plural,
   removeEntity: () => removeEntity,
   renameRoom: () => renameRoom,
+  setMode: () => setMode,
   setModel: () => setModel,
   setRoomTemperature: () => setRoomTemperature,
   setVacuumRoom: () => setVacuumRoom,
@@ -1569,6 +1570,12 @@ function setModel(config, path) {
   if (Object.keys(names).length) next.room_names = names;
   delete next.plan_data;
   delete next.plan;
+  return next;
+}
+function setMode(config, mode) {
+  const next = clone(config);
+  if (mode === "2d" || mode === "3d") next.mode = mode;
+  else delete next.mode;
   return next;
 }
 function renameRoom(config, roomId, name) {
@@ -1656,6 +1663,12 @@ var init_floorplan_card_editor = __esm({
   .bar { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:12px; }
   .model { display:flex; flex-direction:column; gap:4px; flex:1; min-width:240px; font-size:.85rem; }
   .model b { font-weight:500; }
+  .modes { display:flex; gap:6px; flex-wrap:wrap; margin:4px 0 10px; }
+  .modes button { flex:1; min-width:120px; padding:10px 12px; border-radius:12px; cursor:pointer; font:inherit; text-align:left;
+                  border:1px solid rgba(255,255,255,.15); background: rgba(255,255,255,.04); color:inherit; }
+  .modes button b { display:block; font-weight:600; }
+  .modes button span { font-size:.78rem; opacity:.65; }
+  .modes button.on { border-color: var(--primary-color, #4fa3ff); background: rgba(79,163,255,.14); }
   .shrink { display:inline-flex; align-items:center; gap:6px; padding:5px 12px; border-radius:16px; cursor:pointer;
             background: rgba(255,255,255,.1); font-size:.85rem; }
   .shrink input { display:none; }
@@ -1784,6 +1797,11 @@ var init_floorplan_card_editor = __esm({
             <input type="text" class="opt-model" value="${escapeHtml(model || "")}" placeholder="homeassistant/www/mieszkanie.sh3d"></label>
           <span class="ver">v${CARD_VERSION}</span>
         </div>
+        <div class="modes">${[
+            ["2d", "Plan 2D", "Widok z g\xF3ry, ikony urz\u0105dze\u0144"],
+            ["3d", "Model 3D", "Mieszkanie w 3D, pokoje i \u015Bwiat\u0142o dnia"],
+            ["both", "2D + 3D", "Plan z prze\u0142\u0105cznikiem na 3D"]
+          ].map(([m, t, d]) => `<button class="mode${(cfg.mode || "both") === m ? " on" : ""}" data-mode="${m}"><b>${t}</b><span>${d}</span></button>`).join("")}</div>
         <p class="hint">W dodatku File editor wrzu\u0107 plik do folderu <b>homeassistant/www/</b> (ikona folderu \u2192 www \u2192 Upload)
           i wpisz tu jego \u015Bcie\u017Ck\u0119 albo sam\u0105 nazw\u0119. Z tego pliku karta rysuje plan 2D i bli\u017Aniaka 3D; po zmianie modelu
           w Sweet Home wystarczy podmieni\u0107 plik.</p>
@@ -1847,6 +1865,9 @@ var init_floorplan_card_editor = __esm({
         }
         _bind() {
           const root = this.shadowRoot;
+          root.querySelectorAll(".modes .mode").forEach((b) => b.addEventListener("click", () => {
+            this._fire(setMode(this._config, b.dataset.mode));
+          }));
           root.querySelector(".shrink-file").addEventListener("change", (e) => this._shrink(e.target.files[0]));
           root.querySelector(".opt-model").addEventListener("change", (e) => {
             this._fire(setModel(this._config, e.target.value), false);
@@ -3432,7 +3453,7 @@ var CARD_STYLE = `
   .badge.cluster.open { background:rgba(32,39,48,.95); color:#e6e9ee; }
   .badge.cluster.open .cnt { transform:scale(0); opacity:0; }
   .badge.cluster.open ha-icon { transform: rotate(90deg); }
-  .sel-toggle { position:absolute; top:8px; right:8px; width:36px; height:36px; border-radius:10px; cursor:pointer;
+  .sel-toggle { width:36px; height:36px; border-radius:10px; cursor:pointer;
                 border:1px solid rgba(255,255,255,.14); background:rgba(32,39,48,.88); color:#aab4c0;
                 display:flex; align-items:center; justify-content:center; --mdc-icon-size:20px; }
   .stage.selecting .sel-toggle { background: #ffd166; color:#1b2027; }
@@ -3450,7 +3471,21 @@ var CARD_STYLE = `
                         border:2px solid var(--primary-color, #4fa3ff); animation: fp-pulse 1.8s ease-out infinite; }
   @keyframes fp-pulse { from { transform:scale(1); opacity:.9; } to { transform:scale(1.9); opacity:0; } }
   .scene { position:relative; width:100%; }
-  .view-ctl { position:absolute; top:8px; left:8px; display:flex; gap:6px; z-index:2; }
+  /* One toolbar row that wraps on a narrow card: view controls left, full screen / selection right. */
+  .stage { container-type:inline-size; }
+  .topbar { position:absolute; top:8px; left:8px; right:8px; display:flex; align-items:flex-start; gap:6px; z-index:2;
+            pointer-events:none; }
+  .topbar button, .topbar input, .topbar .v3d { pointer-events:auto; }
+  .view-ctl { display:flex; flex-wrap:wrap; gap:6px; flex:1 1 auto; min-width:0; align-items:center; }
+  .ctl-right { display:flex; gap:6px; flex:none; margin-left:auto; }
+  .view-ctl .v3d { flex-wrap:wrap; align-items:center; }
+  .lv .sm, .v-back .sm { display:none; }
+  @container (max-width: 560px) {
+    .lv .lg, .v-back .lg { display:none; }
+    .lv .sm, .v-back .sm { display:inline; }
+    .v-light input { width:54px; }
+    .view-ctl .v3d button { padding:5px 6px; }
+  }
   .view-ctl .v3d { display:none; gap:4px; padding:3px; border-radius:12px; background:rgba(24,29,36,.85); }
   .stage.istwin .view-ctl .v3d { display:flex; }
   /* Digital twin: the three.js canvas under the badges, which follow the projected points. */
@@ -3478,10 +3513,15 @@ var CARD_STYLE = `
   .v-light input { width:80px; accent-color: var(--primary-color, #4fa3ff); }
   .v-light .v-light-auto.on { background: var(--primary-color, #4fa3ff); color:#fff; }
   /* Full screen: the card fills the screen (native fullscreen where the browser allows it). */
-  .fs-btn { position:absolute; top:8px; right:52px; width:36px; height:36px; border-radius:10px; cursor:pointer; z-index:2;
+  .fs-btn { width:36px; height:36px; border-radius:10px; cursor:pointer;
             border:1px solid rgba(255,255,255,.14); background:rgba(32,39,48,.88); color:#cfd6de; padding:0;
             display:flex; align-items:center; justify-content:center; font-size:17px; line-height:1; }
-  ha-card.fs { position:fixed; inset:0; z-index:8; border-radius:0; display:flex; flex-direction:column; margin:0; }
+  /* Full screen: the card moves into a modal <dialog> (the browser's top layer, above everything
+     Home Assistant draws); its popups open inside it. */
+  .fs-dialog { padding:0; border:0; margin:0; width:100vw; height:100vh; height:100dvh; max-width:100vw; max-height:100vh;
+               max-height:100dvh; background: var(--ha-card-background, #1b2027); color:inherit; overflow:hidden; }
+  .fs-dialog::backdrop { background:#000; }
+  ha-card.fs { height:100%; border-radius:0; display:flex; flex-direction:column; margin:0; }
   ha-card.fs .stage { flex:1; min-height:0; aspect-ratio:auto; overflow:hidden; container-type:size; }
   ha-card.fs .stage:not(.istwin) .scene { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
                                           width:min(100cqw, calc(100cqh * var(--plan-ar, 1))); }
@@ -3543,7 +3583,7 @@ var FloorplanCard = class extends HTMLElement {
     return document.createElement("floorplan-card-editor");
   }
   static getStubConfig() {
-    return { entities: [] };
+    return { mode: "2d", entities: [] };
   }
   setConfig(config) {
     if (!config) throw new Error("floorplan-card: brak konfiguracji");
@@ -3590,7 +3630,13 @@ var FloorplanCard = class extends HTMLElement {
     this.shadowRoot.innerHTML = `<style>${CARD_STYLE}</style><ha-card><div class="stage"></div><div class="mini"></div></ha-card>`;
     this._miniKey = null;
     const card = this.shadowRoot.querySelector("ha-card");
-    card.classList.toggle("fs", !!this._fs);
+    if (this._fs) {
+      this._fs = false;
+      this._fsDialog = null;
+      if (this._fsNative && document.fullscreenElement) document.exitFullscreen().catch(() => {
+      });
+      this._fsNative = false;
+    }
     const fail = (msg) => {
       if (this._sourceKey(this._config) !== key) return;
       card.innerHTML = `<div class="error">${escapeHtml(msg)}</div>`;
@@ -3626,6 +3672,10 @@ var FloorplanCard = class extends HTMLElement {
       }
     } else {
       card.innerHTML = '<div class="empty">Podaj w edytorze karty plik modelu Sweet Home 3D (.sh3d).</div>';
+      return;
+    }
+    if (config.mode === "3d" && !model) {
+      card.innerHTML = '<div class="empty">Karta 3D potrzebuje pliku modelu Sweet Home 3D (.sh3d): podaj go w edytorze karty.</div>';
       return;
     }
     if (this._sourceKey(this._config) !== key) return;
@@ -3711,8 +3761,15 @@ var FloorplanCard = class extends HTMLElement {
         light: typeof saved.light === "number" ? saved.light : null
       };
     }
+    const kind = this._cardMode();
+    if (kind !== "both") this._view.mode = kind;
     if (this._view.mode === "3d" && !this._model) this._view.mode = "2d";
     return this._view;
+  }
+  // What this card shows: '2d', '3d', or 'both' (older configs: a 2D/3D switch).
+  _cardMode() {
+    const m = this._config && this._config.mode;
+    return m === "2d" || m === "3d" ? m : "both";
   }
   _saveView() {
     try {
@@ -3724,22 +3781,32 @@ var FloorplanCard = class extends HTMLElement {
     this._vb = vb;
     stage.style.setProperty("--ar", `${Math.max(vb.w / vb.h, 1.25).toFixed(3)}`);
     stage.style.setProperty("--plan-ar", `${(vb.w / vb.h).toFixed(4)}`);
+    const topbar = document.createElement("div");
+    topbar.className = "topbar";
+    const right = document.createElement("div");
+    right.className = "ctl-right";
     const fsBtn = document.createElement("button");
     fsBtn.className = "fs-btn";
-    stage.appendChild(fsBtn);
     fsBtn.addEventListener("click", () => this._setFullscreen(!this._fs));
-    this._syncFullscreenButton();
+    right.appendChild(fsBtn);
+    const sel = stage.querySelector(".sel-toggle");
+    if (sel) right.appendChild(sel);
     const ctl = document.createElement("div");
     ctl.className = "view-ctl";
-    ctl.innerHTML = this._model ? `<button class="v-mode" title="Widok 2D / 3D"></button>
-      <span class="v3d">${Object.keys(WALL_LEVELS).map((l) => `<button class="v-level" data-level="${l}" title="\u015Aciany: ${LEVEL_NAMES[l].toLowerCase()}">${LEVEL_NAMES[l]}</button>`).join("")}
+    const kind = this._cardMode();
+    const has3d = !!this._model && kind !== "2d";
+    const bars = { high: "\u2587", medium: "\u2585", low: "\u2582" };
+    ctl.innerHTML = has3d ? `${kind === "both" ? '<button class="v-mode" title="Widok 2D / 3D"></button>' : ""}
+      <span class="v3d">${Object.keys(WALL_LEVELS).map((l) => `<button class="v-level lv" data-level="${l}" title="\u015Aciany: ${LEVEL_NAMES[l].toLowerCase()}"><span class="lg">${LEVEL_NAMES[l]}</span><span class="sm">${bars[l]}</span></button>`).join("")}
         <button class="v-rot" data-dir="-1" title="Obr\xF3\u0107 w lewo">\u27F2</button><button class="v-rot" data-dir="1" title="Obr\xF3\u0107 w prawo">\u27F3</button>
         <span class="v-light" title="Jasno\u015B\u0107 dzienna (Auto: wed\u0142ug s\u0142o\u0144ca)">\u2600<input type="range" class="v-light-range" min="0" max="100" step="1">
           <button class="v-light-auto">Auto</button></span></span>
-        <button class="v-back" title="Poka\u017C ca\u0142e mieszkanie">\u2190 Mieszkanie</button>` : "";
-    stage.appendChild(ctl);
-    if (this._model) {
-      ctl.querySelector(".v-mode").addEventListener("click", () => {
+        <button class="v-back" title="Poka\u017C ca\u0142e mieszkanie">\u2190<span class="lg"> Mieszkanie</span></button>` : "";
+    topbar.append(ctl, right);
+    stage.appendChild(topbar);
+    this._syncFullscreenButton();
+    if (has3d) {
+      if (kind === "both") ctl.querySelector(".v-mode").addEventListener("click", () => {
         const v = this._viewState();
         v.mode = v.mode === "2d" ? "3d" : "2d";
         this._saveView();
@@ -3943,37 +4010,57 @@ var FloorplanCard = class extends HTMLElement {
     t.daylightKey = key;
     t.api.setDaylight(d);
   }
-  // Full screen: native where the browser allows it, otherwise the card covers the window.
+  // Full screen: the card moves into a modal <dialog> (top layer: above Home Assistant's header,
+  // sidebar and anything with a z-index), and the page asks the browser for full screen too.
   _setFullscreen(on) {
     const card = this.shadowRoot.querySelector("ha-card");
-    if (!card) return;
+    if (!card || on === !!this._fs) return;
     this._fs = on;
-    card.classList.toggle("fs", on);
     const doc = document;
     if (on) {
+      const dlg = doc.createElement("dialog");
+      dlg.className = "fs-dialog";
+      this.shadowRoot.appendChild(dlg);
+      dlg.appendChild(card);
+      dlg.addEventListener("cancel", (e) => {
+        e.preventDefault();
+        if (this._popup) this.closePopup();
+        else if (!(this._popupClosedAt > performance.now() - 300)) this._setFullscreen(false);
+      });
+      if (typeof dlg.showModal === "function") dlg.showModal();
+      else dlg.setAttribute("open", "");
+      this._fsDialog = dlg;
+      card.classList.add("fs");
       if (!this._fsBound) {
         this._fsBound = true;
         doc.addEventListener("fullscreenchange", () => {
-          if (this._fs && this._fsNative && doc.fullscreenElement !== this) {
+          if (this._fs && this._fsNative && !doc.fullscreenElement) {
             this._fsNative = false;
             this._setFullscreen(false);
           }
         });
-        doc.addEventListener("keydown", (e) => {
-          if (e.key === "Escape" && this._fs && !this._fsNative && !this._popup) this._setFullscreen(false);
-        });
       }
-      if (typeof this.requestFullscreen === "function" && !doc.fullscreenElement) {
-        this.requestFullscreen().then(() => {
+      const root = doc.documentElement;
+      if (!doc.fullscreenElement && typeof root.requestFullscreen === "function") {
+        root.requestFullscreen().then(() => {
           this._fsNative = true;
         }).catch(() => {
           this._fsNative = false;
         });
       }
-    } else if (this._fsNative && doc.fullscreenElement === this) {
-      this._fsNative = false;
-      doc.exitFullscreen().catch(() => {
+    } else {
+      card.classList.remove("fs");
+      const dlg = this._fsDialog;
+      this._fsDialog = null;
+      if (this._popup && dlg && dlg.contains(this._popup.host)) this.closePopup();
+      if (dlg) {
+        this.shadowRoot.insertBefore(card, dlg);
+        if (dlg.open && typeof dlg.close === "function") dlg.close();
+        dlg.remove();
+      }
+      if (this._fsNative && doc.fullscreenElement) doc.exitFullscreen().catch(() => {
       });
+      this._fsNative = false;
     }
     this._syncFullscreenButton();
     this._groupKey = null;
@@ -4434,6 +4521,7 @@ var FloorplanCard = class extends HTMLElement {
     });
   }
   fireMoreInfo(entityId) {
+    if (this._fs) this._setFullscreen(false);
     this.dispatchEvent(
       new CustomEvent("hass-more-info", { bubbles: true, composed: true, detail: { entityId } })
     );
@@ -4486,7 +4574,7 @@ var FloorplanCard = class extends HTMLElement {
     window.addEventListener("resize", place);
     window.addEventListener("scroll", place, true);
     const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(place) : null;
-    (this._fs ? this.shadowRoot : document.body).appendChild(host);
+    (this._fsDialog || document.body).appendChild(host);
     place();
     if (ro) ro.observe(dialog);
     this._popup = { host, content, anchor, onKey, onDown, place, ro };
@@ -4510,6 +4598,7 @@ var FloorplanCard = class extends HTMLElement {
     this.shadowRoot.querySelectorAll("path.room").forEach((p) => p.classList.toggle("vac-sel", set.has(p.dataset.roomId)));
   }
   closePopup() {
+    if (this._popup) this._popupClosedAt = performance.now();
     const p = this._popup;
     if (!p) return;
     document.removeEventListener("keydown", p.onKey);
@@ -4525,6 +4614,7 @@ var FloorplanCard = class extends HTMLElement {
     if (this._vb && this._config && this._viewState().mode === "3d") this._applyView();
   }
   disconnectedCallback() {
+    if (this._fs) this._setFullscreen(false);
     if (this._ro) this._ro.disconnect();
     this._disposeTwin();
     this.closePopup();
@@ -4533,10 +4623,23 @@ var FloorplanCard = class extends HTMLElement {
 if (!customElements.get("floorplan-card")) {
   console.info(`%c FLOORPLAN-CARD %c ${CARD_VERSION} `, "background:#4fa3ff;color:#fff;font-weight:600", "background:#232a33;color:#fff");
   customElements.define("floorplan-card", FloorplanCard);
+  class Floorplan3dCard extends FloorplanCard {
+    static getStubConfig() {
+      return { mode: "3d", entities: [] };
+    }
+    setConfig(config) {
+      super.setConfig({ mode: "3d", ...config });
+    }
+  }
+  customElements.define("floorplan-3d-card", Floorplan3dCard);
   window.customCards = window.customCards || [];
   window.customCards.push({
     type: "floorplan-card",
-    name: "Floorplan Card",
-    description: "Interaktywny plan mieszkania z klikalnymi encjami (Music Assistant, \u015Bwiat\u0142a, \u2026)"
+    name: "Floorplan Card \u2013 plan 2D",
+    description: "Plan mieszkania z Sweet Home 3D z klikalnymi encjami (Music Assistant, \u015Bwiat\u0142a, \u2026)"
+  }, {
+    type: "floorplan-3d-card",
+    name: "Floorplan Card \u2013 model 3D",
+    description: "Mieszkanie w 3D prosto z pliku Sweet Home 3D: pokoje, temperatury, \u015Bwiat\u0142a wed\u0142ug s\u0142o\u0144ca"
   });
 }

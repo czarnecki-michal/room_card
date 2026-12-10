@@ -31,6 +31,14 @@ export function setModel(config, path) {
   return next;
 }
 
+// What the card shows: '2d' (the plan), '3d' (the model), or 'both' (a 2D / 3D switch).
+export function setMode(config, mode) {
+  const next = clone(config);
+  if (mode === '2d' || mode === '3d') next.mode = mode;
+  else delete next.mode;
+  return next;
+}
+
 // Room names the user gave (they win over the names in the Sweet Home file).
 export function renameRoom(config, roomId, name) {
   const next = clone(config);
@@ -118,6 +126,12 @@ const STYLE = `
   .bar { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:12px; }
   .model { display:flex; flex-direction:column; gap:4px; flex:1; min-width:240px; font-size:.85rem; }
   .model b { font-weight:500; }
+  .modes { display:flex; gap:6px; flex-wrap:wrap; margin:4px 0 10px; }
+  .modes button { flex:1; min-width:120px; padding:10px 12px; border-radius:12px; cursor:pointer; font:inherit; text-align:left;
+                  border:1px solid rgba(255,255,255,.15); background: rgba(255,255,255,.04); color:inherit; }
+  .modes button b { display:block; font-weight:600; }
+  .modes button span { font-size:.78rem; opacity:.65; }
+  .modes button.on { border-color: var(--primary-color, #4fa3ff); background: rgba(79,163,255,.14); }
   .shrink { display:inline-flex; align-items:center; gap:6px; padding:5px 12px; border-radius:16px; cursor:pointer;
             background: rgba(255,255,255,.1); font-size:.85rem; }
   .shrink input { display:none; }
@@ -259,6 +273,11 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-card-ed
             <input type="text" class="opt-model" value="${escapeHtml(model || '')}" placeholder="homeassistant/www/mieszkanie.sh3d"></label>
           <span class="ver">v${CARD_VERSION}</span>
         </div>
+        <div class="modes">${[
+          ['2d', 'Plan 2D', 'Widok z góry, ikony urządzeń'],
+          ['3d', 'Model 3D', 'Mieszkanie w 3D, pokoje i światło dnia'],
+          ['both', '2D + 3D', 'Plan z przełącznikiem na 3D'],
+        ].map(([m, t, d]) => `<button class="mode${(cfg.mode || 'both') === m ? ' on' : ''}" data-mode="${m}"><b>${t}</b><span>${d}</span></button>`).join('')}</div>
         <p class="hint">W dodatku File editor wrzuć plik do folderu <b>homeassistant/www/</b> (ikona folderu → www → Upload)
           i wpisz tu jego ścieżkę albo samą nazwę. Z tego pliku karta rysuje plan 2D i bliźniaka 3D; po zmianie modelu
           w Sweet Home wystarczy podmienić plik.</p>
@@ -334,6 +353,9 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-card-ed
 
     _bind() {
       const root = this.shadowRoot;
+      root.querySelectorAll('.modes .mode').forEach((b) => b.addEventListener('click', () => {
+        this._fire(setMode(this._config, b.dataset.mode));
+      }));
       root.querySelector('.shrink-file').addEventListener('change', (e) => this._shrink(e.target.files[0]));
       root.querySelector('.opt-model').addEventListener('change', (e) => {
         this._fire(setModel(this._config, e.target.value), false);

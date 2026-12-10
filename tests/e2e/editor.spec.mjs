@@ -82,6 +82,15 @@ sys.stdout.buffer.write(b.getvalue())
     assert.ok(size < big.length / 5, `${big.length} -> ${size}`);
     assert.match(await ed('.shrink-status').innerText(), /MB → .*MB.*homeassistant\/www/);
   });
+  await check('the card kind is chosen in the editor: 2D, 3D or both', async () => {
+    assert.equal(await ed('.modes .mode.on').getAttribute('data-mode'), '2d', 'a new card from "Add card" is 2D');
+    await ed('.modes .mode[data-mode="3d"]').click();
+    assert.equal((await last()).mode, '3d');
+    await ed('.modes .mode[data-mode="both"]').click();
+    assert.equal('mode' in (await last()), false);
+    await ed('.modes .mode[data-mode="2d"]').click();
+    assert.equal((await last()).mode, '2d');
+  });
   await check('a file that is not Sweet Home shows an error', async () => {
     await setModel('homeassistant/www/zly.sh3d');
     await ed('.error').waitFor();

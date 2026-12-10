@@ -95,7 +95,7 @@ const CARD_STYLE = `
   .badge.cluster.open { background:rgba(32,39,48,.95); color:#e6e9ee; }
   .badge.cluster.open .cnt { transform:scale(0); opacity:0; }
   .badge.cluster.open ha-icon { transform: rotate(90deg); }
-  .sel-toggle { position:absolute; top:8px; right:8px; width:36px; height:36px; border-radius:10px; cursor:pointer;
+  .sel-toggle { width:36px; height:36px; border-radius:10px; cursor:pointer;
                 border:1px solid rgba(255,255,255,.14); background:rgba(32,39,48,.88); color:#aab4c0;
                 display:flex; align-items:center; justify-content:center; --mdc-icon-size:20px; }
   .stage.selecting .sel-toggle { background: #ffd166; color:#1b2027; }
@@ -113,7 +113,21 @@ const CARD_STYLE = `
                         border:2px solid var(--primary-color, #4fa3ff); animation: fp-pulse 1.8s ease-out infinite; }
   @keyframes fp-pulse { from { transform:scale(1); opacity:.9; } to { transform:scale(1.9); opacity:0; } }
   .scene { position:relative; width:100%; }
-  .view-ctl { position:absolute; top:8px; left:8px; display:flex; gap:6px; z-index:2; }
+  /* One toolbar row that wraps on a narrow card: view controls left, full screen / selection right. */
+  .stage { container-type:inline-size; }
+  .topbar { position:absolute; top:8px; left:8px; right:8px; display:flex; align-items:flex-start; gap:6px; z-index:2;
+            pointer-events:none; }
+  .topbar button, .topbar input, .topbar .v3d { pointer-events:auto; }
+  .view-ctl { display:flex; flex-wrap:wrap; gap:6px; flex:1 1 auto; min-width:0; align-items:center; }
+  .ctl-right { display:flex; gap:6px; flex:none; margin-left:auto; }
+  .view-ctl .v3d { flex-wrap:wrap; align-items:center; }
+  .lv .sm, .v-back .sm { display:none; }
+  @container (max-width: 560px) {
+    .lv .lg, .v-back .lg { display:none; }
+    .lv .sm, .v-back .sm { display:inline; }
+    .v-light input { width:54px; }
+    .view-ctl .v3d button { padding:5px 6px; }
+  }
   .view-ctl .v3d { display:none; gap:4px; padding:3px; border-radius:12px; background:rgba(24,29,36,.85); }
   .stage.istwin .view-ctl .v3d { display:flex; }
   /* Digital twin: the three.js canvas under the badges, which follow the projected points. */
@@ -141,10 +155,15 @@ const CARD_STYLE = `
   .v-light input { width:80px; accent-color: var(--primary-color, #4fa3ff); }
   .v-light .v-light-auto.on { background: var(--primary-color, #4fa3ff); color:#fff; }
   /* Full screen: the card fills the screen (native fullscreen where the browser allows it). */
-  .fs-btn { position:absolute; top:8px; right:52px; width:36px; height:36px; border-radius:10px; cursor:pointer; z-index:2;
+  .fs-btn { width:36px; height:36px; border-radius:10px; cursor:pointer;
             border:1px solid rgba(255,255,255,.14); background:rgba(32,39,48,.88); color:#cfd6de; padding:0;
             display:flex; align-items:center; justify-content:center; font-size:17px; line-height:1; }
-  ha-card.fs { position:fixed; inset:0; z-index:8; border-radius:0; display:flex; flex-direction:column; margin:0; }
+  /* Full screen: the card moves into a modal <dialog> (the browser's top layer, above everything
+     Home Assistant draws); its popups open inside it. */
+  .fs-dialog { padding:0; border:0; margin:0; width:100vw; height:100vh; height:100dvh; max-width:100vw; max-height:100vh;
+               max-height:100dvh; background: var(--ha-card-background, #1b2027); color:inherit; overflow:hidden; }
+  .fs-dialog::backdrop { background:#000; }
+  ha-card.fs { height:100%; border-radius:0; display:flex; flex-direction:column; margin:0; }
   ha-card.fs .stage { flex:1; min-height:0; aspect-ratio:auto; overflow:hidden; container-type:size; }
   ha-card.fs .stage:not(.istwin) .scene { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
                                           width:min(100cqw, calc(100cqh * var(--plan-ar, 1))); }
@@ -210,7 +229,7 @@ class FloorplanCard extends HTMLElement {
   }
 
   static getStubConfig() {
-    return { entities: [] };
+    return { mode: '2d', entities: [] };
   }
 
   setConfig(config) {
@@ -264,7 +283,13 @@ class FloorplanCard extends HTMLElement {
     this.shadowRoot.innerHTML = `<style>${CARD_STYLE}</style><ha-card><div class="stage"></div><div class="mini"></div></ha-card>`;
     this._miniKey = null;
     const card = this.shadowRoot.querySelector('ha-card');
-    card.classList.toggle('fs', !!this._fs);
+    if (this._fs) {
+      // The view is rebuilt from scratch: leave full screen with it.
+      this._fs = false;
+      this._fsDialog = null;
+      if (this._fsNative && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+      this._fsNative = false;
+    }
     const fail = (msg) => {
       if (this._sourceKey(this._config) !== key) return;
       card.innerHTML = `<div class="error">${escapeHtml(msg)}</div>`;
@@ -298,6 +323,10 @@ class FloorplanCard extends HTMLElement {
       }
     } else {
       card.innerHTML = '<div class="empty">Podaj w edytorze karty plik modelu Sweet Home 3D (.sh3d).</div>';
+      return;
+    }
+    if (config.mode === '3d' && !model) {
+      card.innerHTML = '<div class="empty">Karta 3D potrzebuje pliku modelu Sweet Home 3D (.sh3d): podaj go w edytorze karty.</div>';
       return;
     }
     if (this._sourceKey(this._config) !== key) return; // config changed meanwhile
@@ -386,8 +415,16 @@ class FloorplanCard extends HTMLElement {
         light: typeof saved.light === 'number' ? saved.light : null,
       };
     }
+    const kind = this._cardMode();
+    if (kind !== 'both') this._view.mode = kind; // a 2D card or a 3D card
     if (this._view.mode === '3d' && !this._model) this._view.mode = '2d';
     return this._view;
+  }
+
+  // What this card shows: '2d', '3d', or 'both' (older configs: a 2D/3D switch).
+  _cardMode() {
+    const m = this._config && this._config.mode;
+    return m === '2d' || m === '3d' ? m : 'both';
   }
 
   _saveView() {
@@ -399,25 +436,35 @@ class FloorplanCard extends HTMLElement {
     // The 3D view gets at least a 5:4 frame.
     stage.style.setProperty('--ar', `${Math.max(vb.w / vb.h, 1.25).toFixed(3)}`);
     stage.style.setProperty('--plan-ar', `${(vb.w / vb.h).toFixed(4)}`);
+    const topbar = document.createElement('div');
+    topbar.className = 'topbar';
+    const right = document.createElement('div');
+    right.className = 'ctl-right';
     const fsBtn = document.createElement('button');
     fsBtn.className = 'fs-btn';
-    stage.appendChild(fsBtn);
     fsBtn.addEventListener('click', () => this._setFullscreen(!this._fs));
-    this._syncFullscreenButton();
+    right.appendChild(fsBtn);
+    const sel = stage.querySelector('.sel-toggle');
+    if (sel) right.appendChild(sel);
     const ctl = document.createElement('div');
     ctl.className = 'view-ctl';
     // 3D is the twin built from the Sweet Home file; without the file there is only the plan.
-    ctl.innerHTML = this._model ? `<button class="v-mode" title="Widok 2D / 3D"></button>
+    const kind = this._cardMode();
+    const has3d = !!this._model && kind !== '2d';
+    const bars = { high: '▇', medium: '▅', low: '▂' };
+    ctl.innerHTML = has3d ? `${kind === 'both' ? '<button class="v-mode" title="Widok 2D / 3D"></button>' : ''}
       <span class="v3d">${Object.keys(WALL_LEVELS)
-        .map((l) => `<button class="v-level" data-level="${l}" title="Ściany: ${LEVEL_NAMES[l].toLowerCase()}">${LEVEL_NAMES[l]}</button>`)
+        .map((l) => `<button class="v-level lv" data-level="${l}" title="Ściany: ${LEVEL_NAMES[l].toLowerCase()}"><span class="lg">${LEVEL_NAMES[l]}</span><span class="sm">${bars[l]}</span></button>`)
         .join('')}
         <button class="v-rot" data-dir="-1" title="Obróć w lewo">⟲</button><button class="v-rot" data-dir="1" title="Obróć w prawo">⟳</button>
         <span class="v-light" title="Jasność dzienna (Auto: według słońca)">☀<input type="range" class="v-light-range" min="0" max="100" step="1">
           <button class="v-light-auto">Auto</button></span></span>
-        <button class="v-back" title="Pokaż całe mieszkanie">← Mieszkanie</button>` : '';
-    stage.appendChild(ctl);
-    if (this._model) {
-      ctl.querySelector('.v-mode').addEventListener('click', () => {
+        <button class="v-back" title="Pokaż całe mieszkanie">←<span class="lg"> Mieszkanie</span></button>` : '';
+    topbar.append(ctl, right);
+    stage.appendChild(topbar);
+    this._syncFullscreenButton();
+    if (has3d) {
+      if (kind === 'both') ctl.querySelector('.v-mode').addEventListener('click', () => {
         const v = this._viewState();
         v.mode = v.mode === '2d' ? '3d' : '2d';
         this._saveView();
@@ -629,32 +676,53 @@ class FloorplanCard extends HTMLElement {
     t.api.setDaylight(d);
   }
 
-  // Full screen: native where the browser allows it, otherwise the card covers the window.
+  // Full screen: the card moves into a modal <dialog> (top layer: above Home Assistant's header,
+  // sidebar and anything with a z-index), and the page asks the browser for full screen too.
   _setFullscreen(on) {
     const card = this.shadowRoot.querySelector('ha-card');
-    if (!card) return;
+    if (!card || on === !!this._fs) return;
     this._fs = on;
-    card.classList.toggle('fs', on);
     const doc = document;
     if (on) {
+      const dlg = doc.createElement('dialog');
+      dlg.className = 'fs-dialog';
+      this.shadowRoot.appendChild(dlg);
+      dlg.appendChild(card);
+      dlg.addEventListener('cancel', (e) => {
+        e.preventDefault(); // Esc: close a popup first, then full screen
+        if (this._popup) this.closePopup();
+        else if (!(this._popupClosedAt > performance.now() - 300)) this._setFullscreen(false);
+      });
+      if (typeof dlg.showModal === 'function') dlg.showModal();
+      else dlg.setAttribute('open', '');
+      this._fsDialog = dlg;
+      card.classList.add('fs');
       if (!this._fsBound) {
         this._fsBound = true;
         doc.addEventListener('fullscreenchange', () => {
-          if (this._fs && this._fsNative && doc.fullscreenElement !== this) {
+          if (this._fs && this._fsNative && !doc.fullscreenElement) {
             this._fsNative = false;
             this._setFullscreen(false);
           }
         });
-        doc.addEventListener('keydown', (e) => {
-          if (e.key === 'Escape' && this._fs && !this._fsNative && !this._popup) this._setFullscreen(false);
-        });
       }
-      if (typeof this.requestFullscreen === 'function' && !doc.fullscreenElement) {
-        this.requestFullscreen().then(() => { this._fsNative = true; }).catch(() => { this._fsNative = false; });
+      // The whole page, not the card: Home Assistant's own dialogs keep working.
+      const root = doc.documentElement;
+      if (!doc.fullscreenElement && typeof root.requestFullscreen === 'function') {
+        root.requestFullscreen().then(() => { this._fsNative = true; }).catch(() => { this._fsNative = false; });
       }
-    } else if (this._fsNative && doc.fullscreenElement === this) {
+    } else {
+      card.classList.remove('fs');
+      const dlg = this._fsDialog;
+      this._fsDialog = null;
+      if (this._popup && dlg && dlg.contains(this._popup.host)) this.closePopup();
+      if (dlg) {
+        this.shadowRoot.insertBefore(card, dlg);
+        if (dlg.open && typeof dlg.close === 'function') dlg.close();
+        dlg.remove();
+      }
+      if (this._fsNative && doc.fullscreenElement) doc.exitFullscreen().catch(() => {});
       this._fsNative = false;
-      doc.exitFullscreen().catch(() => {});
     }
     this._syncFullscreenButton();
     this._groupKey = null;
@@ -1135,6 +1203,8 @@ class FloorplanCard extends HTMLElement {
   }
 
   fireMoreInfo(entityId) {
+    // Home Assistant's dialog opens outside the card: leave full screen so it can be used.
+    if (this._fs) this._setFullscreen(false);
     this.dispatchEvent(
       new CustomEvent('hass-more-info', { bubbles: true, composed: true, detail: { entityId } }),
     );
@@ -1189,8 +1259,8 @@ class FloorplanCard extends HTMLElement {
     window.addEventListener('resize', place);
     window.addEventListener('scroll', place, true);
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(place) : null;
-    // In native full screen only the card is drawn: the popup goes inside it.
-    (this._fs ? this.shadowRoot : document.body).appendChild(host);
+    // In full screen the card is a modal dialog: its popups must open inside it.
+    (this._fsDialog || document.body).appendChild(host);
     place();
     if (ro) ro.observe(dialog);
     this._popup = { host, content, anchor, onKey, onDown, place, ro };
@@ -1219,6 +1289,7 @@ class FloorplanCard extends HTMLElement {
   }
 
   closePopup() {
+    if (this._popup) this._popupClosedAt = performance.now();
     const p = this._popup;
     if (!p) return;
     document.removeEventListener('keydown', p.onKey);
@@ -1237,6 +1308,7 @@ class FloorplanCard extends HTMLElement {
   }
 
   disconnectedCallback() {
+    if (this._fs) this._setFullscreen(false);
     if (this._ro) this._ro.disconnect();
     this._disposeTwin();
     this.closePopup();
@@ -1246,10 +1318,25 @@ class FloorplanCard extends HTMLElement {
 if (!customElements.get('floorplan-card')) {
   console.info(`%c FLOORPLAN-CARD %c ${CARD_VERSION} `, 'background:#4fa3ff;color:#fff;font-weight:600', 'background:#232a33;color:#fff');
   customElements.define('floorplan-card', FloorplanCard);
+  // The same card set up as 3D: one entry each in "Add card".
+  class Floorplan3dCard extends FloorplanCard {
+    static getStubConfig() {
+      return { mode: '3d', entities: [] };
+    }
+
+    setConfig(config) {
+      super.setConfig({ mode: '3d', ...config });
+    }
+  }
+  customElements.define('floorplan-3d-card', Floorplan3dCard);
   window.customCards = window.customCards || [];
   window.customCards.push({
     type: 'floorplan-card',
-    name: 'Floorplan Card',
-    description: 'Interaktywny plan mieszkania z klikalnymi encjami (Music Assistant, światła, …)',
+    name: 'Floorplan Card – plan 2D',
+    description: 'Plan mieszkania z Sweet Home 3D z klikalnymi encjami (Music Assistant, światła, …)',
+  }, {
+    type: 'floorplan-3d-card',
+    name: 'Floorplan Card – model 3D',
+    description: 'Mieszkanie w 3D prosto z pliku Sweet Home 3D: pokoje, temperatury, światła według słońca',
   });
 }

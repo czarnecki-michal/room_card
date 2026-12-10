@@ -83,3 +83,12 @@ test('setRoomTemperature links and unlinks a room sensor', () => {
   const none = setRoomTemperature(one, 'r1', '');
   assert.equal('room_temperatures' in none, false);
 });
+
+test('setMode picks a 2D card, a 3D card or both', async () => {
+  const { setMode } = await import('../../www/floorplan/floorplan-card-editor.js');
+  const cfg = { entities: [] };
+  assert.equal(setMode(cfg, '3d').mode, '3d');
+  assert.equal(setMode(cfg, '2d').mode, '2d');
+  assert.equal('mode' in setMode({ ...cfg, mode: '3d' }, 'both'), false);
+  assert.equal(cfg.mode, undefined);
+});

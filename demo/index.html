@@ -51,6 +51,7 @@
         r2: 'sensor.smartmi_temperature',
       },
       // ?model=/file.sh3d: plan and 3D twin from a Sweet Home file (instead of plan.json).
+      ...(params.get('mode') ? { mode: params.get('mode') } : {}),
       ...(params.get('model') ? {
         model: params.get('model'),
         // The test model's rooms have no names in Sweet Home: name them like the user does in the editor.
