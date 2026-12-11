@@ -409,7 +409,7 @@ var init_registry = __esm({
 var CARD_VERSION;
 var init_version = __esm({
   "www/floorplan/version.js"() {
-    CARD_VERSION = "0.12.3";
+    CARD_VERSION = "0.13.0";
   }
 });
 
@@ -1261,7 +1261,7 @@ var init_popup_style = __esm({
 // www/floorplan/modules/hero.js
 function heroHtml(ring, facts = []) {
   const v = ring.value === null || ring.value === void 0 ? 0 : Math.max(0, Math.min(1, ring.value));
-  const fx = ring.fx ? `<div class="fx ${ring.fx === "bubbles" ? "bubbles" : ring.fx === "drops" ? "drops" : ""}">${"<i></i>".repeat(5)}</div>` : "";
+  const fx = ring.fx ? `<div class="fx ${ring.fx === "bubbles" ? "bubbles" : ring.fx === "drops" ? "drops" : ring.fx === "snow" ? "snow" : ""}">${"<i></i>".repeat(5)}</div>` : "";
   const water = typeof ring.water === "number" ? `<div class="water" style="--lvl:${Math.round(Math.max(0, Math.min(1, ring.water)) * 100)}%"><i></i></div>` : "";
   return `<div class="hero">
     <div class="ring ${ring.live ? "live" : ""}" style="--ring:${escapeHtml(ring.color || "#4fa3ff")}">
@@ -1338,6 +1338,10 @@ var init_hero = __esm({
           opacity:0; animation: hero-rise 2.8s linear infinite; }
   .fx.bubbles i { width:8px; height:8px; background:none; border:1.5px solid var(--ring, #4fa3ff); }
   .fx.drops i { width:4px; height:7px; border-radius:50% 50% 50% 50% / 60% 60% 40% 40%; }
+  .fx.snow i { top:-8px; bottom:auto; width:6px; height:6px; background:#e0f2fe; box-shadow:0 0 6px var(--ring, #4fa3ff);
+               animation-name: hero-fall; animation-duration:3.2s; }
+  @keyframes hero-fall { 0% { transform: translate(0, 0) scale(.6); opacity:0; } 20% { opacity:.85; }
+                         100% { transform: translate(8px, 96px) scale(1); opacity:0; } }
   .fx i:nth-child(1) { left:22%; animation-delay:0s; }
   .fx i:nth-child(2) { left:42%; animation-delay:.7s; }
   .fx i:nth-child(3) { left:62%; animation-delay:1.4s; }
@@ -3529,8 +3533,53 @@ init_vacuum();
 init_registry();
 init_plan_render();
 init_popup_style();
+init_hero();
 var MODE_NAMES = { off: "Wy\u0142.", heat: "Grzanie", auto: "Auto", heat_cool: "Auto", cool: "Ch\u0142odzenie", dry: "Osuszanie", fan_only: "Wentylator" };
+var FAN_NAMES = {
+  auto: "Auto",
+  low: "Niski",
+  middle: "\u015Aredni",
+  medium: "\u015Aredni",
+  mid: "\u015Aredni",
+  high: "Wysoki",
+  strong: "Mocny",
+  turbo: "Turbo",
+  quiet: "Cichy",
+  mute: "Cichy",
+  silent: "Cichy",
+  sleep: "Sen",
+  focus: "Skupiony",
+  diffuse: "Rozproszony"
+};
+var SWING_NAMES = { off: "Wy\u0142.", on: "W\u0142.", vertical: "Pion", horizontal: "Poziom", both: "Pion + poziom" };
+var MODE_ICONS = {
+  off: "mdi:power",
+  heat: "mdi:fire",
+  cool: "mdi:snowflake",
+  dry: "mdi:water-percent",
+  fan_only: "mdi:fan",
+  auto: "mdi:thermostat-auto",
+  heat_cool: "mdi:sun-snowflake-variant"
+};
+var ACTIONS = {
+  cooling: { color: "#38bdf8", icon: "mdi:snowflake", text: "\u2744 Ch\u0142odzi", fx: "snow" },
+  heating: { color: "rgb(255,120,60)", icon: "mdi:fire", text: "\u{1F525} Grzeje", fx: null },
+  drying: { color: "#2dd4bf", icon: "mdi:water-percent", text: "\u{1F4A7} Osusza", fx: "drops" },
+  fan: { color: "#a5b4fc", icon: "mdi:fan", text: "\u{1F300} Wentyluje", fx: "air" }
+};
+var fanName = (m) => FAN_NAMES[String(m).toLowerCase()] || m;
 var PRESET_NAMES = { eco: "Eco", comfort: "Komfort", away: "Poza domem", home: "W domu", sleep: "Sen", boost: "Boost", none: "Brak" };
+function isAirConditioner(stateObj) {
+  const modes = stateObj && stateObj.attributes && stateObj.attributes.hvac_modes || [];
+  return modes.some((m) => m === "cool" || m === "dry" || m === "fan_only");
+}
+function acAction(stateObj) {
+  if (!stateObj || ["off", "unavailable", "unknown"].includes(stateObj.state)) return null;
+  const act = stateObj.attributes.hvac_action;
+  if (act === "idle" || act === "off") return null;
+  if (act === "cooling" || act === "heating" || act === "drying" || act === "fan") return act;
+  return { cool: "cooling", heat: "heating", dry: "drying", fan_only: "fan" }[stateObj.state] || (act === "preheating" ? "heating" : "fan");
+}
 function climateInfo(stateObj) {
   const a = stateObj && stateObj.attributes || {};
   return {
@@ -3543,7 +3592,14 @@ function climateInfo(stateObj) {
     min: typeof a.min_temp === "number" ? a.min_temp : 5,
     max: typeof a.max_temp === "number" ? a.max_temp : 30,
     presets: a.preset_modes || [],
-    preset: a.preset_mode || null
+    preset: a.preset_mode || null,
+    ac: isAirConditioner(stateObj),
+    action: isAirConditioner(stateObj) ? acAction(stateObj) : null,
+    fanModes: a.fan_modes || [],
+    fanMode: a.fan_mode || null,
+    swingModes: a.swing_modes || [],
+    swing: a.swing_mode || null,
+    humidity: typeof a.current_humidity === "number" ? a.current_humidity : null
   };
 }
 function stepTarget(info, target, dir) {
@@ -3555,6 +3611,18 @@ var climateModule = {
   badge(stateObj, conf) {
     if (!stateObj) return { icon: "mdi:help", active: false, pulse: false, unavailable: true };
     const info = climateInfo(stateObj);
+    if (info.ac) {
+      const act = info.action && ACTIONS[info.action];
+      return {
+        icon: conf.icon || "mdi:air-conditioner",
+        active: !!act,
+        pulse: false,
+        unavailable: stateObj.state === "unavailable",
+        flat: true,
+        color: act ? act.color : null,
+        anim: act ? "ac" : null
+      };
+    }
     return {
       icon: conf.icon || "mdi:radiator",
       active: info.heating,
@@ -3572,7 +3640,7 @@ var climateModule = {
   }
 };
 registerModule("climate", climateModule);
-var STYLE4 = BASE_STYLE + `
+var STYLE4 = BASE_STYLE + HERO_STYLE + `
   :host { --accent: rgb(255,120,60); }
   .temps { display:flex; align-items:center; justify-content:space-between; margin-top:14px; gap:10px; }
   .cur { font-size:.8rem; opacity:.7; }
@@ -3585,6 +3653,9 @@ var STYLE4 = BASE_STYLE + `
   .target { font-size:2rem; font-weight:300; min-width:3.2ch; text-align:center; }
   .heating { color: var(--accent); }
   .action { font-size:.8rem; margin-top:2px; }
+  .action.ac { color: var(--accent); }
+  .chips button ha-icon { --mdc-icon-size:16px; margin-right:4px; vertical-align:-3px; }
+  .ac .set { justify-content:center; width:100%; margin-top:6px; }
 `;
 if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-climate-popup")) {
   class FloorplanClimatePopup extends HTMLElement {
@@ -3609,7 +3680,8 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-climate
       this._key = key;
       this.toggleAttribute("data-off", info.mode === "off");
       const name = this.conf.name || st && st.attributes.friendly_name || this.conf.entity;
-      this.shadowRoot.innerHTML = `<style>${STYLE4}</style>
+      if (info.ac) this._renderAc(st, info, shown, name);
+      else this.shadowRoot.innerHTML = `<style>${STYLE4}</style>
         <div class="head"><h2>${escapeHtml(name)}
           <div class="sub action ${info.heating ? "heating" : ""}">${info.heating ? "\u{1F525} Grzeje" : info.mode === "off" ? "Wy\u0142\u0105czony" : "Nie grzeje"}</div></h2>
           <button class="power ${info.mode !== "off" && info.mode !== "unavailable" ? "on" : ""}" aria-label="W\u0142\u0105cz / wy\u0142\u0105cz"></button></div>
@@ -3642,6 +3714,46 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-climate
       root.querySelector(".power").addEventListener("click", () => this._call(info.mode === "off" ? "turn_on" : "turn_off"));
       root.querySelectorAll("button[data-mode]").forEach((b) => b.addEventListener("click", () => this._call("set_hvac_mode", { hvac_mode: b.dataset.mode })));
       root.querySelectorAll("button[data-preset]").forEach((b) => b.addEventListener("click", () => this._call("set_preset_mode", { preset_mode: b.dataset.preset })));
+      root.querySelectorAll("button[data-fan]").forEach((b) => b.addEventListener("click", () => this._call("set_fan_mode", { fan_mode: b.dataset.fan })));
+      root.querySelectorAll("button[data-swing]").forEach((b) => b.addEventListener("click", () => this._call("set_swing_mode", { swing_mode: b.dataset.swing })));
+    }
+    // Air conditioner: the room temperature in a ring (snow falling while it cools), target −/+,
+    // modes with icons, fan speed and swing.
+    _renderAc(st, info, shown, name) {
+      const act = info.action ? ACTIONS[info.action] : null;
+      const on = info.mode !== "off" && info.mode !== "unavailable";
+      this.style.setProperty("--accent", act ? act.color : "#38bdf8");
+      const sub = !st || info.mode === "unavailable" ? "Niedost\u0119pna" : !on ? "Wy\u0142\u0105czona" : act ? act.text : "Czeka";
+      const span = info.max - info.min || 1;
+      const ring = {
+        value: info.current === null ? 0 : (info.current - info.min) / span,
+        big: info.current === null ? "\u2013" : String(Math.round(info.current * 10) / 10).replace(".", ","),
+        unit: "\xB0",
+        caption: "w pokoju",
+        color: act ? act.color : "#64748b",
+        live: !!act,
+        fx: act ? act.fx : null,
+        icon: act ? act.icon : MODE_ICONS[info.mode] || "mdi:air-conditioner"
+      };
+      const facts = [
+        { icon: MODE_ICONS[info.mode] || "mdi:tune-variant", name: "Tryb", value: on ? MODE_NAMES[info.mode] || info.mode : "wy\u0142." },
+        info.fanMode ? { icon: "mdi:fan", name: "Nawiew", value: fanName(info.fanMode) } : null,
+        info.swing && info.swingModes.length ? { icon: "mdi:arrow-oscillating", name: "Swing", value: SWING_NAMES[info.swing] || info.swing } : null,
+        info.humidity !== null ? { icon: "mdi:water-percent", name: "Wilgotno\u015B\u0107", value: `${Math.round(info.humidity)}%` } : null
+      ];
+      const chips = (list, attr, current, label, names, icons) => list.length ? `<div class="label">${label}</div><div class="chips">${list.map((m) => `<button data-${attr}="${escapeHtml(m)}" class="${on && m === current ? "on" : ""}">${icons && icons[m] ? `<ha-icon icon="${icons[m]}"></ha-icon>` : ""}${escapeHtml(names(m))}</button>`).join("")}</div>` : "";
+      this.shadowRoot.innerHTML = `<style>${STYLE4}</style>
+        <div class="head"><h2>${escapeHtml(name)}<div class="sub action ac">${escapeHtml(sub)}</div></h2>
+          <button class="power ${on ? "on" : ""}" aria-label="W\u0142\u0105cz / wy\u0142\u0105cz"></button></div>
+        ${heroHtml(ring, facts)}
+        ${info.target === null ? "" : `<div class="temps ac"><div class="set">
+          <button class="minus" aria-label="Zmniejsz">\u2212</button>
+          <span class="target">${fmt(shown)}</span>
+          <button class="plus" aria-label="Zwi\u0119ksz">+</button></div></div>`}
+        ${chips(info.modes.filter((m) => m !== "off"), "mode", info.mode, "Tryb", (m) => MODE_NAMES[m] || m, MODE_ICONS)}
+        ${chips(info.fanModes, "fan", info.fanMode, "Nawiew", fanName)}
+        ${chips(info.swingModes, "swing", info.swing, "Swing", (m) => SWING_NAMES[m] || m)}
+        ${chips(info.presets, "preset", info.preset, "Preset", (p) => PRESET_NAMES[p] || p)}`;
     }
   }
   customElements.define("floorplan-climate-popup", FloorplanClimatePopup);
@@ -4241,6 +4353,14 @@ var CARD_STYLE = `
   /* A tag that would cover a bigger room's tag gives way (the room stays tappable on its floor). */
   .stage.istwin .rlabel.crowded { visibility:hidden; }
   .badge.anim-spin ha-icon { animation: fp-spin 1.4s linear infinite; }
+  /* Air conditioner at work: waves of air blowing down from the icon, in the colour of what it does. */
+  .badge.anim-ac::before, .badge.anim-ac::after { content:''; position:absolute; left:50%; top:calc(100% - 6px); width:24px; height:9px;
+                margin-left:-12px; border:2px solid transparent; border-bottom-color: var(--on-color, #38bdf8);
+                border-radius:0 0 50% 50% / 0 0 100% 100%; opacity:0; pointer-events:none; animation: fp-breeze 1.8s ease-out infinite; }
+  .badge.anim-ac::after { animation-delay:.9s; }
+  @keyframes fp-breeze { 0% { transform: translateY(-4px) scaleX(.55); opacity:0; } 25% { opacity:.95; }
+                         100% { transform: translateY(11px) scaleX(1.35); opacity:0; } }
+  @media (prefers-reduced-motion: reduce) { .badge.anim-ac::before, .badge.anim-ac::after { animation:none; } }
   .badge.anim-clean ha-icon { animation: fp-wiggle 1.1s ease-in-out infinite; }
   .badge.anim-clean::before { content:''; position:absolute; inset:-6px; border-radius:50%;
                 border:2px dashed var(--primary-color, #4fa3ff); animation: fp-spin 4s linear infinite; }
@@ -5180,6 +5300,7 @@ var FloorplanCard = class extends HTMLElement {
       btn.classList.toggle("colored", !!(b.active && b.color));
       btn.classList.toggle("anim-clean", b.anim === "clean");
       btn.classList.toggle("anim-spin", b.anim === "spin");
+      btn.classList.toggle("anim-ac", b.anim === "ac");
       btn.classList.toggle("flat", !!b.flat);
       btn.classList.toggle("selected", !!this._selected && this._selected.has(conf.entity));
       let lbl = btn.querySelector(".lbl");

@@ -17,6 +17,8 @@ Klik w ikonę otwiera popup dopasowany do rodzaju urządzenia.
   - głośniki (Music Assistant): teraz gra, głośność, playlisty, grupowanie;
     do tego mini player pod planem;
   - odkurzacz (Roborock): sterowanie i sprzątanie wybranych pokoi;
+  - klimatyzacja (np. Tuya): tryby, temperatura, nawiew i swing, a ikona
+    „dmucha” powietrzem w kolorze trybu, gdy klimatyzacja pracuje;
   - termostaty, oczyszczacze, nawilżacze;
   - AGD Home Connect (zmywarka, pralka): postęp programu i start zdalny.
 

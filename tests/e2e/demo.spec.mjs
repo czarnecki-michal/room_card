@@ -89,7 +89,7 @@ try {
     });
     assert.deepEqual(bad, []);
   });
-  await check('11 badges', async () => assert.equal(await card(page, 'button.badge').count(), 11));
+  await check('12 badges', async () => assert.equal(await card(page, 'button.badge').count(), 12));
   await check('glow is soft', async () => {
     const op = Number(await card(page, 'circle.glow[data-entity="light.salon"]').getAttribute('opacity'));
     assert.ok(op > 0.1 && op <= 0.4, `opacity ${op}`);
@@ -103,6 +103,35 @@ try {
     assert.equal(await card(page, 'circle.glow[data-entity^="climate."]').count(), 0);
     const idle = card(page, 'button.badge[data-entity="climate.sypialnia"]');
     assert.equal(await idle.evaluate((x) => x.classList.contains('colored')), false);
+  });
+  await check('air conditioner (Tuya): air blows from the icon while it cools; popup: modes, fan, swing', async () => {
+    const b = card(page, 'button.badge[data-entity="climate.klima"]');
+    assert.ok(await b.evaluate((x) => x.classList.contains('anim-ac') && x.classList.contains('colored')));
+    assert.equal(await b.evaluate((x) => getComputedStyle(x, '::before').animationName), 'fp-breeze');
+    assert.equal(await b.locator('ha-icon').getAttribute('icon'), 'mdi:air-conditioner');
+    await b.click();
+    assert.match(await popup(page, '.sub').innerText(), /Chłodzi/);
+    assert.equal(await popup(page, '.ring .big').innerText(), '25,5°');
+    assert.equal(await popup(page, '.fx.snow i').count(), 5);
+    await popup(page, 'button[data-fan="high"]').click();
+    let calls = await page.evaluate(() => window.__calls);
+    assert.deepEqual(calls.at(-1).slice(0, 3), ['climate', 'set_fan_mode', { entity_id: 'climate.klima', fan_mode: 'high' }]);
+    await popup(page, 'button[data-swing="off"]').click();
+    calls = await page.evaluate(() => window.__calls);
+    assert.deepEqual(calls.at(-1).slice(0, 3), ['climate', 'set_swing_mode', { entity_id: 'climate.klima', swing_mode: 'off' }]);
+    await popup(page, 'button[data-mode="dry"]').click();
+    assert.match(await popup(page, '.sub').innerText(), /Osusza/);
+    await popup(page, '.plus').click();
+    assert.equal(await popup(page, '.target').innerText(), '23°');
+    await page.waitForTimeout(900);
+    calls = await page.evaluate(() => window.__calls);
+    assert.deepEqual(calls.at(-1).slice(0, 3), ['climate', 'set_temperature', { entity_id: 'climate.klima', temperature: 23 }]);
+    if (shots) await page.screenshot({ path: `${shots}/ac-popup.png` });
+    await popup(page, '.power').click();
+    assert.equal(await b.evaluate((x) => x.classList.contains('anim-ac')), false, 'off: no air');
+    await popup(page, '.power').click();
+    await popup(page, 'button[data-mode="cool"]').click();
+    await page.keyboard.press('Escape');
   });
   await check('lights glow on the plan in their color', async () => {
     const op = await card(page, 'circle.glow[data-entity="light.salon"]').getAttribute('opacity');
@@ -328,7 +357,7 @@ try {
     await page.waitForTimeout(900);
     let calls = await page.evaluate(() => window.__calls);
     assert.deepEqual(calls.at(-1)[2], { entity_id: 'climate.salon', temperature: 23 });
-    assert.equal(calls.filter((c) => c[1] === 'set_temperature').length, 1);
+    assert.equal(calls.filter((c) => c[1] === 'set_temperature' && c[2].entity_id === 'climate.salon').length, 1);
     if (shots) await page.screenshot({ path: `${shots}/climate-popup.png` });
     await popup(page, 'button[data-mode="off"]').click();
     calls = await page.evaluate(() => window.__calls);

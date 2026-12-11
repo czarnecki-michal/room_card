@@ -96,6 +96,14 @@ const CARD_STYLE = `
   /* A tag that would cover a bigger room's tag gives way (the room stays tappable on its floor). */
   .stage.istwin .rlabel.crowded { visibility:hidden; }
   .badge.anim-spin ha-icon { animation: fp-spin 1.4s linear infinite; }
+  /* Air conditioner at work: waves of air blowing down from the icon, in the colour of what it does. */
+  .badge.anim-ac::before, .badge.anim-ac::after { content:''; position:absolute; left:50%; top:calc(100% - 6px); width:24px; height:9px;
+                margin-left:-12px; border:2px solid transparent; border-bottom-color: var(--on-color, #38bdf8);
+                border-radius:0 0 50% 50% / 0 0 100% 100%; opacity:0; pointer-events:none; animation: fp-breeze 1.8s ease-out infinite; }
+  .badge.anim-ac::after { animation-delay:.9s; }
+  @keyframes fp-breeze { 0% { transform: translateY(-4px) scaleX(.55); opacity:0; } 25% { opacity:.95; }
+                         100% { transform: translateY(11px) scaleX(1.35); opacity:0; } }
+  @media (prefers-reduced-motion: reduce) { .badge.anim-ac::before, .badge.anim-ac::after { animation:none; } }
   .badge.anim-clean ha-icon { animation: fp-wiggle 1.1s ease-in-out infinite; }
   .badge.anim-clean::before { content:''; position:absolute; inset:-6px; border-radius:50%;
                 border:2px dashed var(--primary-color, #4fa3ff); animation: fp-spin 4s linear infinite; }
@@ -1089,6 +1097,7 @@ class FloorplanCard extends HTMLElement {
       btn.classList.toggle('colored', !!(b.active && b.color));
       btn.classList.toggle('anim-clean', b.anim === 'clean');
       btn.classList.toggle('anim-spin', b.anim === 'spin');
+      btn.classList.toggle('anim-ac', b.anim === 'ac');
       btn.classList.toggle('flat', !!b.flat);
       btn.classList.toggle('selected', !!this._selected && this._selected.has(conf.entity));
       let lbl = btn.querySelector('.lbl');

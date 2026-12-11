@@ -78,6 +78,11 @@ let states = {
   'button.zmywarka_pause_program': { entity_id: 'button.zmywarka_pause_program', state: 'unknown', attributes: { friendly_name: 'Zmywarka Wstrzymaj' } },
   'button.zmywarka_resume_program': { entity_id: 'button.zmywarka_resume_program', state: 'unknown', attributes: { friendly_name: 'Zmywarka Wznów' } },
   'button.zmywarka_stop_program': { entity_id: 'button.zmywarka_stop_program', state: 'unknown', attributes: { friendly_name: 'Zmywarka Zatrzymaj' } },
+  // A Tuya air conditioner: no hvac_action, the mode says what it does.
+  'climate.klima': { entity_id: 'climate.klima', state: 'cool', attributes: { friendly_name: 'Klimatyzacja',
+    current_temperature: 25.5, temperature: 22, current_humidity: 48, hvac_modes: ['off', 'cool', 'heat', 'dry', 'fan_only', 'auto'],
+    min_temp: 16, max_temp: 31, target_temp_step: 1, fan_modes: ['auto', 'low', 'middle', 'high'], fan_mode: 'auto',
+    swing_modes: ['off', 'on'], swing_mode: 'on' } },
   'climate.sypialnia': { entity_id: 'climate.sypialnia', state: 'heat', attributes: { friendly_name: 'Grzejnik sypialnia',
     current_temperature: 19.8, temperature: 19, hvac_action: 'idle', hvac_modes: ['off', 'heat'], target_temp_step: 0.5 } },
 };
@@ -180,11 +185,13 @@ function makeHass() {
       if (domain === 'media_player' && service === 'turn_on') next.state = 'idle';
       if (domain === 'climate') {
         if (service === 'turn_off') next.state = 'off';
-        if (service === 'turn_on') next.state = 'heat';
+        if (service === 'turn_on') next.state = (s.attributes.hvac_modes || []).includes('cool') ? 'cool' : 'heat';
+        if (service === 'set_fan_mode') next.attributes.fan_mode = data.fan_mode;
+        if (service === 'set_swing_mode') next.attributes.swing_mode = data.swing_mode;
         if (service === 'set_temperature') next.attributes.temperature = data.temperature;
         if (service === 'set_hvac_mode') next.state = data.hvac_mode;
         if (service === 'set_preset_mode') next.attributes.preset_mode = data.preset_mode;
-        next.attributes.hvac_action = next.state !== 'off' && next.attributes.temperature > next.attributes.current_temperature ? 'heating' : next.state === 'off' ? 'off' : 'idle';
+        if ('hvac_action' in s.attributes) next.attributes.hvac_action = next.state !== 'off' && next.attributes.temperature > next.attributes.current_temperature ? 'heating' : next.state === 'off' ? 'off' : 'idle';
       }
       if (['fan', 'humidifier', 'switch'].includes(domain) && service === 'turn_off') next.state = 'off';
       if (['fan', 'humidifier', 'switch'].includes(domain) && service === 'turn_on') next.state = 'on';

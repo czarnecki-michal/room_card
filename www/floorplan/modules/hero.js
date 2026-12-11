@@ -33,6 +33,10 @@ export const HERO_STYLE = `
           opacity:0; animation: hero-rise 2.8s linear infinite; }
   .fx.bubbles i { width:8px; height:8px; background:none; border:1.5px solid var(--ring, #4fa3ff); }
   .fx.drops i { width:4px; height:7px; border-radius:50% 50% 50% 50% / 60% 60% 40% 40%; }
+  .fx.snow i { top:-8px; bottom:auto; width:6px; height:6px; background:#e0f2fe; box-shadow:0 0 6px var(--ring, #4fa3ff);
+               animation-name: hero-fall; animation-duration:3.2s; }
+  @keyframes hero-fall { 0% { transform: translate(0, 0) scale(.6); opacity:0; } 20% { opacity:.85; }
+                         100% { transform: translate(8px, 96px) scale(1); opacity:0; } }
   .fx i:nth-child(1) { left:22%; animation-delay:0s; }
   .fx i:nth-child(2) { left:42%; animation-delay:.7s; }
   .fx i:nth-child(3) { left:62%; animation-delay:1.4s; }
@@ -58,11 +62,11 @@ export const HERO_STYLE = `
 const R = 48;
 const C = 2 * Math.PI * R;
 
-// ring: { value 0..1 | null, color, big, unit, caption, icon, live, fx: 'air'|'bubbles'|'drops'|null,
+// ring: { value 0..1 | null, color, big, unit, caption, icon, live, fx: 'air'|'bubbles'|'drops'|'snow'|null,
 //         water: 0..1 | null, sweep: bool }, facts: [{ icon, name, value, warn }]
 export function heroHtml(ring, facts = []) {
   const v = ring.value === null || ring.value === undefined ? 0 : Math.max(0, Math.min(1, ring.value));
-  const fx = ring.fx ? `<div class="fx ${ring.fx === 'bubbles' ? 'bubbles' : ring.fx === 'drops' ? 'drops' : ''}">${'<i></i>'.repeat(5)}</div>` : '';
+  const fx = ring.fx ? `<div class="fx ${ring.fx === 'bubbles' ? 'bubbles' : ring.fx === 'drops' ? 'drops' : ring.fx === 'snow' ? 'snow' : ''}">${'<i></i>'.repeat(5)}</div>` : '';
   const water = typeof ring.water === 'number'
     ? `<div class="water" style="--lvl:${Math.round(Math.max(0, Math.min(1, ring.water)) * 100)}%"><i></i></div>` : '';
   return `<div class="hero">

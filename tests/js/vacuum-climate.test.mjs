@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { vacuumInfo, vacuumModule } from '../../www/floorplan/modules/vacuum.js';
-import { climateInfo, climateModule, stepTarget } from '../../www/floorplan/modules/climate.js';
+import { climateInfo, climateModule, stepTarget, isAirConditioner, acAction } from '../../www/floorplan/modules/climate.js';
 import { moduleFor } from '../../www/floorplan/modules/registry.js';
 
 test('vacuumInfo maps states and battery', () => {
@@ -30,6 +30,7 @@ test('climateInfo', () => {
   assert.deepEqual(climateInfo(trv('heating')), {
     current: 20.4, target: 22, heating: true, mode: 'heat', modes: ['off', 'heat', 'auto'],
     step: 0.5, min: 5, max: 30, presets: ['eco', 'comfort'], preset: 'comfort',
+    ac: false, action: null, fanModes: [], fanMode: null, swingModes: [], swing: null, humidity: null,
   });
   assert.equal(climateInfo({ state: 'off', attributes: {} }).step, 0.5);
 });
@@ -88,4 +89,30 @@ test('segmentCleanCall builds app_segment_clean like the HA Roborock integration
     ['vacuum', 'send_command', { entity_id: 'vacuum.r', command: 'app_segment_clean', params: [{ segments: [16, 17] }] }]);
   assert.deepEqual(segmentCleanCall('vacuum.r', [16], 2)[2].params, [{ segments: [16], repeat: 2 }]);
   assert.equal(normName('  Łazienka  Mała '), 'lazienka mala');
+});
+
+const ac = (state, extra = {}) => ({ state, attributes: { hvac_modes: ['off', 'cool', 'heat', 'dry', 'fan_only', 'auto'],
+  current_temperature: 25, temperature: 22, fan_modes: ['auto', 'low'], fan_mode: 'low', swing_modes: ['off', 'on'], swing_mode: 'on', ...extra } });
+
+test('air conditioner (Tuya): what it does comes from the mode when there is no hvac_action', () => {
+  assert.equal(isAirConditioner(ac('cool')), true);
+  assert.equal(isAirConditioner(trv('heating')), false);
+  assert.equal(acAction(ac('cool')), 'cooling');
+  assert.equal(acAction(ac('heat')), 'heating');
+  assert.equal(acAction(ac('dry')), 'drying');
+  assert.equal(acAction(ac('fan_only')), 'fan');
+  assert.equal(acAction(ac('auto')), 'fan');
+  assert.equal(acAction(ac('auto', { hvac_action: 'cooling' })), 'cooling');
+  assert.equal(acAction(ac('cool', { hvac_action: 'idle' })), null);
+  assert.equal(acAction(ac('off')), null);
+  const i = climateInfo(ac('cool'));
+  assert.deepEqual([i.ac, i.action, i.fanModes, i.fanMode, i.swing], [true, 'cooling', ['auto', 'low'], 'low', 'on']);
+});
+
+test('air conditioner badge: blows air in the colour of what it does', () => {
+  const b = climateModule.badge(ac('cool'), { entity: 'climate.k' });
+  assert.deepEqual(b, { icon: 'mdi:air-conditioner', active: true, pulse: false, unavailable: false, flat: true, color: '#38bdf8', anim: 'ac' });
+  assert.equal(climateModule.badge(ac('heat'), { entity: 'climate.k' }).color, 'rgb(255,120,60)');
+  const off = climateModule.badge(ac('off'), { entity: 'climate.k' });
+  assert.deepEqual([off.active, off.anim], [false, null]);
 });
