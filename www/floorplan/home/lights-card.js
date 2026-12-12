@@ -49,6 +49,16 @@ const STYLE = BASE + `
   .bar.drag .fill { transition:none; }
   .tile:not(.on) .bar .fill { width:0 !important; }
   .tile.unavailable { opacity:.45; }
+  /* compact: small tiles inside another card (home-room-card) */
+  :host([compact]) .grid { grid-template-columns: repeat(auto-fill, minmax(var(--tile-min, 112px), 1fr)); gap: 8px; }
+  :host([compact]) .tile { background: rgba(127,127,127,.07); border: 0; box-shadow: none; -webkit-backdrop-filter:none; backdrop-filter:none;
+                           border-radius: 16px; padding: 10px; min-height: 0; gap: 0; }
+  :host([compact]) .ic { width:30px; height:30px; }
+  :host([compact]) .ic ha-icon { --mdc-icon-size:17px; }
+  :host([compact]) .name { margin-top:6px; font-size:.8rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  :host([compact]) .bar { height:12px; border-radius:6px; margin-top:8px; }
+  :host([compact]) .bar .fill { border-radius:6px; }
+  :host([compact]) .sub { padding-top:2px; margin-top:8px; min-height:12px; font-size:.66rem; }
 `;
 
 if (typeof HTMLElement !== 'undefined' && !customElements.get('home-lights-card')) {
@@ -75,6 +85,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-lights-card'
 
     render() {
       const c = this._config;
+      this.toggleAttribute('compact', !!c.compact);
       this.shadowRoot.innerHTML = `<style>${STYLE}</style>
         ${c.title === false ? '' : `<div class="head"><h2>${escapeHtml(c.title || 'Światła')}</h2><span class="n"></span></div>`}
         <div class="grid" style="${c.tile_width ? `--tile-min:${Number(c.tile_width)}px` : ''}"></div>`;

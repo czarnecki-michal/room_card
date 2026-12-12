@@ -137,6 +137,17 @@ function makeHass() {
     async callWS(msg) {
       window.__wsCalls.push(msg);
       await new Promise((r) => setTimeout(r, 150));
+      if (msg.type === 'history/history_during_period') {
+        // A smooth day of temperature and humidity readings, every 20 minutes.
+        const start = Date.parse(msg.start_time);
+        const out = {};
+        msg.entity_ids.forEach((id, k) => {
+          const base = Number((states[id] && states[id].state) || 20);
+          out[id] = Array.from({ length: 72 }, (_, i) => ({ lu: (start + i * 1200000) / 1000,
+            s: String(Math.round((base + (k ? 6 : 1.2) * Math.sin(i / 9 + k) - (k ? 0 : 0.6) * Math.cos(i / 4)) * 10) / 10) }));
+        });
+        return out;
+      }
       if (msg.type === 'config_entries/get') return [{ entry_id: 'ma1', state: 'loaded' }];
       if (msg.type === 'call_service' && msg.service === 'get_library') {
         if (broken === 'ma') throw new Error('Service not found');

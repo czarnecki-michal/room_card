@@ -1,0 +1,330 @@
+// One room in one card: header with temperature, a 24 h graph, light tiles, thermostats,
+// devices and a vacuum button that cleans just this room.
+import {
+  BASE, HomeCard, escapeHtml, ids, nameOf, moreInfo, bindPress, domainOf, stateText, isActive,
+} from './common.js';
+import { roomInfo, roomSegment } from './rooms-card.js';
+import { fetchSegments, segmentCleanCall, vacuumInfo } from '../modules/vacuum.js';
+import './lights-card.js';
+
+// History API (minimal response) → [[ms, value], ...].
+export function historyPoints(list) {
+  return (list || []).map((p) => [Math.round((p.lu || p.last_updated_ts || Date.parse(p.last_updated) / 1000) * 1000), Number(p.s ?? p.state)])
+    .filter(([t, v]) => Number.isFinite(t) && Number.isFinite(v));
+}
+
+// Points → an SVG path in a w × h box (time on x from `from` to `to`).
+export function sparkPath(points, w, h, from, to, pad = 3) {
+  if (points.length < 2) return '';
+  const vals = points.map((p) => p[1]);
+  const min = Math.min(...vals);
+  const max = Math.max(...vals);
+  const span = max - min || 1;
+  const x = (t) => ((Math.max(from, t) - from) / (to - from)) * w;
+  const y = (v) => h - pad - ((v - min) / span) * (h - pad * 2);
+  // Steps hold the value until the next reading, then the line runs on to now.
+  const pts = [...points, [to, points[points.length - 1][1]]];
+  return pts.map((p, i) => `${i ? 'L' : 'M'}${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join(' ');
+}
+
+export function climateRow(hass, conf) {
+  const id = typeof conf === 'string' ? conf : conf.entity;
+  const st = hass.states[id];
+  if (!st) return null;
+  const a = st.attributes;
+  const action = { heating: 'grzeje', cooling: 'chłodzi', idle: 'czeka', off: 'wyłączony', drying: 'osusza', fan: 'nawiew' }[a.hvac_action]
+    || (st.state === 'off' ? 'wyłączony' : stateText(hass, st));
+  return {
+    entity: id,
+    name: nameOf(hass, conf),
+    icon: (typeof conf === 'object' && conf.icon) || (st.state === 'cool' ? 'mdi:snowflake' : 'mdi:radiator'),
+    current: a.current_temperature,
+    target: a.temperature,
+    step: a.target_temp_step || (a.temperature % 1 ? 0.5 : 0.5),
+    min: a.min_temp ?? 5,
+    max: a.max_temp ?? 35,
+    off: st.state === 'off',
+    active: ['heating', 'cooling', 'drying'].includes(a.hvac_action) || (!a.hvac_action && st.state !== 'off'),
+    action,
+  };
+}
+
+const fmt = (v) => (v == null ? '–' : String(Math.round(v * 10) / 10).replace('.', ','));
+
+const STYLE = BASE + `
+  .card { padding:16px; display:flex; flex-direction:column; gap:12px; }
+  .head { display:flex; align-items:center; gap:12px; }
+  .head .dot { border-radius:12px; width:40px; height:40px; }
+  .head .dot.on, .row .dot.on, .chip .dot.on { background: color-mix(in srgb, var(--h-accent) 18%, transparent); color: var(--h-accent-text, color-mix(in srgb, var(--h-accent) 85%, #000)); box-shadow:none; }
+  .title { flex:1; min-width:0; }
+  .title b { display:block; font-size:1.02rem; font-weight:600; letter-spacing:-.01em; }
+  .title small { display:block; font-size:.74rem; color: var(--h-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .clim { text-align:right; cursor:pointer; }
+  .clim b { display:block; font-size:1.35rem; font-weight:500; letter-spacing:-.03em; line-height:1; font-variant-numeric: tabular-nums; }
+  .clim small { font-size:.72rem; color: var(--h-muted); }
+  .graph { position:relative; height:46px; margin: -4px -2px 0; cursor:pointer; }
+  .graph svg { width:100%; height:100%; display:block; overflow:visible; }
+  .graph .t { fill:none; stroke: var(--h-accent); stroke-width:2; stroke-linejoin:round; vector-effect: non-scaling-stroke; }
+  .graph .a { fill: url(#fade); stroke:none; }
+  .graph .h { fill:none; stroke: var(--h-muted); stroke-width:1.2; stroke-dasharray: 3 3; opacity:.55; vector-effect: non-scaling-stroke; }
+  .graph:empty { display:none; }
+  .rows { display:flex; flex-direction:column; gap:6px; }
+  .row { display:flex; align-items:center; gap:10px; padding:8px 8px 8px 10px; border-radius:16px; background: rgba(127,127,127,.07); }
+  .row .dot { width:30px; height:30px; }
+  .row .dot ha-icon { --mdc-icon-size:17px; }
+  .row .nm { flex:1; min-width:0; cursor:pointer; }
+  .row .nm b { display:block; font-size:.82rem; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .row .nm small { display:block; font-size:.7rem; color: var(--h-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .step { display:flex; align-items:center; gap:2px; flex:none; }
+  .step button { width:30px; height:30px; border-radius:50%; display:flex; align-items:center; justify-content:center; background: rgba(127,127,127,.1); }
+  .step button:hover { background: rgba(127,127,127,.2); }
+  .step button ha-icon { --mdc-icon-size:16px; }
+  .step span { min-width:46px; text-align:center; font-size:.95rem; font-weight:600; font-variant-numeric: tabular-nums; }
+  .row.off .step span { color: var(--h-muted); }
+  .act { height:30px; padding:0 12px; border-radius:15px; font-size:.74rem; font-weight:600; flex:none; display:flex; align-items:center; gap:6px;
+         background: rgba(127,127,127,.12); }
+  .act ha-icon { --mdc-icon-size:16px; }
+  .act:hover { background: rgba(127,127,127,.2); }
+  .act.confirm { background: var(--h-accent); color:#fff; }
+  .act.busy { opacity:.6; pointer-events:none; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; }
+  .chip { display:flex; align-items:center; gap:7px; height:34px; padding:0 12px 0 5px; border-radius:17px; background: rgba(127,127,127,.07);
+          font-size:.76rem; cursor:pointer; user-select:none; -webkit-user-select:none; max-width:100%; }
+  .chip .dot { width:26px; height:26px; }
+  .chip .dot ha-icon { --mdc-icon-size:15px; }
+  .chip b { font-weight:600; white-space:nowrap; }
+  .chip small { color: var(--h-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .err { font-size:.72rem; color:#dc2626; }
+  .vac.on .dot ha-icon { animation: wiggle 1.6s ease-in-out infinite; }
+  @keyframes wiggle { 0%,100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg); } }
+`;
+
+const TOGGLE = ['light', 'switch', 'fan', 'humidifier', 'input_boolean', 'climate', 'media_player', 'script', 'scene'];
+
+if (typeof HTMLElement !== 'undefined' && !customElements.get('home-room-card')) {
+  class HomeRoomCard extends HomeCard {
+    static getStubConfig() {
+      return { name: 'Salon', icon: 'mdi:sofa', lights: [] };
+    }
+
+    validate(config) {
+      if (!config.name) throw new Error('Podaj `name` pokoju');
+    }
+
+    getCardSize() {
+      return 4 + Math.ceil(ids(this._config.lights).length / 3) * 2;
+    }
+
+    getGridOptions() {
+      return { columns: 'full', rows: 'auto' };
+    }
+
+    watched() {
+      const c = this._config;
+      return [...ids(c.lights), ...ids(c.media), ...ids(c.devices), ...ids(c.climate), c.temperature, c.humidity, c.vacuum].filter(Boolean);
+    }
+
+    connectedCallback() {
+      clearInterval(this._histTimer);
+      this._histTimer = setInterval(() => this._loadHistory(), 10 * 60 * 1000);
+      if (this._hass && this.shadowRoot.firstChild) this._loadHistory();
+    }
+
+    disconnectedCallback() {
+      clearInterval(this._histTimer);
+    }
+
+    render() {
+      const c = this._config;
+      this.shadowRoot.innerHTML = `<style>${STYLE}</style>
+        <div class="card">
+          <div class="head">
+            <span class="dot"><ha-icon icon="${escapeHtml(c.icon || 'mdi:door')}"></ha-icon></span>
+            <span class="title"><b>${escapeHtml(c.name)}</b><small class="sum"></small></span>
+            <span class="clim"><b class="temp"></b><small class="hum"></small></span>
+          </div>
+          <div class="graph"></div>
+          <div class="lights"></div>
+          <div class="rows"></div>
+          <div class="chips"></div>
+          <div class="err" hidden></div>
+        </div>`;
+      const $ = (s) => this.shadowRoot.querySelector(s);
+      if (c.temperature) {
+        $('.clim').addEventListener('click', () => moreInfo(this, c.temperature));
+        $('.graph').addEventListener('click', () => moreInfo(this, c.temperature));
+      }
+      if (ids(c.lights).length) {
+        this._lights = document.createElement('home-lights-card');
+        this._lights.setConfig({ title: false, compact: true, entities: c.lights, light_colors: c.light_colors });
+        $('.lights').appendChild(this._lights);
+      } else $('.lights').remove();
+      this._confirm = false;
+      this._history = null;
+      this.update();
+      this._loadHistory();
+    }
+
+    async _loadHistory() {
+      const c = this._config;
+      if (!c.temperature || c.graph === false || !this._hass || !this._hass.callWS) return;
+      const end = Date.now();
+      const start = end - (c.hours_to_show || 24) * 3600 * 1000;
+      try {
+        const res = await this._hass.callWS({
+          type: 'history/history_during_period', start_time: new Date(start).toISOString(), end_time: new Date(end).toISOString(),
+          entity_ids: [c.temperature, c.humidity].filter(Boolean), minimal_response: true, no_attributes: true, significant_changes_only: false,
+        });
+        this._history = { start, end, t: historyPoints(res && res[c.temperature]), h: historyPoints(res && res[c.humidity]) };
+      } catch (err) {
+        this._history = null;
+      }
+      this._renderGraph();
+    }
+
+    _renderGraph() {
+      const g = this.shadowRoot.querySelector('.graph');
+      if (!g) return;
+      const hist = this._history;
+      if (!hist || hist.t.length < 2) { g.innerHTML = ''; return; }
+      const W = 300;
+      const H = 46;
+      const t = sparkPath(hist.t, W, H, hist.start, hist.end);
+      const h = hist.h.length > 1 ? sparkPath(hist.h, W, H, hist.start, hist.end, 8) : '';
+      g.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
+        <defs><linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--h-accent)" stop-opacity=".28"/>
+        <stop offset="1" stop-color="var(--h-accent)" stop-opacity="0"/></linearGradient></defs>
+        ${h ? `<path class="h" d="${h}"/>` : ''}
+        <path class="a" d="${t} L${W},${H} L0,${H} Z"/><path class="t" d="${t}"/></svg>`;
+    }
+
+    update() {
+      const hass = this._hass;
+      const c = this._config;
+      const root = this.shadowRoot;
+      if (!root.querySelector('.card')) return;
+      if (this._lights) this._lights.hass = hass;
+      const info = roomInfo(hass, { ...c, devices: [...(c.devices || []), ...(c.climate || [])] });
+      root.querySelector('.head .dot').classList.toggle('on', info.active);
+      root.querySelector('.sum').textContent = info.summary;
+      root.querySelector('.temp').textContent = info.temp;
+      root.querySelector('.hum').textContent = info.hum ? `${info.hum} wilg.` : '';
+
+      // Thermostats and the vacuum as rows.
+      const climates = (c.climate || []).map((x) => climateRow(hass, x)).filter(Boolean);
+      const vac = c.vacuum && hass.states[c.vacuum];
+      const v = vac ? { ...vacuumInfo(vac), busy: ['cleaning', 'returning'].includes(vac.state) } : null;
+      const rowsKey = JSON.stringify([climates, v, this._confirm]);
+      if (rowsKey !== this._rowsKey) {
+        this._rowsKey = rowsKey;
+        const rows = root.querySelector('.rows');
+        rows.innerHTML = climates.map((r, i) => `
+          <div class="row ${r.off ? 'off' : ''}" data-c="${i}">
+            <span class="dot ${r.active ? 'on' : ''}"><ha-icon icon="${escapeHtml(r.icon)}"></ha-icon></span>
+            <span class="nm"><b>${escapeHtml(r.name)}</b><small>${fmt(r.current)}° · ${escapeHtml(r.action)}</small></span>
+            <span class="step"><button class="minus" aria-label="Chłodniej"><ha-icon icon="mdi:minus"></ha-icon></button>
+              <span>${r.off ? 'wył.' : `${fmt(r.target)}°`}</span>
+              <button class="plus" aria-label="Cieplej"><ha-icon icon="mdi:plus"></ha-icon></button></span>
+          </div>`).join('') + (v ? `
+          <div class="row vac ${v.busy ? 'on' : ''}">
+            <span class="dot ${v.busy ? 'on' : ''}"><ha-icon icon="mdi:robot-vacuum"></ha-icon></span>
+            <span class="nm"><b>${escapeHtml(c.vacuum_name || nameOf(hass, c.vacuum))}</b><small>${escapeHtml(v.status)}${v.battery != null ? ` · ${v.battery}%` : ''}</small></span>
+            <button class="act ${this._confirm ? 'confirm' : ''}">${v.busy ? '<ha-icon icon="mdi:home-import-outline"></ha-icon>Do stacji'
+              : this._confirm ? `Sprzątać ${escapeHtml(c.name.toLowerCase())}?` : '<ha-icon icon="mdi:play"></ha-icon>Posprzątaj'}</button>
+          </div>` : '');
+        rows.hidden = !rows.innerHTML.trim();
+        rows.querySelectorAll('.row[data-c]').forEach((el) => {
+          const r = climates[Number(el.dataset.c)];
+          el.querySelector('.nm').addEventListener('click', () => moreInfo(this, r.entity));
+          const setTo = (delta) => {
+            const cur = this._pending && this._pending.entity === r.entity ? this._pending.value : r.target;
+            const value = Math.min(r.max, Math.max(r.min, Math.round(((cur ?? 20) + delta) / r.step) * r.step));
+            this._pending = { entity: r.entity, value };
+            el.querySelector('.step span').textContent = `${fmt(value)}°`;
+            clearTimeout(this._tempTimer);
+            // Wait a moment so that a few taps send one call.
+            this._tempTimer = setTimeout(() => {
+              this._pending = null;
+              this.call('climate', 'set_temperature', { temperature: value }, { entity_id: r.entity });
+            }, 700);
+          };
+          el.querySelector('.minus').addEventListener('click', () => setTo(-r.step));
+          el.querySelector('.plus').addEventListener('click', () => setTo(r.step));
+        });
+        const vacRow = rows.querySelector('.vac');
+        if (vacRow) {
+          vacRow.querySelector('.nm').addEventListener('click', () => moreInfo(this, c.vacuum));
+          vacRow.querySelector('.act').addEventListener('click', (e) => this._vacuumTap(v, e.currentTarget));
+        }
+      }
+
+      // Other devices as chips: tap toggles, hold opens details.
+      const chips = (c.devices || []).map((conf) => {
+        const id = typeof conf === 'string' ? conf : conf.entity;
+        const st = hass.states[id];
+        if (!st) return null;
+        return { entity: id, name: nameOf(hass, conf), icon: (typeof conf === 'object' && conf.icon) || st.attributes.icon || 'mdi:power',
+          on: isActive(st), state: stateText(hass, st), toggle: TOGGLE.includes(domainOf(id)) && (typeof conf !== 'object' || conf.toggle !== false) };
+      }).filter(Boolean);
+      const chipsKey = JSON.stringify(chips);
+      if (chipsKey !== this._chipsKey) {
+        this._chipsKey = chipsKey;
+        const host = root.querySelector('.chips');
+        host.innerHTML = chips.map((ch, i) => `<div class="chip" data-i="${i}" role="button" tabindex="0">
+          <span class="dot ${ch.on ? 'on' : ''}"><ha-icon icon="${escapeHtml(ch.icon)}"></ha-icon></span><b>${escapeHtml(ch.name)}</b><small>${escapeHtml(ch.state)}</small></div>`).join('');
+        host.hidden = !chips.length;
+        host.querySelectorAll('.chip').forEach((el) => {
+          const ch = chips[Number(el.dataset.i)];
+          bindPress(el, () => {
+            if (!ch.toggle) return moreInfo(this, ch.entity);
+            el.querySelector('.dot').classList.toggle('on');
+            return this.call('homeassistant', 'toggle', {}, { entity_id: ch.entity });
+          }, () => moreInfo(this, ch.entity));
+        });
+      }
+    }
+
+    // First tap asks, second tap cleans this room; while busy, a tap sends it home.
+    async _vacuumTap(v, btn) {
+      const c = this._config;
+      const err = this.shadowRoot.querySelector('.err');
+      err.hidden = true;
+      if (v.busy) {
+        this._confirm = false;
+        this.call('vacuum', 'return_to_base', {}, { entity_id: c.vacuum });
+        return;
+      }
+      if (!this._confirm) {
+        this._confirm = true;
+        clearTimeout(this._confirmTimer);
+        this._confirmTimer = setTimeout(() => { this._confirm = false; this.update(); }, 4000);
+        this.update();
+        return;
+      }
+      this._confirm = false;
+      clearTimeout(this._confirmTimer);
+      btn.classList.add('busy');
+      try {
+        let segment = c.vacuum_segment != null ? Number(c.vacuum_segment) : null;
+        if (segment == null && c.vacuum_room !== false) {
+          this._segments = this._segments || (await fetchSegments(this._hass, c.vacuum).catch(() => []));
+          segment = roomSegment(c, this._segments);
+        }
+        if (segment != null) {
+          const [d, s, data] = segmentCleanCall(c.vacuum, [segment]);
+          await this._hass.callService(d, s, data);
+        } else {
+          await this._hass.callService('vacuum', 'start', {}, { entity_id: c.vacuum });
+        }
+      } catch (e) {
+        err.textContent = `Odkurzacz: ${(e && e.message) || e}`;
+        err.hidden = false;
+      }
+      this._rowsKey = null;
+      this.update();
+    }
+  }
+  customElements.define('home-room-card', HomeRoomCard);
+  window.customCards = window.customCards || [];
+  window.customCards.push({ type: 'home-room-card', name: 'Home – pokój', description: 'Cały pokój w jednej karcie: temperatura z wykresem, światła, grzejnik, urządzenia, odkurzacz' });
+}

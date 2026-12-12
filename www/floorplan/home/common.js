@@ -13,7 +13,7 @@ export const TILE = `
 `;
 
 export const BASE = `
-  :host { display:block; min-width:0; --h-accent: var(--home-accent, #f5a524); --h-accent-2: var(--home-accent-2, #ffc56b);
+  :host { display:block; min-width:0; --h-accent: var(--home-accent, #f5a524); --h-accent-2: var(--home-accent-2, #ffc56b); --h-accent-text: var(--home-accent-text, #b86e00);
           --h-text: var(--primary-text-color, #2b2420); --h-muted: var(--secondary-text-color, #8a7f76);
           color: var(--h-text); }
   button { font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer; }

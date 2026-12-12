@@ -10,6 +10,11 @@
       --divider-color: rgba(80,60,40,.08); --card-background-color:#fbf8f5; --ha-card-background: rgba(255,252,249,.66);
       --ha-card-border-radius: 26px; --ha-card-border-color: rgba(255,255,255,.75);
       --ha-card-box-shadow: 0 10px 30px rgba(110,80,50,.08), 0 1px 2px rgba(110,80,50,.05); }
+    @media (prefers-color-scheme: dark) { html:not(.light) { --primary-text-color:#f2ece6; --secondary-text-color:#a39a92; --divider-color: rgba(255,240,225,.08);
+      --card-background-color:#211d1a; --ha-card-background: rgba(40,35,31,.62); --ha-card-border-color: rgba(255,240,225,.07);
+      --ha-card-box-shadow: 0 10px 30px rgba(0,0,0,.35); --home-accent-text:#ffc56b; }
+      html:not(.light) { background: radial-gradient(1100px 650px at 0% 0%, #2a211a 0%, transparent 60%), radial-gradient(900px 600px at 100% 10%, #221c17 0%, transparent 55%),
+        linear-gradient(180deg, #171412 0%, #0f0d0c 100%) fixed !important; } }
     html { min-height:100%; background: radial-gradient(1200px 700px at 0% 0%, #fbf3ea 0%, transparent 60%), radial-gradient(900px 600px at 100% 10%, #f3e6da 0%, transparent 55%),
         linear-gradient(180deg, #f1ebe5 0%, #e7dfd7 100%) fixed; }
     body { margin:0; padding: 28px; font-family: Inter, system-ui, sans-serif; }
@@ -57,24 +62,25 @@
       return el;
     };
     const col = (cls = '') => { const d = document.createElement('div'); d.className = 'col ' + cls; page.appendChild(d); return d; };
-    // The dashboard's home page: weather and player on the left, rooms on the right.
-    const left = col(), right = col();
-    page.style.gridTemplateColumns = window.innerWidth > 900 ? 'repeat(2, minmax(0,1fr))' : '1fr';
-    add('home-weather-card', { entity: 'weather.dom' }, '', left);
+    // The dashboard's home page: weather, player and one section per room.
+    page.style.gridTemplateColumns = window.innerWidth > 900 ? 'repeat(3, minmax(0,1fr))' : '1fr';
+    add('home-weather-card', { entity: 'weather.dom' }, 'span2');
     add('media-hub-card', { entities: [{ entity: 'media_player.salon', name: 'Salon' }, { entity: 'media_player.satellite1', name: 'Sypialnia' }],
-      stations: [{ name: 'Radio Szczecin', script: 'script.radio_szczecin', icon: 'mdi:radio-tower' }, { name: 'TOK FM', url: 'https://radiostream.pl/tuba10-1.mp3', icon: 'mdi:microphone-variant' }] }, '', left);
-    add('home-rooms-card', { title: 'Pokoje', rooms: [
-      { name: 'Salon', icon: 'mdi:sofa', temperature: 'sensor.salon_temperatura', humidity: 'sensor.salon_wilgotnosc', vacuum: 'vacuum.robot',
-        lights: ['light.salon', 'light.kanapa', 'light.wyspa', 'light.lampa'], media: ['media_player.salon'], devices: ['climate.klima', 'media_player.tv'] },
-      { name: 'Łazienka', icon: 'mdi:shower', lights: ['light.led_lustro'] },
-      { name: 'Sypialnia', icon: 'mdi:bed', temperature: 'sensor.smartmi_temperature', humidity: 'sensor.smartmi_humidity',
-        lights: ['light.sypialnia'], devices: ['climate.sypialnia', 'humidifier.smartmi'] },
-      { name: 'Pokój Oliwki', icon: 'mdi:teddy-bear', temperature: 'climate.salon', devices: ['fan.klarta'] },
-    ] }, '', right);
+      stations: [{ name: 'Radio Szczecin', script: 'script.radio_szczecin', icon: 'mdi:radio-tower' }, { name: 'TOK FM', url: 'https://radiostream.pl/tuba10-1.mp3', icon: 'mdi:microphone-variant' }] });
+    add('home-room-card', { name: 'Salon', icon: 'mdi:sofa', temperature: 'sensor.salon_temperatura', humidity: 'sensor.salon_wilgotnosc',
+      lights: [{ entity: 'light.salon', name: 'Sufit' }, 'light.kanapa', 'light.wyspa', { entity: 'light.lampa', subtitle: 'Gniazdko' }],
+      media: ['media_player.salon'], climate: [{ entity: 'climate.salon', name: 'Grzejnik' }, { entity: 'climate.klima', name: 'Klimatyzacja', icon: 'mdi:air-conditioner' }],
+      vacuum: 'vacuum.robot', devices: [{ entity: 'media_player.tv', name: 'TV', icon: 'mdi:television' }, { entity: 'sensor.zmywarka_operation_state', name: 'Zmywarka', icon: 'mdi:dishwasher' }] });
+    add('home-room-card', { name: 'Sypialnia', icon: 'mdi:bed', temperature: 'sensor.smartmi_temperature', humidity: 'sensor.smartmi_humidity',
+      lights: [{ entity: 'light.sypialnia', name: 'Lampka' }], climate: [{ entity: 'climate.sypialnia', name: 'Grzejnik' }],
+      devices: [{ entity: 'humidifier.smartmi', name: 'Nawilżacz', icon: 'mdi:air-humidifier' }, { entity: 'fan.klarta', name: 'Oczyszczacz', icon: 'mdi:air-purifier' }] });
+    add('home-room-card', { name: 'Łazienka', icon: 'mdi:shower', temperature: 'sensor.smartmi_temperature',
+      lights: [{ entity: 'light.led_lustro', name: 'LEDy' }, { entity: 'switch.klarta_light', name: 'Wiatrak', icon: 'mdi:fan', subtitle: 'Wentylacja' }] });
     // ?all=1: the other home cards (room pages use them).
     if (new URLSearchParams(location.search).get('all')) {
       add('home-header-card', { chips: [{ type: 'lights' }, { type: 'media' }, { entity: 'media_player.tv', name: 'TV', icon: 'mdi:television' },
         { entity: 'sensor.zmywarka_program_finish_time', name: 'Zmywarka', icon: 'mdi:dishwasher' }] }, 'span3');
+      add('home-rooms-card', { rooms: [{ name: 'Salon', icon: 'mdi:sofa', lights: ['light.salon'], vacuum: 'vacuum.robot' }] });
       add('home-lights-card', { title: 'Światła', entities: ['light.salon', 'light.kanapa', { entity: 'light.sypialnia', name: 'Lampka' }, 'light.wyspa',
         { entity: 'light.lampa', subtitle: 'Gniazdko' }, 'light.led_lustro'] }, 'span3');
       add('home-device-card', { entity: 'vacuum.robot', name: 'Odkurzacz' });
