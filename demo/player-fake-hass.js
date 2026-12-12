@@ -9,6 +9,14 @@ const cover = (a, b, shape = 'circle') =>
     (shape === 'circle' ? `<circle cx="66" cy="36" r="20" fill="rgba(255,255,255,.22)"/><circle cx="30" cy="74" r="12" fill="rgba(0,0,0,.15)"/>`
       : `<path d="M0 70 L35 40 L60 62 L80 45 L100 60 L100 100 L0 100Z" fill="rgba(0,0,0,.2)"/>`) + `</svg>`);
 
+const scene = 'data:image/svg+xml,' + encodeURIComponent(
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1">` +
+  `<stop offset="0" stop-color="#3b2a6b"/><stop offset=".55" stop-color="#e2557a"/><stop offset="1" stop-color="#ffb36b"/></linearGradient></defs>` +
+  `<rect width="100" height="100" fill="url(#s)"/><circle cx="62" cy="58" r="12" fill="#ffd9a0" opacity=".9"/>` +
+  `<path d="M0 78 L22 48 L34 62 L50 36 L68 64 L80 52 L100 74 L100 100 L0 100Z" fill="#2a1f45"/>` +
+  `<path d="M50 36 L44 46 L50 44 L56 47Z M22 48 L18 54 L23 53Z" fill="#f3e8ff" opacity=".85"/>` +
+  `<path d="M0 88 L30 72 L55 84 L78 70 L100 82 L100 100 L0 100Z" fill="#160f28"/></svg>`);
+
 const item = (media_type, i, name, image, extra = {}) => ({ media_type, uri: `library://${media_type}/${i}`, name, image, ...extra });
 const LIB = {
   playlist: [
@@ -45,7 +53,7 @@ let states = {
   'media_player.salon': { ...player('media_player.salon', 'Głośnik salon', {
     volume_level: 0.42, group_members: ['media_player.salon', 'media_player.kuchnia'],
     media_title: 'Strawberry Swing', media_artist: 'Coldplay', media_album_name: 'Viva la Vida',
-    entity_picture: cover('#a78bfa', '#be185d'), media_duration: 249, media_position: 83, media_position_updated_at: now(),
+    entity_picture: scene, media_duration: 249, media_position: 83, media_position_updated_at: now(),
     shuffle: false, repeat: 'all',
   }), state: 'playing' },
   'media_player.kuchnia': player('media_player.kuchnia', 'Kuchnia', { volume_level: 0.3, group_members: ['media_player.salon', 'media_player.kuchnia'] }),
