@@ -235,11 +235,11 @@ const STYLE = `
             -webkit-backdrop-filter: blur(22px) saturate(1.4); backdrop-filter: blur(22px) saturate(1.4);
             container-type: inline-size; isolation:isolate; color:#fff; --primary-text-color:#fff; --secondary-text-color: rgba(255,255,255,.6); --divider-color: rgba(255,255,255,.08); }
   .hero, .speakers, .alert-host, .browse { position:relative; z-index:1; }
-  .hero { min-height:200px; }
+  .hero { min-height:156px; }
   /* the cover's colours, blurred, under the whole card */
   .bg { position:absolute; inset:-60px; z-index:0; background: center/cover no-repeat; filter: blur(60px) saturate(1.6); opacity:.2; pointer-events:none; }
   /* the cover: a dimmed square in the top-left corner, fading out to the right and to the bottom */
-  ha-card { --art: min(46cqw, 230px); }
+  ha-card { --art: min(42cqw, 180px); }
   .art { position:absolute; left:0; top:0; width:var(--art); height:var(--art); z-index:0; background: center/cover no-repeat; pointer-events:none;
          filter: brightness(.72) saturate(1.1);
          -webkit-mask-image: radial-gradient(135% 135% at 0 0, #000 38%, rgba(0,0,0,.55) 58%, transparent 78%);
@@ -247,10 +247,10 @@ const STYLE = `
          display:flex; align-items:center; justify-content:center; color: rgba(255,255,255,.9); }
   .art.empty { filter:none; background: radial-gradient(70% 70% at 40% 40%, color-mix(in srgb, var(--mh-accent) 55%, #14121c) 0%, color-mix(in srgb, var(--mh-accent) 15%, #14121c) 55%, transparent 85%); }
   .art ha-icon { --mdc-icon-size: calc(var(--art) * .28); margin: 0 38% 34% 0; opacity:.85; filter: drop-shadow(0 6px 18px rgba(0,0,0,.45)); }
-  .side { position:relative; margin-left:calc(var(--art) * .62); padding:14px 18px 10px 10px; display:flex; flex-direction:column; min-height:200px; box-sizing:border-box; }
+  .side { position:relative; margin-left:calc(var(--art) * .62); padding:12px 16px 8px 10px; display:flex; flex-direction:column; min-height:156px; box-sizing:border-box; }
   .top { display:flex; align-items:flex-start; gap:6px; }
   .meta { flex:1; min-width:0; }
-  .title { font-size:1.55em; font-weight:700; letter-spacing:-.025em; line-height:1.1; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .title { font-size:1.4em; font-weight:700; letter-spacing:-.025em; line-height:1.1; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
   .sub { font-size:1.02em; color: rgba(255,255,255,.6); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:5px; }
   .album:not(:empty)::before { content:' · '; }
   .hint { font-size:.88em; color: rgba(255,255,255,.55); margin-top:5px; }
@@ -269,16 +269,8 @@ const STYLE = `
   .speaker-btn .chev { display:none; }
   .eq { display:none; }
 
-  /* a sound wave that moves while music plays */
-  .wave { display:flex; align-items:center; justify-content:center; gap:3px; height:22px; margin:8px 0 2px;
-          -webkit-mask-image: linear-gradient(to right, transparent, #000 15%, #000 85%, transparent); mask-image: linear-gradient(to right, transparent, #000 15%, #000 85%, transparent); }
-  .wave i { width:2px; border-radius:1px; background: var(--mh-accent); height: calc(var(--h) * 100%); opacity:.85; transform-origin:center;
-            box-shadow: 0 0 6px color-mix(in srgb, var(--mh-accent) 60%, transparent); }
-  :host([data-playing]) .wave i { animation: wave 1.2s ease-in-out infinite; animation-delay: calc(var(--d) * -1s); }
-  @keyframes wave { 0%,100% { transform: scaleY(.45); } 50% { transform: scaleY(1); } }
-  .wave.idle i { opacity:.25; box-shadow:none; }
 
-  .progress { display:flex; flex-wrap:wrap; align-items:center; margin-top:auto; padding-top:4px; font-size:.82em; font-variant-numeric: tabular-nums; }
+  .progress { display:flex; flex-wrap:wrap; align-items:center; margin-top:auto; padding-top:8px; font-size:.82em; font-variant-numeric: tabular-nums; }
   .progress .bar { flex: 1 0 100%; order:0; }
   .progress .times { display:flex; justify-content:space-between; flex: 1 0 100%; order:1; margin-top:4px; color: rgba(255,255,255,.75); }
   .bar { position:relative; height:5px; border-radius:3px; background: rgba(255,255,255,.18); cursor:pointer; touch-action:none; }
@@ -292,18 +284,18 @@ const STYLE = `
   .progress.is-live .bar, .progress.is-live .times { display:none; }
 
   .controls { display:flex; align-items:center; justify-content:center; gap:clamp(4px, 3cqw, 20px); margin-top:4px; }
-  .controls button { flex:none; width:40px; height:40px; border-radius:50%; display:flex; align-items:center; justify-content:center; transition: background .15s, transform .1s; }
+  .controls button { flex:none; width:36px; height:36px; border-radius:50%; display:flex; align-items:center; justify-content:center; transition: background .15s, transform .1s; }
   .controls button:hover { background: rgba(255,255,255,.1); }
   .controls button:active { transform: scale(.92); }
   .controls button[hidden] { display:none; }
-  .controls .prev ha-icon, .controls .next ha-icon { --mdc-icon-size:30px; }
-  .controls .play { width:56px; height:56px; color:#fff;
+  .controls .prev ha-icon, .controls .next ha-icon { --mdc-icon-size:28px; }
+  .controls .play { width:48px; height:48px; color:#fff;
                     background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--mh-accent) 70%, #fff), var(--mh-accent) 60%);
                     box-shadow: 0 0 0 6px color-mix(in srgb, var(--mh-accent) 18%, transparent), 0 10px 30px color-mix(in srgb, var(--mh-accent) 55%, transparent); }
   .controls .play:hover { filter: brightness(1.08); background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--mh-accent) 70%, #fff), var(--mh-accent) 60%); }
-  .controls .play ha-icon { --mdc-icon-size:30px; }
+  .controls .play ha-icon { --mdc-icon-size:26px; }
 
-  .volume { display:flex; align-items:center; gap:10px; margin: 4px auto 0; width: min(100%, 360px); }
+  .volume { display:flex; align-items:center; gap:10px; margin: 2px auto 0; width: min(100%, 360px); }
   .volume button { width:32px; height:32px; border-radius:50%; display:flex; align-items:center; justify-content:center; flex:none; }
   .volume button:hover { background: rgba(255,255,255,.1); }
   .volume ha-icon { --mdc-icon-size:22px; }
@@ -322,12 +314,11 @@ const STYLE = `
     .side { margin-left:calc(var(--art) * .5); padding:12px 12px 8px 6px; }
     .title { font-size:1.3em; }
     .sub { font-size:.9em; }
-    .wave { height:18px; margin:6px 0 2px; gap:2px; }
     .controls { gap:2px; }
-    .controls button { width:34px; height:34px; }
-    .controls .prev ha-icon, .controls .next ha-icon { --mdc-icon-size:28px; }
-    .controls .play { width:48px; height:48px; margin:0 4px; }
-    .controls .play ha-icon { --mdc-icon-size:26px; }
+    .controls button { width:32px; height:32px; }
+    .controls .prev ha-icon, .controls .next ha-icon { --mdc-icon-size:24px; }
+    .controls .play { width:44px; height:44px; margin:0 4px; }
+    .controls .play ha-icon { --mdc-icon-size:24px; }
     .toggle ha-icon { --mdc-icon-size:20px; }
     .icons button { width:30px; height:30px; }
     .speaker-btn .sn { max-width:64px; }
@@ -542,10 +533,6 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
                   <button class="more" title="Więcej"><ha-icon icon="mdi:dots-vertical"></ha-icon></button>
                 </div>
               </div>
-              <div class="wave">${Array.from({ length: 44 }, (_, i) => {
-                const h = 0.15 + 0.85 * Math.abs(Math.sin(i * 0.55) * Math.sin(i * 0.17 + 1));
-                return `<i style="--h:${h.toFixed(2)};--d:${((i * 0.37) % 1.2).toFixed(2)}"></i>`;
-              }).join('')}</div>
               <div class="progress">
                 <div class="bar"><div class="fill"></div><div class="knob"></div></div>
                 <span class="times"><span class="pos">0:00</span><span class="dur"></span></span>
@@ -693,7 +680,6 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
       $('.sn').textContent = speakerName(this._hass, this._speakers, entity);
       $('.count').textContent = members.length > 1 ? `+${members.length - 1}` : '';
       $('.speaker-btn').style.display = this._speakers.length > 1 || members.length > 1 ? '' : 'none';
-      $('.wave').classList.toggle('idle', !np.active);
 
       // Controls follow what the player can do; unknown features (0) show everything.
       const feats = lead && lead.attributes.supported_features;
