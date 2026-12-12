@@ -226,7 +226,8 @@ const STYLE = `
   ha-icon { --mdc-icon-size: 20px; display:inline-flex; }
 
   /* The whole card is dark, like a music app: the cover fills the left half and fades into it. */
-  ha-card { background: radial-gradient(120% 140% at 85% 110%, color-mix(in srgb, var(--mh-accent) 14%, #14121c) 0%, #14121c 55%) !important;
+  ha-card { background: radial-gradient(120% 140% at 85% 110%, color-mix(in srgb, var(--mh-accent) 14%, rgba(20,18,28,.72)) 0%, rgba(20,18,28,.78) 55%) !important;
+            -webkit-backdrop-filter: blur(22px) saturate(1.4); backdrop-filter: blur(22px) saturate(1.4);
             container-type: inline-size; isolation:isolate; color:#fff; --primary-text-color:#fff; --secondary-text-color: rgba(255,255,255,.6); --divider-color: rgba(255,255,255,.08); }
   .hero, .speakers, .alert-host, .browse { position:relative; z-index:1; }
   .hero { min-height:200px; }
@@ -253,10 +254,14 @@ const STYLE = `
   .icons button { width:34px; height:34px; border-radius:50%; display:flex; align-items:center; justify-content:center; color: rgba(255,255,255,.85); position:relative; }
   .icons button:hover { background: rgba(255,255,255,.1); }
   .icons ha-icon { --mdc-icon-size:21px; }
-  .speaker-btn .count { position:absolute; top:2px; right:0; min-width:15px; height:15px; border-radius:8px; background: var(--mh-accent); color:#fff;
+  .speaker-btn .count { min-width:16px; height:16px; border-radius:8px; background: var(--mh-accent); color:#fff;
                         font-size:.6em; font-weight:700; display:flex; align-items:center; justify-content:center; padding:0 3px; box-sizing:border-box; }
   .speaker-btn .count:empty { display:none; }
-  .speaker-btn .sn, .speaker-btn .chev { display:none; }
+  .icons .speaker-btn { width:auto; padding:0 10px 0 8px; gap:5px; border-radius:17px; background: rgba(255,255,255,.1); font-size:.8em; }
+  .icons .speaker-btn:hover, .icons .speaker-btn.open { background: rgba(255,255,255,.2); }
+  .speaker-btn .sn { max-width:110px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .speaker-btn .count { position:static; margin-left:-1px; }
+  .speaker-btn .chev { display:none; }
   .eq { display:none; }
 
   /* a sound wave that moves while music plays */
@@ -324,6 +329,7 @@ const STYLE = `
     .controls .play ha-icon { --mdc-icon-size:26px; }
     .toggle ha-icon { --mdc-icon-size:20px; }
     .icons button { width:30px; height:30px; }
+    .speaker-btn .sn { max-width:64px; }
   }
 
 
@@ -531,7 +537,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
                   <div class="hint"></div>
                 </div>
                 <div class="icons">
-                  <button class="speaker-btn" aria-expanded="false" title="Głośniki"><ha-icon icon="mdi:speaker-multiple"></ha-icon><span class="count"></span><span class="sn" hidden></span></button>
+                  <button class="speaker-btn" aria-expanded="false" title="Głośniki"><ha-icon icon="mdi:speaker-multiple"></ha-icon><span class="sn"></span><span class="count"></span></button>
                   <button class="more" title="Więcej"><ha-icon icon="mdi:dots-vertical"></ha-icon></button>
                 </div>
               </div>
