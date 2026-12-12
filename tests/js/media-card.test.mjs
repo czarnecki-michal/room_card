@@ -136,3 +136,21 @@ test('pickSpeaker prefers a Music Assistant player when nothing plays', () => {
   assert.equal(pickSpeaker(hass, speakers, null), 'media_player.native');
   assert.equal(pickSpeaker({ states: hass.states }, speakers, 'media_player.ma'), 'media_player.ma');
 });
+
+import { stopTargets } from '../../www/floorplan/media-card.js';
+
+test('search stations and stopping the other speakers', () => {
+  const [a, b] = normalizeStations([{ name: 'Radio Szczecin', search: true }, { name: 'X', search: 'Radio X FM' }]);
+  assert.equal(a.kind, 'search');
+  assert.equal(a.query, 'Radio Szczecin');
+  assert.equal(b.query, 'Radio X FM');
+  const hass = { states: {
+    'media_player.a': st('media_player.a', 'idle', { group_members: ['media_player.a', 'media_player.c'] }),
+    'media_player.b': st('media_player.b', 'playing'),
+    'media_player.c': st('media_player.c', 'playing', { group_members: ['media_player.a', 'media_player.c'] }),
+    'media_player.old': st('media_player.old', 'playing'),
+    'media_player.off': st('media_player.off', 'idle'),
+  } };
+  const speakers = normalizeSpeakers({ entities: ['media_player.a', 'media_player.b', 'media_player.c', 'media_player.off'] });
+  assert.deepEqual(stopTargets(hass, 'media_player.a', speakers, ['media_player.old']), ['media_player.b', 'media_player.old']);
+});

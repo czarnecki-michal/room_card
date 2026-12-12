@@ -130,7 +130,9 @@ stations:
     url: https://radiostream.pl/tuba10-1.mp3   # media_player.play_media
     icon: mdi:microphone-variant
   - name: Radio Szczecin
-    script: script.radio_szczecin              # skrypt dostaje zmienną entity_id
+    search: true                               # Music Assistant szuka stacji po nazwie
+  - name: Moje radio
+    script: script.moje_radio                  # skrypt dostaje zmienną entity_id
   - name: Radio Paradise
     uri: library://radio/1                     # pozycja z Music Assistant
     image: /local/radio/paradise.png
@@ -139,12 +141,14 @@ stations:
 | Opcja | Opis |
 |---|---|
 | `entities` | głośniki (`media_player`): tekst albo `entity`, `name`, `icon` |
-| `stations` | stacje: `name` oraz `url`, `uri`, `script` albo `service` z `data`; opcjonalnie `icon`, `image`, `color`, `match` (tekst, po którym karta pozna, że stacja gra) |
+| `stations` | stacje: `name` oraz `url`, `uri`, `search`, `script` albo `service` z `data`; opcjonalnie `icon`, `image`, `color`, `match` (tekst, po którym karta pozna, że stacja gra) |
 | `tabs` | kolejność zakładek: `radio`, `playlists`, `albums`, `artists`, `tracks` (ulubione utwory), `search` |
 | `default` | głośnik pokazywany na start, gdy nic nie gra |
 | `name` | podpis w rogu karty |
 | `limit`, `search_limit` | ile pozycji pobierać z biblioteki i wyszukiwarki |
 | `ma_radio` | `false` ukrywa stacje radiowe z Music Assistant |
+| `single_stream` | domyślnie start na jednym głośniku zatrzymuje inne grające; `false` wyłącza |
+| `stop_also` | dodatkowe odtwarzacze do zatrzymania przy starcie (np. ten sam głośnik spoza Music Assistant) |
 | `music_assistant` | `false`: karta nie szuka Music Assistant |
 
 Demo bez Home Assistanta: `demo/player.html`.

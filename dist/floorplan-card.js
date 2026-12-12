@@ -409,7 +409,7 @@ var init_registry = __esm({
 var CARD_VERSION;
 var init_version = __esm({
   "www/floorplan/version.js"() {
-    CARD_VERSION = "0.18.3";
+    CARD_VERSION = "0.19.0";
   }
 });
 
@@ -3323,7 +3323,7 @@ function normalizeSpeakers(config) {
   return list.map((e) => typeof e === "string" ? { entity: e } : { ...e }).filter((e) => e && typeof e.entity === "string" && e.entity.startsWith("media_player."));
 }
 function normalizeStations(list = []) {
-  return (list || []).filter((s) => s && (s.url || s.uri || s.script || s.service || s.media_content_id)).map((s, i) => {
+  return (list || []).filter((s) => s && (s.url || s.uri || s.script || s.service || s.media_content_id || s.search)).map((s, i) => {
     const name = s.name || s.url || s.uri || s.script || `Stacja ${i + 1}`;
     const base = {
       name,
@@ -3332,6 +3332,7 @@ function normalizeStations(list = []) {
       match: s.match || null,
       colors: s.color ? [s.color, s.color] : null
     };
+    if (s.search) return { ...base, kind: "search", query: s.search === true ? name : String(s.search) };
     if (s.script) return { ...base, kind: "script", script: s.script };
     if (s.service) return { ...base, kind: "service", service: s.service, data: s.data || {} };
     if (s.uri) return { ...base, kind: "ma", uri: s.uri };
@@ -3485,6 +3486,25 @@ async function maLibrary(hass, entryId, mediaType, limit) {
   });
   return (res && res.response && res.response.items || []).map(libraryItem);
 }
+function stopTargets(hass, target, speakers, extra = []) {
+  const st = hass.states[target];
+  const group = /* @__PURE__ */ new Set([target, ...st && st.attributes.group_members || []]);
+  const ids2 = [...speakers.map((s) => s.entity), ...extra || []];
+  return [...new Set(ids2)].filter((id) => !group.has(id) && hass.states[id] && ["playing", "buffering"].includes(hass.states[id].state) && !(hass.states[id].attributes.group_members || []).includes(target));
+}
+async function maRadioUri(hass, entryId, query) {
+  const res = await hass.callWS({
+    type: "call_service",
+    domain: "music_assistant",
+    service: "search",
+    service_data: { config_entry_id: entryId, name: query, media_type: ["radio"], limit: 5 },
+    return_response: true
+  });
+  const list = res && res.response && res.response.radio || [];
+  const want = query.toLowerCase();
+  const hit = list.find((r) => String(r.name || "").toLowerCase() === want) || list[0];
+  return hit ? hit.uri : null;
+}
 async function maSearch(hass, entryId, name, limit = 8) {
   const res = await hass.callWS({
     type: "call_service",
@@ -3511,7 +3531,7 @@ var STYLE2 = `
   /* the cover's colours, blurred, under the whole card */
   .bg { position:absolute; inset:-60px; z-index:0; background: center/cover no-repeat; filter: blur(60px) saturate(1.6); opacity:.2; pointer-events:none; }
   /* the cover: a dimmed square in the top-left corner, fading out to the right and to the bottom */
-  ha-card { --art: min(42cqw, 180px); }
+  ha-card { --art: min(54cqw, 240px); }
   .art { position:absolute; left:0; top:0; width:var(--art); height:var(--art); z-index:0; background: center/cover no-repeat; pointer-events:none;
          filter: brightness(.72) saturate(1.1);
          -webkit-mask-image: radial-gradient(135% 135% at 0 0, #000 38%, rgba(0,0,0,.55) 58%, transparent 78%);
@@ -3519,7 +3539,7 @@ var STYLE2 = `
          display:flex; align-items:center; justify-content:center; color: rgba(255,255,255,.9); }
   .art.empty { filter:none; background: radial-gradient(70% 70% at 40% 40%, color-mix(in srgb, var(--mh-accent) 55%, #14121c) 0%, color-mix(in srgb, var(--mh-accent) 15%, #14121c) 55%, transparent 85%); }
   .art ha-icon { --mdc-icon-size: calc(var(--art) * .28); margin: 0 38% 34% 0; opacity:.85; filter: drop-shadow(0 6px 18px rgba(0,0,0,.45)); }
-  .side { position:relative; margin-left:calc(var(--art) * .62); padding:12px 16px 8px 10px; display:flex; flex-direction:column; min-height:156px; box-sizing:border-box; }
+  .side { position:relative; margin-left:calc(var(--art) * .58); padding:12px 16px 8px 10px; display:flex; flex-direction:column; min-height:156px; box-sizing:border-box; }
   .top { display:flex; align-items:flex-start; gap:6px; }
   .meta { flex:1; min-width:0; }
   .title { font-size:1.4em; font-weight:700; letter-spacing:-.025em; line-height:1.1; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
@@ -3583,7 +3603,7 @@ var STYLE2 = `
 
   /* narrow cards: same layout, smaller controls */
   @container (max-width: 460px) {
-    .side { margin-left:calc(var(--art) * .5); padding:12px 12px 8px 6px; }
+    .side { margin-left:calc(var(--art) * .46); padding:12px 12px 8px 6px; }
     .title { font-size:1.3em; }
     .sub { font-size:.9em; }
     .controls { gap:2px; }
@@ -4152,7 +4172,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
         if (!item) return;
         this._starting(b);
         const [d, s, data, target] = playItemCall(item, this._target);
-        this._call(d, s, data, target).then((ok) => {
+        this._stopOthers().then(() => this._call(d, s, data, target)).then((ok) => {
           if (!ok) b.classList.remove("starting");
         });
       }));
@@ -4174,9 +4194,27 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
         if (icon) icon.setAttribute("icon", on && nowPlayingInfo(this._hass.states[this._target]).playing ? "mdi:equalizer" : "mdi:play");
       });
     }
+    // One thing at a time: stop the other speakers (and `stop_also` players) that play
+    // something else, so a station here does not run next to Spotify there.
+    async _stopOthers() {
+      if (this._config.single_stream === false) return;
+      const ids2 = stopTargets(this._hass, this._target, this._speakers, this._config.stop_also);
+      for (const id of ids2) await this._call("media_player", "media_stop", {}, { entity_id: id });
+    }
     async _playStation(i) {
       const station = this._stations[i];
       if (!station) return false;
+      await this._stopOthers();
+      if (station.kind === "search") {
+        try {
+          const uri = await maRadioUri(this._hass, this._ma, station.query);
+          if (!uri) throw new Error(`Music Assistant nie znalaz\u0142 stacji \u201E${station.query}\u201D`);
+          return this._call("music_assistant", "play_media", { media_id: uri, media_type: "radio", enqueue: "replace" }, { entity_id: this._target });
+        } catch (err) {
+          this._setAlert({ kind: "generic", text: err && err.message || String(err), retry: () => this._playStation(i) });
+          return false;
+        }
+      }
       for (const [d, s, data, target] of stationCalls(station, this._target)) {
         if (!await this._call(d, s, data, target)) return false;
       }
