@@ -409,7 +409,7 @@ var init_registry = __esm({
 var CARD_VERSION;
 var init_version = __esm({
   "www/floorplan/version.js"() {
-    CARD_VERSION = "0.17.2";
+    CARD_VERSION = "0.17.3";
   }
 });
 
@@ -4781,14 +4781,21 @@ var STYLE4 = BASE + `
   .track { position:relative; height: 5px; border-radius: 3px; background: rgba(127,127,127,.14); }
   .range { position:absolute; top:0; bottom:0; border-radius: 3px; }
   .empty { color: var(--h-muted); font-size: .8em; }
-  /* days: 0 \u2192 today only: now on the left, the hours on the right */
-  .card.today { grid-template-columns: 1fr; }
+  /* days: 0 \u2192 today only, compact: now and the facts in one row, the hours under them */
+  .card.today { grid-template-columns: 1fr; padding: 14px 16px; }
   .card.today .days { display:none; }
-  .card.today > div:first-child { display:grid; grid-template-columns: auto minmax(0,1fr); column-gap:22px; align-items:center; }
-  .card.today .now { grid-column:1; grid-row:1; }
-  .card.today .facts { grid-column:1; grid-row:2; margin:10px 0 0; }
-  .card.today .hours { grid-column:2; grid-row: 1 / span 2; }
-  @container (max-width: 560px) { .card.today > div:first-child { display:block; } .card.today .facts { margin:12px 0; } }
+  .card.today > div:first-child { display:grid; grid-template-columns: minmax(0,1fr) auto; grid-template-areas: "now facts" "hours hours"; align-items:center; column-gap:10px; }
+  .card.today .now { grid-area: now; gap:10px; }
+  .card.today .now .big { --mdc-icon-size: 42px; }
+  .card.today .temp { font-size: 2.3em; }
+  .card.today .cond { font-size: .85em; margin-top:2px; }
+  .card.today .hl { font-size: .72em; }
+  .card.today .facts { grid-area: facts; flex-direction:column; align-items:flex-end; gap:3px; margin:0; }
+  .card.today .facts span { background:none; padding:0; font-size:.72em; color: var(--h-muted); }
+  .card.today .hours { grid-area: hours; margin-top:10px; padding: 7px 4px; border-radius: 14px; gap:0; }
+  .card.today .hour { gap:2px; font-size:.68em; }
+  .card.today .hour ha-icon { --mdc-icon-size: 16px; }
+  .card.today .hour .p { min-height:0; }
   @container (max-width: 560px) { .card { grid-template-columns: 1fr; } }
   :host { container-type: inline-size; }
 `;
