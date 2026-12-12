@@ -87,6 +87,27 @@ let states = {
     current_temperature: 19.8, temperature: 19, hvac_action: 'idle', hvac_modes: ['off', 'heat'], target_temp_step: 0.5 } },
 };
 
+// Weather and a few more lights for the home dashboard demo (demo/home.html).
+const day = (i) => new Date(Date.now() + i * 86400000).toISOString();
+const hour = (i) => new Date(Date.now() + i * 3600000).toISOString();
+const FORECAST = {
+  daily: [['partlycloudy', 11, 9, 0], ['rainy', 15, 12, 6], ['cloudy', 12, 8, 1], ['pouring', 10, 5, 14], ['sunny', 8, 2, 0], ['partlycloudy', 9, 4, 0]]
+    .map(([condition, temperature, templow, precipitation], i) => ({ datetime: day(i), condition, temperature, templow, precipitation })),
+  hourly: [['sunny', 10], ['sunny', 10], ['partlycloudy', 9], ['partlycloudy', 9], ['partlycloudy', 9], ['rainy', 8, 0.8], ['rainy', 8, 0.8], ['rainy', 8, 0.8]]
+    .map(([condition, temperature, precipitation = 0], i) => ({ datetime: hour(i), condition, temperature, precipitation })),
+};
+Object.assign(states, {
+  'weather.dom': { entity_id: 'weather.dom', state: 'partlycloudy', attributes: { friendly_name: 'Dom', temperature: 9, humidity: 83,
+    wind_speed: 21, wind_speed_unit: 'km/h', uv_index: 1, pressure: 1012, temperature_unit: '°C' } },
+  'light.kanapa': { entity_id: 'light.kanapa', state: 'on', attributes: { friendly_name: 'Kanapa', supported_color_modes: ['brightness'], color_mode: 'brightness', brightness: 150 } },
+  'light.wyspa': { entity_id: 'light.wyspa', state: 'off', attributes: { friendly_name: 'Wyspa', supported_color_modes: ['brightness'] } },
+  'light.lampa': { entity_id: 'light.lampa', state: 'off', attributes: { friendly_name: 'Lampa', supported_color_modes: ['onoff'], color_mode: 'onoff' } },
+  'light.led_lustro': { entity_id: 'light.led_lustro', state: 'off', attributes: { friendly_name: 'LED lustro', supported_color_modes: ['brightness'] } },
+  'media_player.tv': { entity_id: 'media_player.tv', state: 'on', attributes: { friendly_name: 'TV salon', app_name: 'Netflix' } },
+  'sensor.salon_temperatura': { entity_id: 'sensor.salon_temperatura', state: '21.4', attributes: { unit_of_measurement: '°C', device_class: 'temperature' } },
+  'sensor.salon_wilgotnosc': { entity_id: 'sensor.salon_wilgotnosc', state: '44', attributes: { unit_of_measurement: '%', device_class: 'humidity' } },
+});
+
 const reg = (device, ids, extra = {}) => Object.fromEntries(ids.map((id) => [id, { entity_id: id, device_id: device, ...(extra[id] || {}) }]));
 const ENTITIES = {
   ...reg('dev_klarta', ['fan.klarta', 'sensor.klarta_pm2_5', 'sensor.klarta_filter_life', 'switch.klarta_child_lock', 'switch.klarta_light'],
@@ -104,6 +125,13 @@ const DEVICES = { dev_klarta: { id: 'dev_klarta', name: 'Klarta' }, dev_smartmi:
 function makeHass() {
   return {
     states,
+    user: { name: 'Michał Czarnecki' },
+    connection: {
+      subscribeMessage(cb, msg) {
+        if (msg.type === 'weather/subscribe_forecast') setTimeout(() => cb({ type: msg.forecast_type, forecast: FORECAST[msg.forecast_type] }), 50);
+        return Promise.resolve(() => {});
+      },
+    },
     entities: ENTITIES,
     devices: DEVICES,
     async callWS(msg) {
@@ -216,7 +244,7 @@ function makeHass() {
 }
 
 function publish() {
-  document.querySelectorAll('floorplan-card').forEach((c) => (c.hass = makeHass()));
+  document.querySelectorAll('floorplan-card, [data-hass]').forEach((c) => (c.hass = makeHass()));
 }
 
 // Simulates periodic state pushes from Home Assistant.

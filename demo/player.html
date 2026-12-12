@@ -17,7 +17,7 @@
   <script type="module">
     // Real Material Design Icons for <ha-icon> without Home Assistant.
     import * as mdi from '../node_modules/@mdi/js/mdi.js';
-    const camel = (name) => 'mdi' + name.replace(/^mdi:/, '').split('-').map((p) => p[0].toUpperCase() + p.slice(1)).join('');
+    const camel = (name) => 'mdi' + name.replace(/^mdi:/, '').split('-').map((p) => (p[0] || '').toUpperCase() + p.slice(1)).join('');
     customElements.define('ha-card', class extends HTMLElement {
       constructor() { super(); this.attachShadow({ mode: 'open' }).innerHTML = `<style>:host { display:block; background: var(--card-background-color);
         color: var(--primary-text-color); border-radius: 18px; box-shadow: 0 4px 20px rgba(0,0,0,.25); }</style><slot></slot>`; }

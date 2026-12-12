@@ -149,6 +149,46 @@ stations:
 
 Demo bez Home Assistanta: `demo/player.html`.
 
+## Karty „Home” i motyw „Ciepły dom”
+
+Do nowoczesnego dashboardu paczka zawiera też karty w jednym stylu: jasne,
+półprzezroczyste kafelki i jeden ciepły akcent dla tego, co działa.
+
+| Karta | Co pokazuje |
+|---|---|
+| `custom:home-weather-card` | pogoda teraz, najbliższe godziny i dni z paskami temperatur (`entity: weather.*`) |
+| `custom:home-rooms-card` | lista pokoi: co działa, temperatura, przycisk świateł, odkurzacz; klik otwiera stronę pokoju |
+| `custom:home-lights-card` | kafelki świateł: klik włącza, przeciągnięcie paska ściemnia, przytrzymanie otwiera szczegóły |
+| `custom:home-device-card` | pełne sterowanie urządzeniem (zmywarka, odkurzacz, grzejnik, klima, oczyszczacz, nawilżacz) |
+| `custom:home-header-card` | powitanie, zegar i chipy wszystkiego, co teraz działa |
+
+Pokój w `home-rooms-card`:
+
+```yaml
+- name: Salon
+  icon: mdi:sofa
+  temperature: sensor.salon_temperatura
+  humidity: sensor.salon_wilgotnosc
+  lights: [light.salon, light.kanapa]
+  media: [media_player.salon]
+  devices: [climate.grzejnik_salon]
+  vacuum: vacuum.roborock        # 1. klik pyta, 2. sprząta tylko ten pokój
+  vacuum_segment: 16             # opcjonalnie, gdy nazwy pokoi w Roborock są inne
+  navigation_path: salon
+```
+
+**Motyw:** skopiuj [`themes/cieply-dom.yaml`](themes/cieply-dom.yaml) do
+`/config/themes/`, dodaj do `configuration.yaml`:
+
+```yaml
+frontend:
+  themes: !include_dir_merge_named themes
+```
+
+i zrestartuj HA. W widoku dashboardu ustaw `theme: Ciepły dom`.
+
+Demo: `demo/home.html` (strona główna), `demo/home.html?all=1` (wszystkie karty).
+
 ## Wskazówki
 
 **Głośnik, który ma milczeć w nocy.** Ustaw przy głośniku `power_entity`, czyli

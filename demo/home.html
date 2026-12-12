@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Home cards – demo</title>
+  <style>
+    /* Values of themes/cieply-dom.yaml */
+    html { --primary-color:#f5a524; --home-accent:#f5a524; --home-accent-2:#ffc56b; --primary-text-color:#2a2320; --secondary-text-color:#8b8079;
+      --divider-color: rgba(80,60,40,.08); --card-background-color:#fbf8f5; --ha-card-background: rgba(255,252,249,.66);
+      --ha-card-border-radius: 26px; --ha-card-border-color: rgba(255,255,255,.75);
+      --ha-card-box-shadow: 0 10px 30px rgba(110,80,50,.08), 0 1px 2px rgba(110,80,50,.05); }
+    html { min-height:100%; background: radial-gradient(1200px 700px at 0% 0%, #fbf3ea 0%, transparent 60%), radial-gradient(900px 600px at 100% 10%, #f3e6da 0%, transparent 55%),
+        linear-gradient(180deg, #f1ebe5 0%, #e7dfd7 100%) fixed; }
+    body { margin:0; padding: 28px; font-family: Inter, system-ui, sans-serif; }
+    .page { max-width: 1240px; margin: 0 auto; display:grid; gap: 16px; grid-template-columns: repeat(3, minmax(0,1fr)); }
+    .span2 { grid-column: span 2; } .span3 { grid-column: 1 / -1; }
+    .page > * { min-width:0; }
+    .col { display:flex; flex-direction:column; gap:16px; }
+    @media (max-width: 900px) { .page { grid-template-columns: 1fr; } .span2, .span3 { grid-column: auto; } body { padding: 12px; } }
+  </style>
+  <script type="module">
+    import * as mdi from '../node_modules/@mdi/js/mdi.js';
+    const camel = (name) => 'mdi' + name.replace(/^mdi:/, '').split('-').map((p) => (p[0] || '').toUpperCase() + p.slice(1)).join('');
+    customElements.define('ha-card', class extends HTMLElement {
+      constructor() { super(); this.attachShadow({ mode: 'open' }).innerHTML = `<style>:host { display:block; background: var(--ha-card-background);
+        border: 1px solid var(--ha-card-border-color); border-radius: var(--ha-card-border-radius); box-shadow: var(--ha-card-box-shadow);
+        color: var(--primary-text-color); backdrop-filter: blur(18px); }</style><slot></slot>`; }
+    });
+    customElements.define('ha-icon', class extends HTMLElement {
+      static get observedAttributes() { return ['icon']; }
+      connectedCallback() { this.render(); }
+      attributeChangedCallback() { this.render(); }
+      render() {
+        const path = mdi[camel(this.getAttribute('icon') || '')] || mdi.mdiHelpCircleOutline;
+        this.innerHTML = `<svg viewBox="0 0 24 24" style="width:var(--mdc-icon-size,24px);height:var(--mdc-icon-size,24px);display:block" fill="currentColor"><path d="${path}"/></svg>`;
+        if (this.style.display !== 'none') this.style.display = 'inline-flex';
+      }
+    });
+  </script>
+  <script src="fake-hass.js"></script>
+  <script type="importmap">{ "imports": { "three": "../node_modules/three/build/three.module.js", "three/addons/": "../node_modules/three/examples/jsm/" } }</script>
+  <script type="module" src="../www/floorplan/floorplan-card.js"></script>
+</head>
+<body>
+  <div class="page" id="page"></div>
+  <script type="module">
+    await customElements.whenDefined('home-header-card');
+    const page = document.getElementById('page');
+    const add = (type, config, cls = '', parent = page) => {
+      const el = document.createElement(type);
+      el.setAttribute('data-hass', '');
+      el.setConfig(config);
+      if (cls) el.className = cls;
+      parent.appendChild(el);
+      el.hass = window.fakeHass();
+      return el;
+    };
+    const col = (cls = '') => { const d = document.createElement('div'); d.className = 'col ' + cls; page.appendChild(d); return d; };
+    // The dashboard's home page: weather and player on the left, rooms on the right.
+    const left = col(), right = col();
+    page.style.gridTemplateColumns = window.innerWidth > 900 ? 'repeat(2, minmax(0,1fr))' : '1fr';
+    add('home-weather-card', { entity: 'weather.dom' }, '', left);
+    add('media-hub-card', { entities: [{ entity: 'media_player.salon', name: 'Salon' }, { entity: 'media_player.satellite1', name: 'Sypialnia' }],
+      stations: [{ name: 'Radio Szczecin', script: 'script.radio_szczecin', icon: 'mdi:radio-tower' }, { name: 'TOK FM', url: 'https://radiostream.pl/tuba10-1.mp3', icon: 'mdi:microphone-variant' }] }, '', left);
+    add('home-rooms-card', { title: 'Pokoje', rooms: [
+      { name: 'Salon', icon: 'mdi:sofa', temperature: 'sensor.salon_temperatura', humidity: 'sensor.salon_wilgotnosc', vacuum: 'vacuum.robot',
+        lights: ['light.salon', 'light.kanapa', 'light.wyspa', 'light.lampa'], media: ['media_player.salon'], devices: ['climate.klima', 'media_player.tv'] },
+      { name: 'Łazienka', icon: 'mdi:shower', lights: ['light.led_lustro'] },
+      { name: 'Sypialnia', icon: 'mdi:bed', temperature: 'sensor.smartmi_temperature', humidity: 'sensor.smartmi_humidity',
+        lights: ['light.sypialnia'], devices: ['climate.sypialnia', 'humidifier.smartmi'] },
+      { name: 'Pokój Oliwki', icon: 'mdi:teddy-bear', temperature: 'climate.salon', devices: ['fan.klarta'] },
+    ] }, '', right);
+    // ?all=1: the other home cards (room pages use them).
+    if (new URLSearchParams(location.search).get('all')) {
+      add('home-header-card', { chips: [{ type: 'lights' }, { type: 'media' }, { entity: 'media_player.tv', name: 'TV', icon: 'mdi:television' },
+        { entity: 'sensor.zmywarka_program_finish_time', name: 'Zmywarka', icon: 'mdi:dishwasher' }] }, 'span3');
+      add('home-lights-card', { title: 'Światła', entities: ['light.salon', 'light.kanapa', { entity: 'light.sypialnia', name: 'Lampka' }, 'light.wyspa',
+        { entity: 'light.lampa', subtitle: 'Gniazdko' }, 'light.led_lustro'] }, 'span3');
+      add('home-device-card', { entity: 'vacuum.robot', name: 'Odkurzacz' });
+      add('home-device-card', { entity: 'sensor.zmywarka_operation_state', name: 'Zmywarka' });
+    }
+  </script>
+</body>
+</html>
