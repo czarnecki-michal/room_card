@@ -7,16 +7,18 @@
   <style>
     /* Values of themes/cieply-dom.yaml */
     html { --primary-color:#f5a524; --home-accent:#f5a524; --home-accent-2:#ffc56b; --primary-text-color:#2a2320; --secondary-text-color:#8b8079;
-      --divider-color: rgba(80,60,40,.08); --card-background-color:#fbf8f5; --ha-card-background: rgba(255,252,249,.66);
+      --divider-color: rgba(80,60,40,.08); --card-background-color:#fbf8f5; --ha-card-background: rgba(255,252,249,.48);
       --ha-card-border-radius: 26px; --ha-card-border-color: rgba(255,255,255,.75);
       --ha-card-box-shadow: 0 10px 30px rgba(110,80,50,.08), 0 1px 2px rgba(110,80,50,.05); }
     @media (prefers-color-scheme: dark) { html:not(.light) { --primary-text-color:#f2ece6; --secondary-text-color:#a39a92; --divider-color: rgba(255,240,225,.08);
-      --card-background-color:#211d1a; --ha-card-background: rgba(40,35,31,.62); --ha-card-border-color: rgba(255,240,225,.07);
+      --card-background-color:#211d1a; --ha-card-background: rgba(36,30,34,.45); --ha-card-border-color: rgba(255,240,225,.07);
       --ha-card-box-shadow: 0 10px 30px rgba(0,0,0,.35); --home-accent-text:#ffc56b; }
-      html:not(.light) { background: radial-gradient(1100px 650px at 0% 0%, #2a211a 0%, transparent 60%), radial-gradient(900px 600px at 100% 10%, #221c17 0%, transparent 55%),
-        linear-gradient(180deg, #171412 0%, #0f0d0c 100%) fixed !important; } }
-    html { min-height:100%; background: radial-gradient(1200px 700px at 0% 0%, #fbf3ea 0%, transparent 60%), radial-gradient(900px 600px at 100% 10%, #f3e6da 0%, transparent 55%),
-        linear-gradient(180deg, #f1ebe5 0%, #e7dfd7 100%) fixed; }
+      html:not(.light) { background: radial-gradient(60vw 50vh at 8% 6%, rgba(214,120,52,.30) 0%, transparent 70%), radial-gradient(55vw 55vh at 92% 14%, rgba(150,62,120,.30) 0%, transparent 70%),
+        radial-gradient(60vw 60vh at 80% 94%, rgba(84,70,170,.32) 0%, transparent 70%), radial-gradient(50vw 50vh at 10% 90%, rgba(170,92,40,.22) 0%, transparent 70%),
+        linear-gradient(160deg, #15110f 0%, #120f17 100%) fixed !important; } }
+    html { min-height:100%; background: radial-gradient(60vw 50vh at 8% 6%, rgba(255,196,140,.55) 0%, transparent 70%), radial-gradient(55vw 55vh at 92% 12%, rgba(240,168,196,.42) 0%, transparent 70%),
+      radial-gradient(60vw 60vh at 78% 92%, rgba(173,160,232,.38) 0%, transparent 70%), radial-gradient(50vw 50vh at 12% 88%, rgba(255,214,160,.45) 0%, transparent 70%),
+      linear-gradient(160deg, #f6efe8 0%, #efe6ee 100%) fixed; }
     body { margin:0; padding: 28px; font-family: Inter, system-ui, sans-serif; }
     .page { max-width: 1240px; margin: 0 auto; display:grid; gap: 16px; grid-template-columns: repeat(3, minmax(0,1fr)); }
     .span2 { grid-column: span 2; } .span3 { grid-column: 1 / -1; }
