@@ -409,7 +409,7 @@ var init_registry = __esm({
 var CARD_VERSION;
 var init_version = __esm({
   "www/floorplan/version.js"() {
-    CARD_VERSION = "0.18.1";
+    CARD_VERSION = "0.18.2";
   }
 });
 
@@ -3561,8 +3561,6 @@ var STYLE2 = `
                box-shadow: 0 0 0 4px color-mix(in srgb, var(--mh-accent) 35%, transparent), 0 2px 6px rgba(0,0,0,.4); }
   .bar.static { cursor:default; }
   .bar.static .knob { display:none; }
-  .live { display:none; font-size:.8em; font-weight:700; letter-spacing:.1em; padding:3px 8px; border-radius:6px; background:#e53935; }
-  .progress.is-live .live { display:inline-block; }
   .progress.is-live .bar, .progress.is-live .times { display:none; }
 
   .controls { display:flex; align-items:center; justify-content:center; gap:clamp(4px, 3cqw, 20px); margin-top:4px; }
@@ -3803,7 +3801,6 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
         return `<i style="--h:${h.toFixed(2)};--d:${(i * 0.37 % 1.2).toFixed(2)}"></i>`;
       }).join("")}</div>
               <div class="progress">
-                <span class="live">NA \u017BYWO</span>
                 <div class="bar"><div class="fill"></div><div class="knob"></div></div>
                 <span class="times"><span class="pos">0:00</span><span class="dur"></span></span>
               </div>
