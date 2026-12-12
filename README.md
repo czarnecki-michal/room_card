@@ -101,6 +101,54 @@ entities:
 | `mini_player` | `false` ukrywa mini player |
 | `debug` | pokazuje współrzędne kliknięcia |
 
+## Media Hub – karta odtwarzacza
+
+Ta sama paczka zawiera też osobną kartę `custom:media-hub-card`: odtwarzacz
+dla całego domu. Nie trzeba dodawać nowego zasobu, karta jest w
+`floorplan-card.js`.
+
+- **Teraz gra:** okładka, rozmyte tło w kolorach okładki, tytuł, wykonawca,
+  album, pasek postępu z przewijaniem (albo „NA ŻYWO” dla radia).
+- **Sterowanie:** losowo, wstecz, pauza, dalej, powtarzanie, głośność i
+  wyciszenie. Przyciski, których odtwarzacz nie obsługuje, znikają.
+- **Głośniki:** przycisk z nazwą głośnika rozwija listę. Klik wybiera
+  głośnik, „Dołącz” gra razem z nim (grupa), każdy ma własny suwak głośności.
+- **Co zagrać:** zakładki Radio, Playlisty, Albumy, Wykonawcy i wyszukiwarka.
+  Stacje radiowe podajesz w konfiguracji. Reszta pochodzi z Music Assistant;
+  bez niego zostaje samo radio.
+
+```yaml
+type: custom:media-hub-card
+name: Muzyka
+entities:
+  - entity: media_player.salon
+    name: Salon
+    icon: mdi:sofa
+  - media_player.kuchnia
+stations:
+  - name: TOK FM
+    url: https://radiostream.pl/tuba10-1.mp3   # media_player.play_media
+    icon: mdi:microphone-variant
+  - name: Radio Szczecin
+    script: script.radio_szczecin              # skrypt dostaje zmienną entity_id
+  - name: Radio Paradise
+    uri: library://radio/1                     # pozycja z Music Assistant
+    image: /local/radio/paradise.png
+```
+
+| Opcja | Opis |
+|---|---|
+| `entities` | głośniki (`media_player`): tekst albo `entity`, `name`, `icon` |
+| `stations` | stacje: `name` oraz `url`, `uri`, `script` albo `service` z `data`; opcjonalnie `icon`, `image`, `color`, `match` (tekst, po którym karta pozna, że stacja gra) |
+| `tabs` | kolejność zakładek: `radio`, `playlists`, `albums`, `artists`, `tracks` (ulubione utwory), `search` |
+| `default` | głośnik pokazywany na start, gdy nic nie gra |
+| `name` | podpis w rogu karty |
+| `limit`, `search_limit` | ile pozycji pobierać z biblioteki i wyszukiwarki |
+| `ma_radio` | `false` ukrywa stacje radiowe z Music Assistant |
+| `music_assistant` | `false`: karta nie szuka Music Assistant |
+
+Demo bez Home Assistanta: `demo/player.html`.
+
 ## Wskazówki
 
 **Głośnik, który ma milczeć w nocy.** Ustaw przy głośniku `power_entity`, czyli

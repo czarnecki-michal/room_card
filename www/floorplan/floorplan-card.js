@@ -13,6 +13,7 @@ import { loadModel, cachedModel, modelUrl, configModel, withRoomNames } from './
 import { daylightFromSun } from './daylight.js';
 import { miniPlayerRows } from './mini-player.js';
 import './modules/speaker.js';
+import './media-card.js';
 import { lightModule } from './modules/light.js';
 import './modules/vacuum.js';
 import './modules/climate.js';
