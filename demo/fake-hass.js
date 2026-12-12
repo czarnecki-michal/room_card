@@ -93,7 +93,7 @@ const hour = (i) => new Date(Date.now() + i * 3600000).toISOString();
 const FORECAST = {
   daily: [['partlycloudy', 11, 9, 0], ['rainy', 15, 12, 6], ['cloudy', 12, 8, 1], ['pouring', 10, 5, 14], ['sunny', 8, 2, 0], ['partlycloudy', 9, 4, 0]]
     .map(([condition, temperature, templow, precipitation], i) => ({ datetime: day(i), condition, temperature, templow, precipitation })),
-  hourly: [['sunny', 10], ['sunny', 10], ['partlycloudy', 9], ['partlycloudy', 9], ['partlycloudy', 9], ['rainy', 8, 0.8], ['rainy', 8, 0.8], ['rainy', 8, 0.8]]
+  hourly: [['sunny', 10], ['sunny', 10], ['partlycloudy', 9], ['partlycloudy', 9], ['partlycloudy', 9], ['rainy', 8, 0.8], ['rainy', 8, 0.8], ['rainy', 8, 0.8], ['cloudy', 7], ['clear-night', 6], ['clear-night', 5], ['clear-night', 5]]
     .map(([condition, temperature, precipitation = 0], i) => ({ datetime: hour(i), condition, temperature, precipitation })),
 };
 Object.assign(states, {

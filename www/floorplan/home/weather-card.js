@@ -67,28 +67,36 @@ const STYLE = BASE + `
   .card { display:grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px; }
   .now { display:flex; align-items:center; gap:14px; cursor:pointer; }
   .now .big { --mdc-icon-size: 60px; }
-  .temp { font-size: 3.2rem; font-weight: 300; letter-spacing: -.05em; line-height: 1; }
-  .cond { font-weight: 600; font-size: .95rem; margin-top: 4px; }
-  .hl { font-size: .78rem; color: var(--h-muted); }
+  .temp { font-size: 3.2em; font-weight: 300; letter-spacing: -.05em; line-height: 1; }
+  .cond { font-weight: 600; font-size: .95em; margin-top: 4px; }
+  .hl { font-size: .78em; color: var(--h-muted); }
   .facts { display:flex; gap:6px; flex-wrap:wrap; margin: 14px 0 12px; }
-  .facts span { display:flex; align-items:center; gap:4px; font-size:.75rem; padding: 4px 9px; border-radius: 999px; background: rgba(127,127,127,.1); }
+  .facts span { display:flex; align-items:center; gap:4px; font-size:.75em; padding: 4px 9px; border-radius: 999px; background: rgba(127,127,127,.1); }
   .facts ha-icon { --mdc-icon-size:14px; opacity:.7; }
   .hours { display:grid; grid-template-columns: repeat(8, minmax(0,1fr)); gap: 2px; padding: 10px 6px; border-radius: 16px; background: rgba(127,127,127,.07); }
-  .hour { display:flex; flex-direction:column; align-items:center; gap:4px; font-size:.72rem; }
+  .hour { display:flex; flex-direction:column; align-items:center; gap:4px; font-size:.72em; }
   .hour .h { color: var(--h-muted); }
   .hour ha-icon { --mdc-icon-size: 18px; }
-  .hour .p { font-size:.6rem; color: var(--h-muted); min-height: 9px; }
+  .hour .p { font-size:.6em; color: var(--h-muted); min-height: 9px; }
   .hour .t { font-weight: 600; }
   .days { display:flex; flex-direction:column; justify-content:space-between; gap: 6px; }
-  .day { display:grid; grid-template-columns: 42px 22px 44px 28px 1fr 28px; align-items:center; gap: 8px; font-size: .82rem; }
+  .day { display:grid; grid-template-columns: 42px 22px 44px 28px 1fr 28px; align-items:center; gap: 8px; font-size: .82em; }
   .day .l { font-weight: 600; }
   .day ha-icon { --mdc-icon-size: 18px; }
-  .day .p { font-size: .7rem; color: var(--h-muted); }
+  .day .p { font-size: .7em; color: var(--h-muted); }
   .day .lo { color: var(--h-muted); text-align:right; }
   .day .hi { font-weight: 600; }
   .track { position:relative; height: 5px; border-radius: 3px; background: rgba(127,127,127,.14); }
   .range { position:absolute; top:0; bottom:0; border-radius: 3px; }
-  .empty { color: var(--h-muted); font-size: .8rem; }
+  .empty { color: var(--h-muted); font-size: .8em; }
+  /* days: 0 → today only: now on the left, the hours on the right */
+  .card.today { grid-template-columns: 1fr; }
+  .card.today .days { display:none; }
+  .card.today > div:first-child { display:grid; grid-template-columns: auto minmax(0,1fr); column-gap:22px; align-items:center; }
+  .card.today .now { grid-column:1; grid-row:1; }
+  .card.today .facts { grid-column:1; grid-row:2; margin:10px 0 0; }
+  .card.today .hours { grid-column:2; grid-row: 1 / span 2; }
+  @container (max-width: 560px) { .card.today > div:first-child { display:block; } .card.today .facts { margin:12px 0; } }
   @container (max-width: 560px) { .card { grid-template-columns: 1fr; } }
   :host { container-type: inline-size; }
 `;
@@ -149,6 +157,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-weather-card
           </div>
           <div class="days"></div>
         </div>`;
+      this.shadowRoot.querySelector('.card').classList.toggle('today', this._config.days === 0);
       this.shadowRoot.querySelector('.now').addEventListener('click', () => moreInfo(this, this._config.entity));
       this._subscribe();
       this.update();
@@ -167,7 +176,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-weather-card
       const fc = this._forecast || {};
       const daily = fc.daily || a.forecast || [];
       const hourly = fc.hourly || [];
-      const rows = dailyRows(daily.slice(0, this._config.days || 6));
+      const rows = dailyRows(daily.slice(0, this._config.days === 0 ? 1 : this._config.days || 6));
       const big = root.querySelector('.big');
       big.setAttribute('icon', icon);
       big.style.color = iconColor(st.state, this._config.colors);
@@ -181,9 +190,10 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-weather-card
         a.pressure != null && ['mdi:gauge', `${Math.round(a.pressure)} ${a.pressure_unit || 'hPa'}`],
       ].filter(Boolean).slice(0, 3);
       root.querySelector('.facts').innerHTML = facts.map(([i, t]) => `<span><ha-icon icon="${i}"></ha-icon>${escapeHtml(t)}</span>`).join('');
-      const hours = hourlyItems(hourly);
+      const hours = hourlyItems(hourly, this._config.hours || (this._config.days === 0 ? 10 : 8));
       const hoursEl = root.querySelector('.hours');
       hoursEl.style.display = hours.length ? '' : 'none';
+      hoursEl.style.gridTemplateColumns = `repeat(${hours.length || 1}, minmax(0,1fr))`;
       hoursEl.innerHTML = hours.map((h) => {
         const [, ic] = condition(h.condition);
         return `<div class="hour"><span class="h">${h.label}</span><ha-icon icon="${ic}" style="color:${iconColor(h.condition, this._config.colors)}"></ha-icon>

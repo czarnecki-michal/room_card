@@ -69,12 +69,12 @@ const STYLE = BASE + `
   /* Active rooms: a soft tint, not a full colour block. */
   .room .dot.on { background: color-mix(in srgb, var(--h-accent) 16%, transparent); color: var(--h-accent-text, color-mix(in srgb, var(--h-accent) 85%, #000)); box-shadow:none; }
   .meta { flex:1; min-width:0; }
-  .meta b { display:block; font-size:.9rem; font-weight:600; }
-  .meta small { display:block; font-size:.74rem; color: var(--h-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .clim { text-align:right; font-size:.82rem; font-weight:600; font-variant-numeric: tabular-nums; }
-  .clim small { display:block; font-weight:400; font-size:.7rem; color: var(--h-muted); }
+  .meta b { display:block; font-size:.9em; font-weight:600; }
+  .meta small { display:block; font-size:.74em; color: var(--h-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .clim { text-align:right; font-size:.82em; font-weight:600; font-variant-numeric: tabular-nums; }
+  .clim small { display:block; font-weight:400; font-size:.7em; color: var(--h-muted); }
   .btn { height:34px; min-width:34px; border-radius:17px; display:flex; align-items:center; justify-content:center; gap:6px; flex:none;
-         background: rgba(127,127,127,.1); color: var(--h-muted); transition: background .15s, color .15s, padding .15s; font-size:.74rem; font-weight:600; }
+         background: rgba(127,127,127,.1); color: var(--h-muted); transition: background .15s, color .15s, padding .15s; font-size:.74em; font-weight:600; }
   .btn:hover { background: rgba(127,127,127,.18); }
   .btn ha-icon { --mdc-icon-size:18px; }
   .btn.on { background: linear-gradient(135deg, var(--h-accent-2), var(--h-accent)); color:#fff; box-shadow: 0 3px 10px color-mix(in srgb, var(--h-accent) 35%, transparent); }
@@ -84,7 +84,7 @@ const STYLE = BASE + `
   .btn.busy { opacity:.6; pointer-events:none; }
   .btn.vac.on ha-icon { animation: wiggle 1.6s ease-in-out infinite; }
   @keyframes wiggle { 0%,100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg); } }
-  .err { font-size:.72rem; color:#dc2626; padding: 2px 8px 6px 58px; }
+  .err { font-size:.72em; color:#dc2626; padding: 2px 8px 6px 58px; }
 `;
 
 if (typeof HTMLElement !== 'undefined' && !customElements.get('home-rooms-card')) {

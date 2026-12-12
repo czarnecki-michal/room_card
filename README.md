@@ -156,7 +156,7 @@ półprzezroczyste kafelki i jeden ciepły akcent dla tego, co działa.
 
 | Karta | Co pokazuje |
 |---|---|
-| `custom:home-weather-card` | pogoda teraz, najbliższe godziny i dni z paskami temperatur (`entity: weather.*`) |
+| `custom:home-weather-card` | pogoda teraz, najbliższe godziny i dni z paskami temperatur (`entity: weather.*`; `days: 0` = tylko dziś) |
 | `custom:home-room-card` | cały pokój w jednej karcie: temperatura z wykresem 24 h, kafelki świateł, grzejniki z +/−, urządzenia, odkurzacz |
 | `custom:home-rooms-card` | lista pokoi: co działa, temperatura, przycisk świateł, odkurzacz; klik otwiera stronę pokoju |
 | `custom:home-lights-card` | kafelki świateł: klik włącza, przeciągnięcie paska ściemnia, przytrzymanie otwiera szczegóły |
@@ -168,11 +168,12 @@ Pokój w `home-room-card` (te same pola przyjmuje lista `rooms` w `home-rooms-ca
 ```yaml
 - name: Salon
   icon: mdi:sofa
+  color: orange                  # kolor pokoju: delikatny odcień karty i ikony
   temperature: sensor.salon_temperatura
   humidity: sensor.salon_wilgotnosc
   lights: [light.salon, light.kanapa]
   media: [media_player.salon]
-  climate: [climate.grzejnik_salon]   # wiersz z temperaturą i +/−
+  climate: [climate.grzejnik_salon]   # wiersz z +/−; klik w ikonę włącza/wyłącza
   devices: [fan.oczyszczacz]          # chipy: klik włącza, przytrzymanie = szczegóły
   vacuum: vacuum.roborock        # 1. klik pyta, 2. sprząta tylko ten pokój
   vacuum_segment: 16             # opcjonalnie, gdy nazwy pokoi w Roborock są inne
