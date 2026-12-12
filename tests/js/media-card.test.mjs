@@ -23,7 +23,8 @@ test('normalizeStations recognises url, uri, script and service stations', () =>
   ]);
   assert.deepEqual(s.map((x) => x.kind), ['url', 'script', 'ma', 'service']);
   assert.equal(s[0].icon, 'mdi:radio');
-  assert.equal(s[0].colors.length, 2);
+  assert.equal(s[0].colors, null);
+  assert.deepEqual(normalizeStations([{ url: 'x', color: '#123' }])[0].colors, ['#123', '#123']);
 });
 
 test('stationCalls builds the right service call', () => {

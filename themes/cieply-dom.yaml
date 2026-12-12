@@ -1,0 +1,44 @@
+# Motyw „Ciepły dom”: jasny, ciepły, z półprzezroczystymi kartami.
+# Wgraj ten plik do /config/themes/ i dodaj do configuration.yaml:
+#   frontend:
+#     themes: !include_dir_merge_named themes
+# Potem: Ustawienia → Profil → Motyw, albo `theme: Ciepły dom` w widoku dashboardu.
+Ciepły dom:
+  # akcent
+  primary-color: "#f5a524"
+  accent-color: "#f5a524"
+  home-accent: "#f5a524"
+  home-accent-2: "#ffc56b"
+  state-icon-active-color: "#f5a524"
+  state-light-on-color: "#f5a524"
+  switch-checked-color: "#f5a524"
+  # tło
+  primary-background-color: "#efe9e3"
+  secondary-background-color: "#f6f2ee"
+  lovelace-background: "radial-gradient(1200px 700px at 0% 0%, #fbf3ea 0%, transparent 60%), radial-gradient(900px 600px at 100% 10%, #f3e6da 0%, transparent 55%), linear-gradient(180deg, #f1ebe5 0%, #e7dfd7 100%) fixed"
+  # tekst
+  primary-text-color: "#2a2320"
+  secondary-text-color: "#8b8079"
+  text-primary-color: "#ffffff"
+  disabled-text-color: "#bdb4ad"
+  divider-color: "rgba(80, 60, 40, 0.08)"
+  # karty
+  card-background-color: "#fbf8f5"
+  ha-card-background: "rgba(255, 252, 249, 0.66)"
+  ha-card-border-radius: "26px"
+  ha-card-border-width: "1px"
+  ha-card-border-color: "rgba(255, 255, 255, 0.75)"
+  ha-card-box-shadow: "0 10px 30px rgba(110, 80, 50, 0.08), 0 1px 2px rgba(110, 80, 50, 0.05)"
+  ha-dialog-border-radius: "26px"
+  # pasek górny
+  app-header-background-color: "rgba(239, 233, 227, 0.85)"
+  app-header-text-color: "#2a2320"
+  app-header-selection-bar-color: "#f5a524"
+  sidebar-background-color: "#f4efea"
+  sidebar-selected-icon-color: "#f5a524"
+  sidebar-selected-text-color: "#2a2320"
+  # pola i suwaki
+  input-fill-color: "rgba(127, 127, 127, 0.08)"
+  mdc-theme-primary: "#f5a524"
+  paper-slider-active-color: "#f5a524"
+  paper-slider-knob-color: "#f5a524"

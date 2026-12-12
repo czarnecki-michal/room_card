@@ -409,7 +409,7 @@ var init_registry = __esm({
 var CARD_VERSION;
 var init_version = __esm({
   "www/floorplan/version.js"() {
-    CARD_VERSION = "0.14.0";
+    CARD_VERSION = "0.15.0";
   }
 });
 
@@ -1388,15 +1388,15 @@ function deviceSiblings(hass, entityId, extra = []) {
   if (!hass) return out;
   const reg = hass.entities || {};
   const mine = reg[entityId];
-  const ids = new Set(extra || []);
+  const ids2 = new Set(extra || []);
   if (mine && mine.device_id) {
     for (const [id, e] of Object.entries(reg)) {
-      if (id !== entityId && e.device_id === mine.device_id && !e.hidden) ids.add(id);
+      if (id !== entityId && e.device_id === mine.device_id && !e.hidden) ids2.add(id);
     }
   }
   const devName = deviceName(hass, entityId);
   const diag = (id) => reg[id] && reg[id].entity_category === "diagnostic" ? 1 : 0;
-  for (const id of [...ids].sort((a, b) => diag(a) - diag(b) || a.localeCompare(b))) {
+  for (const id of [...ids2].sort((a, b) => diag(a) - diag(b) || a.localeCompare(b))) {
     const st = hass.states[id];
     if (!st || st.state === "unavailable") continue;
     const domain = id.split(".")[0];
@@ -1552,7 +1552,7 @@ async function fetchSegments(hass, entity, timeoutMs = 1e4) {
   }
   return parseMaps(res && res.response, entity);
 }
-var STATUS, FAN_SPEEDS, fanSpeedName, normName, vacuumModule, STYLE4;
+var STATUS, FAN_SPEEDS, fanSpeedName, normName, vacuumModule, STYLE5;
 var init_vacuum = __esm({
   "www/floorplan/modules/vacuum.js"() {
     init_registry();
@@ -1611,7 +1611,7 @@ var init_vacuum = __esm({
       }
     };
     registerModule("vacuum", vacuumModule);
-    STYLE4 = BASE_STYLE + HERO_STYLE + `
+    STYLE5 = BASE_STYLE + HERO_STYLE + `
   .bat { display:flex; align-items:center; gap:6px; font-size:.8rem; opacity:.8; }
   .bat .bar { width:28px; height:12px; border:1.5px solid currentColor; border-radius:3px; position:relative; }
   .bat .bar i { position:absolute; left:1px; top:1px; bottom:1px; background:#4ade80; border-radius:1px; }
@@ -1722,7 +1722,7 @@ var init_vacuum = __esm({
             area ? { icon: "mdi:texture-box", name: "Powierzchnia", value: fmt2(area) } : null,
             time ? { icon: "mdi:timer-outline", name: "Czas", value: fmt2(time) } : null
           ];
-          this.shadowRoot.innerHTML = `<style>${STYLE4}</style>
+          this.shadowRoot.innerHTML = `<style>${STYLE5}</style>
         <div class="head"><h2>${escapeHtml(name)}<div class="sub status">${escapeHtml(info.status)}</div></h2></div>
         ${heroHtml(ring, facts)}
         <div class="label">Sterowanie</div>
@@ -1855,7 +1855,7 @@ __export(floorplan_card_editor_exports, {
   addObject: () => addObject,
   moveEntity: () => moveEntity,
   moveObject: () => moveObject,
-  plural: () => plural,
+  plural: () => plural2,
   removeEntity: () => removeEntity,
   removeObject: () => removeObject,
   renameRoom: () => renameRoom,
@@ -2007,13 +2007,13 @@ function setFlag(config, key, on, defaultOn) {
   else next[key] = on;
   return next;
 }
-function plural(n3, [one, few, many]) {
+function plural2(n3, [one, few, many]) {
   if (n3 === 1) return `${n3} ${one}`;
   const d = n3 % 10;
   const dd = n3 % 100;
   return `${n3} ${d >= 2 && d <= 4 && (dd < 12 || dd > 14) ? few : many}`;
 }
-var clone, setRoomTemperature, setRoomHumidity, STYLE8;
+var clone, setRoomTemperature, setRoomHumidity, STYLE13;
 var init_floorplan_card_editor = __esm({
   "www/floorplan/floorplan-card-editor.js"() {
     init_plan_render();
@@ -2026,7 +2026,7 @@ var init_floorplan_card_editor = __esm({
     clone = (config) => ({ ...config, entities: [...config.entities || []] });
     setRoomTemperature = (config, roomId, entityId) => setRoomSensor(config, "room_temperatures", roomId, entityId);
     setRoomHumidity = (config, roomId, entityId) => setRoomSensor(config, "room_humidities", roomId, entityId);
-    STYLE8 = `
+    STYLE13 = `
   :host { display:block; color: var(--primary-text-color, #e6e9ee); --line: rgba(255,255,255,.12); --soft: rgba(255,255,255,.04); }
   .sec { border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:12px; background: var(--soft); }
   .sec > summary { list-style:none; cursor:pointer; display:flex; align-items:center; gap:10px; }
@@ -2192,14 +2192,14 @@ var init_floorplan_card_editor = __esm({
           this._plan = plan;
           const rooms = plan ? plan.rooms : [];
           const model = configModel(cfg);
-          const summary = plan ? `${plural(rooms.length, ["pok\xF3j", "pokoje", "pokoi"])} \xB7 ${plural((plan.furniture || []).length, ["mebel", "meble", "mebli"])}` + (model ? ` \xB7 plik ${modelUrl(model)}` : " \xB7 plan zapisany w karcie (podaj plik, \u017Ceby mie\u0107 3D)") : cfg.plan ? `Plan z pliku: ${cfg.plan}` : "";
+          const summary = plan ? `${plural2(rooms.length, ["pok\xF3j", "pokoje", "pokoi"])} \xB7 ${plural2((plan.furniture || []).length, ["mebel", "meble", "mebli"])}` + (model ? ` \xB7 plik ${modelUrl(model)}` : " \xB7 plan zapisany w karcie (podaj plik, \u017Ceby mie\u0107 3D)") : cfg.plan ? `Plan z pliku: ${cfg.plan}` : "";
           const ok = !!plan && !this._error && !this._status;
           const objects = cfg.objects || [];
           this._secOpen = this._secOpen || {};
           const sec = (key, n3, title, what, body, open = true) => `<details class="sec" data-sec="${key}" ${this._secOpen[key] ?? open ? "open" : ""}>
           <summary><span class="num">${n3}</span><h3>${title}<span class="what">${what}</span></h3></summary>${body}</details>`;
           this.shadowRoot.innerHTML = `
-        <style>${STYLE8}</style>
+        <style>${STYLE13}</style>
         ${sec("file", 1, "Plik i rodzaj karty", "", `
           <label class="field"><b>Plik Sweet Home 3D (.sh3d) <span class="ver">v${CARD_VERSION}</span></b>
             <input type="text" class="opt-model" value="${escapeHtml(model || "")}" placeholder="homeassistant/www/mieszkanie.sh3d"></label>
@@ -2614,9 +2614,9 @@ var init_floorplan_card_editor = __esm({
             return;
           }
           this._form = null;
-          const ids = this._hass ? Object.keys(this._hass.states).sort() : [];
+          const ids2 = this._hass ? Object.keys(this._hass.states).sort() : [];
           host.innerHTML = `<input type="text" class="add-entity" list="fp-entities" placeholder="Dodaj encj\u0119, np. light.salon">
-        <datalist id="fp-entities">${ids.map((id) => `<option value="${escapeHtml(id)}">`).join("")}</datalist>
+        <datalist id="fp-entities">${ids2.map((id) => `<option value="${escapeHtml(id)}">`).join("")}</datalist>
         <button class="add-btn">Dodaj</button>`;
           const input = host.querySelector(".add-entity");
           host.querySelector(".add-btn").addEventListener("click", () => add(input.value));
@@ -2774,7 +2774,7 @@ function safeImageUrl(url, player = null, loc = typeof location !== "undefined" 
 function miniPlayerRows(hass, entityConfs) {
   const confs = entityConfs.filter((c) => String(c.entity).startsWith("media_player.") && hass.states[c.entity]);
   const onCard = new Set(confs.map((c) => c.entity));
-  const nameOf = (id) => {
+  const nameOf2 = (id) => {
     const conf = confs.find((c) => c.entity === id);
     const st = hass.states[id];
     return conf && conf.name || st && st.attributes.friendly_name || id;
@@ -2793,7 +2793,7 @@ function miniPlayerRows(hass, entityConfs) {
       artist: a.media_artist || "",
       picture: safeImageUrl(a.entity_picture, st),
       playing: st.state === "playing",
-      speakers: (members.length > 1 ? members.filter((m) => onCard.has(m)) : [c.entity]).map(nameOf)
+      speakers: (members.length > 1 ? members.filter((m) => onCard.has(m)) : [c.entity]).map(nameOf2)
     });
   }
   return rows;
@@ -2873,7 +2873,7 @@ function groupCandidates(hass, selfId, entityConfs) {
 }
 var round2 = (v) => Math.round(v * 100) / 100;
 function volumeTargets(hass, selfId, entityConfs = []) {
-  const nameOf = (id) => {
+  const nameOf2 = (id) => {
     const conf = entityConfs.find((c) => c.entity === id);
     const st = hass.states[id];
     return conf && conf.name || st && st.attributes.friendly_name || id;
@@ -2883,11 +2883,11 @@ function volumeTargets(hass, selfId, entityConfs = []) {
     return typeof v === "number" ? v : 0;
   };
   const self = hass.states[selfId];
-  const ids = (self && self.attributes.group_members || []).filter((id) => hass.states[id]);
-  if (ids.length < 2) {
-    return { grouped: false, volume: volOf(selfId), members: [{ entity: selfId, name: nameOf(selfId), volume: volOf(selfId) }] };
+  const ids2 = (self && self.attributes.group_members || []).filter((id) => hass.states[id]);
+  if (ids2.length < 2) {
+    return { grouped: false, volume: volOf(selfId), members: [{ entity: selfId, name: nameOf2(selfId), volume: volOf(selfId) }] };
   }
-  const members = ids.map((id) => ({ entity: id, name: nameOf(id), volume: volOf(id) }));
+  const members = ids2.map((id) => ({ entity: id, name: nameOf2(id), volume: volOf(id) }));
   return { grouped: true, volume: round2(members.reduce((s, m) => s + m.volume, 0) / members.length), members };
 }
 function playbackConflicts(hass, selfId, entityConfs) {
@@ -3322,21 +3322,6 @@ function normalizeSpeakers(config) {
   const list = config.entities || (config.entity ? [config.entity] : []);
   return list.map((e) => typeof e === "string" ? { entity: e } : { ...e }).filter((e) => e && typeof e.entity === "string" && e.entity.startsWith("media_player."));
 }
-var PALETTE = [
-  ["#ff7a59", "#c2185b"],
-  ["#4facfe", "#3a47d5"],
-  ["#43e97b", "#0f9b8e"],
-  ["#f6d365", "#e8590c"],
-  ["#a18cd1", "#6a3093"],
-  ["#f093fb", "#c2185b"],
-  ["#5ee7df", "#2b5876"],
-  ["#fda085", "#b5179e"]
-];
-function hash(text) {
-  let h = 0;
-  for (const ch of String(text)) h = h * 31 + ch.codePointAt(0) >>> 0;
-  return h;
-}
 function normalizeStations(list = []) {
   return (list || []).filter((s) => s && (s.url || s.uri || s.script || s.service || s.media_content_id)).map((s, i) => {
     const name = s.name || s.url || s.uri || s.script || `Stacja ${i + 1}`;
@@ -3345,7 +3330,7 @@ function normalizeStations(list = []) {
       icon: s.icon || "mdi:radio",
       image: s.image || null,
       match: s.match || null,
-      colors: s.color ? [s.color, s.color] : PALETTE[hash(name) % PALETTE.length]
+      colors: s.color ? [s.color, s.color] : null
     };
     if (s.script) return { ...base, kind: "script", script: s.script };
     if (s.service) return { ...base, kind: "service", service: s.service, data: s.data || {} };
@@ -3511,173 +3496,163 @@ async function maSearch(hass, entryId, name, limit = 8) {
 }
 var TAB_TYPE = { radio: "radio", playlists: "playlist", albums: "album", artists: "artist", tracks: "track" };
 var STYLE2 = `
-  :host { display:block; --mh-accent: var(--primary-color, #4fa3ff); }
-  ha-card { overflow:hidden; position:relative; border-radius: var(--ha-card-border-radius, 18px); }
+  :host { display:block; --mh-accent: var(--primary-color, #f59e0b); }
+  ha-card { overflow:hidden; position:relative; }
   button { font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer; }
-  ha-icon { --mdc-icon-size: 22px; display:inline-flex; }
+  ha-icon { --mdc-icon-size: 20px; display:inline-flex; }
 
-  /* hero */
-  .hero { position:relative; overflow:hidden; color:#fff; padding:18px 18px 14px; isolation:isolate; }
-  .bg { position:absolute; inset:-40px; z-index:-2; background: linear-gradient(135deg, #2a3442, #151a21) center/cover no-repeat;
-        filter: blur(38px) saturate(1.5); transform: scale(1.1); transition: background-image .6s; }
-  .hero::after { content:''; position:absolute; inset:0; z-index:-1;
-        background: linear-gradient(180deg, rgba(0,0,0,.15) 0%, rgba(0,0,0,.45) 60%, rgba(0,0,0,.62) 100%); }
-  .top { display:flex; align-items:center; gap:8px; margin-bottom:14px; }
-  .card-name { flex:1; font-size:.78rem; letter-spacing:.08em; text-transform:uppercase; opacity:.75; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .speaker-btn { display:flex; align-items:center; gap:6px; padding:6px 10px 6px 8px; border-radius:999px; font-size:.82rem;
-        background: rgba(255,255,255,.16); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); max-width:60%; }
-  .speaker-btn:hover { background: rgba(255,255,255,.24); }
-  .speaker-btn ha-icon { --mdc-icon-size:18px; }
-  .speaker-btn .sn { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .speaker-btn .count { background:#fff; color:#111; border-radius:9px; font-size:.68rem; font-weight:700; padding:1px 6px; }
-  .speaker-btn .count:empty { display:none; }
-  .main { display:flex; gap:16px; align-items:center; }
-  .art { width:112px; height:112px; flex:none; border-radius:14px; background:#2b333e center/cover no-repeat;
-         box-shadow: 0 10px 30px rgba(0,0,0,.45); display:flex; align-items:center; justify-content:center; color:rgba(255,255,255,.5);
-         transition: transform .3s ease; }
-  .art ha-icon { --mdc-icon-size:44px; }
-  :host([data-playing]) .art { transform: scale(1.02); }
+  /* hero: cover, what plays, controls in one row */
+  .hero { position:relative; overflow:hidden; color:#fff; padding:12px 14px 10px; isolation:isolate; }
+  .bg { position:absolute; inset:-40px; z-index:-2; background: linear-gradient(135deg, #3a3330, #1d1a19) center/cover no-repeat;
+        filter: blur(32px) saturate(1.6); transform: scale(1.15); }
+  .hero::after { content:''; position:absolute; inset:0; z-index:-1; background: linear-gradient(90deg, rgba(0,0,0,.42), rgba(0,0,0,.22)); }
+  .main { display:flex; gap:12px; align-items:center; }
+  .art { width:58px; height:58px; flex:none; border-radius:12px; background:rgba(255,255,255,.12) center/cover no-repeat;
+         box-shadow: 0 6px 16px rgba(0,0,0,.35); display:flex; align-items:center; justify-content:center; color:rgba(255,255,255,.6); }
+  .art ha-icon { --mdc-icon-size:26px; }
   .meta { flex:1; min-width:0; }
-  .title { font-size:1.25rem; font-weight:600; line-height:1.25; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
-  .artist { margin-top:4px; font-size:.92rem; opacity:.85; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .album { margin-top:2px; font-size:.8rem; opacity:.6; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .hint { margin-top:6px; font-size:.8rem; opacity:.7; }
-  .eq { display:none; align-items:flex-end; gap:2px; height:12px; margin-right:6px; vertical-align:-1px; }
+  .title { font-size:.98rem; font-weight:600; line-height:1.2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .sub { font-size:.8rem; opacity:.8; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:1px; }
+  .album:not(:empty)::before { content:' \xB7 '; }
+  .hint { font-size:.78rem; opacity:.75; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .hint:empty { display:none; }
+  .speaker-btn { display:inline-flex; align-items:center; gap:4px; margin-top:5px; padding:2px 8px 2px 6px; border-radius:999px; font-size:.72rem;
+        background: rgba(255,255,255,.18); max-width:100%; }
+  .speaker-btn:hover { background: rgba(255,255,255,.28); }
+  .speaker-btn ha-icon { --mdc-icon-size:14px; }
+  .speaker-btn .sn { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .speaker-btn .count { background:#fff; color:#111; border-radius:7px; font-size:.62rem; font-weight:700; padding:0 5px; }
+  .speaker-btn .count:empty { display:none; }
+  .eq { display:none; align-items:flex-end; gap:2px; height:10px; margin-right:5px; }
   :host([data-playing]) .eq { display:inline-flex; }
-  .eq i { width:3px; border-radius:1px; background:#fff; animation: eq 1s ease-in-out infinite; }
+  .eq i { width:2px; border-radius:1px; background:#fff; animation: eq 1s ease-in-out infinite; }
   .eq i:nth-child(2) { animation-delay:-.35s; } .eq i:nth-child(3) { animation-delay:-.7s; }
-  @keyframes eq { 0%,100% { height:3px; } 50% { height:12px; } }
+  @keyframes eq { 0%,100% { height:3px; } 50% { height:10px; } }
 
-  .progress { margin-top:16px; }
-  .bar { position:relative; height:5px; border-radius:3px; background: rgba(255,255,255,.25); cursor:pointer; touch-action:none; }
+  .controls { display:flex; align-items:center; gap:2px; flex:none; }
+  .controls button { width:34px; height:34px; border-radius:50%; display:flex; align-items:center; justify-content:center; transition: background .15s, transform .1s; }
+  .controls button:hover { background: rgba(255,255,255,.16); }
+  .controls button:active, .play:active { transform: scale(.92); }
+  .controls button[hidden], .toggle[hidden] { display:none; }
+  .controls .play { width:42px; height:42px; background:#fff; color:#111; box-shadow: 0 4px 12px rgba(0,0,0,.3); }
+  .controls .play:hover { background:#fff; }
+  .controls .play ha-icon { --mdc-icon-size:24px; }
+
+  .progress { display:flex; align-items:center; gap:8px; margin-top:10px; font-size:.68rem; font-variant-numeric: tabular-nums; }
+  .progress .times { display:contents; }
+  .progress .pos { order:0; opacity:.8; min-width:30px; }
+  .progress .bar { order:1; }
+  .progress .dur { order:2; opacity:.8; min-width:30px; text-align:right; }
+  .bar { position:relative; flex:1; height:4px; border-radius:2px; background: rgba(255,255,255,.25); cursor:pointer; touch-action:none; }
   .bar::before { content:''; position:absolute; inset:-8px 0; }
-  .bar .fill { position:absolute; left:0; top:0; bottom:0; border-radius:3px; background:#fff; width:0; }
-  .bar .knob { position:absolute; top:50%; width:13px; height:13px; margin:-6.5px 0 0 -6.5px; border-radius:50%; background:#fff;
-               box-shadow: 0 1px 4px rgba(0,0,0,.4); left:0; opacity:0; transition: opacity .15s; }
+  .bar .fill { position:absolute; left:0; top:0; bottom:0; border-radius:2px; background:#fff; width:0; }
+  .bar .knob { position:absolute; top:50%; width:11px; height:11px; margin:-5.5px 0 0 -5.5px; border-radius:50%; background:#fff; left:0; opacity:0; transition: opacity .15s; }
   .bar:hover .knob, .bar.drag .knob { opacity:1; }
   .bar.static { cursor:default; }
   .bar.static .knob { display:none; }
-  .times { display:flex; justify-content:space-between; font-size:.72rem; opacity:.75; margin-top:6px; font-variant-numeric: tabular-nums; }
-  .live { display:none; font-size:.68rem; font-weight:700; letter-spacing:.08em; padding:2px 7px; border-radius:6px; background:#e53935; }
+  .live { display:none; font-size:.62rem; font-weight:700; letter-spacing:.08em; padding:1px 6px; border-radius:5px; background:#e53935; }
   .progress.is-live .live { display:inline-block; }
-  .progress.is-live .bar, .progress.is-live .times span { display:none; }
-  .progress.is-live .times { justify-content:flex-start; }
+  .progress.is-live .bar, .progress.is-live .pos, .progress.is-live .dur { display:none; }
 
-  .controls { display:flex; align-items:center; justify-content:center; gap:14px; margin-top:12px; }
-  .controls button { width:42px; height:42px; border-radius:50%; display:flex; align-items:center; justify-content:center; opacity:.92;
-                     transition: background .15s, transform .1s; }
-  .controls button:hover { background: rgba(255,255,255,.14); }
-  .controls button:active { transform: scale(.92); }
-  .controls button[hidden] { display:none; }
-  .controls .play { width:60px; height:60px; background:#fff; color:#111; opacity:1; box-shadow: 0 6px 18px rgba(0,0,0,.35); }
-  .controls .play:hover { background:#fff; transform: scale(1.04); }
-  .controls .play ha-icon { --mdc-icon-size:32px; }
-  .controls .toggle { opacity:.55; position:relative; }
-  .controls .toggle.on { opacity:1; color:#fff; }
-  .controls .toggle.on::after { content:''; position:absolute; bottom:5px; left:50%; width:4px; height:4px; margin-left:-2px; border-radius:50%; background: currentColor; }
-  .controls .toggle ha-icon { --mdc-icon-size:20px; }
-
-  .volume { display:flex; align-items:center; gap:10px; margin-top:8px; }
-  .volume button { width:34px; height:34px; border-radius:50%; display:flex; align-items:center; justify-content:center; flex:none; }
-  .volume button:hover { background: rgba(255,255,255,.14); }
-  .volume ha-icon { --mdc-icon-size:20px; }
-  .volume .pct { width:38px; text-align:right; font-size:.75rem; opacity:.75; font-variant-numeric: tabular-nums; flex:none; }
-  input[type=range] { -webkit-appearance:none; appearance:none; flex:1; min-width:0; height:5px; border-radius:3px; margin:0; cursor:pointer;
+  .volume { display:flex; align-items:center; gap:6px; margin-top:6px; }
+  .volume button { width:28px; height:28px; border-radius:50%; display:flex; align-items:center; justify-content:center; flex:none; opacity:.9; }
+  .volume button:hover { background: rgba(255,255,255,.16); }
+  .volume ha-icon { --mdc-icon-size:17px; }
+  .volume .pct { width:32px; text-align:right; font-size:.68rem; opacity:.8; font-variant-numeric: tabular-nums; flex:none; }
+  .toggle { opacity:.5; position:relative; }
+  .toggle.on { opacity:1; }
+  .toggle.on::after { content:''; position:absolute; bottom:2px; left:50%; width:3px; height:3px; margin-left:-1.5px; border-radius:50%; background: currentColor; }
+  input[type=range] { -webkit-appearance:none; appearance:none; flex:1; min-width:0; height:4px; border-radius:2px; margin:0; cursor:pointer;
         background: linear-gradient(to right, var(--fill, #fff) var(--v, 0%), var(--rest, rgba(255,255,255,.25)) var(--v, 0%)); }
-  input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:15px; height:15px; border-radius:50%; background: var(--fill, #fff); box-shadow: 0 1px 4px rgba(0,0,0,.4); }
-  input[type=range]::-moz-range-thumb { width:15px; height:15px; border:0; border-radius:50%; background: var(--fill, #fff); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:12px; height:12px; border-radius:50%; background: var(--fill, #fff); box-shadow: 0 1px 3px rgba(0,0,0,.35); }
+  input[type=range]::-moz-range-thumb { width:12px; height:12px; border:0; border-radius:50%; background: var(--fill, #fff); }
 
   /* speakers */
-  .speakers { display:none; padding:6px 12px 10px; border-bottom:1px solid var(--divider-color, rgba(127,127,127,.18)); }
+  .speakers { display:none; padding:4px 8px 6px; border-bottom:1px solid var(--divider-color, rgba(127,127,127,.18)); }
   :host([data-speakers]) .speakers { display:block; }
-  .sp { display:grid; grid-template-columns: 40px 1fr auto; grid-template-areas: "ic name act" "ic vol vol"; column-gap:10px; row-gap:2px;
-        align-items:center; padding:8px; border-radius:14px; cursor:pointer; }
+  .sp { display:grid; grid-template-columns: 32px 1fr auto; grid-template-areas: "ic name act" "ic vol vol"; column-gap:10px; row-gap:0;
+        align-items:center; padding:6px; border-radius:12px; cursor:pointer; }
   .sp:hover { background: rgba(127,127,127,.08); }
   .sp.current { background: color-mix(in srgb, var(--mh-accent) 14%, transparent); }
-  .sp .ic { grid-area:ic; width:40px; height:40px; border-radius:12px; display:flex; align-items:center; justify-content:center;
+  .sp .ic { grid-area:ic; width:32px; height:32px; border-radius:10px; display:flex; align-items:center; justify-content:center;
             background: rgba(127,127,127,.14); color: var(--secondary-text-color, #9aa3ad); }
+  .sp .ic ha-icon { --mdc-icon-size:18px; }
   .sp.playing .ic { color: var(--mh-accent); }
   .sp.current .ic { background: var(--mh-accent); color:#fff; }
-  .sp .nm { grid-area:name; min-width:0; }
-  .sp .nm b { display:block; font-weight:500; font-size:.92rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .sp .nm small { display:block; font-size:.75rem; color: var(--secondary-text-color, #9aa3ad); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .sp .link { grid-area:act; display:flex; align-items:center; gap:6px; font-size:.75rem; padding:6px 10px; border-radius:999px;
+  .sp .nm { grid-area:name; min-width:0; display:flex; align-items:baseline; gap:8px; }
+  .sp .nm b { font-weight:500; font-size:.84rem; white-space:nowrap; }
+  .sp .nm small { font-size:.7rem; color: var(--secondary-text-color, #9aa3ad); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .sp .link { grid-area:act; display:flex; align-items:center; gap:4px; font-size:.7rem; padding:3px 8px; border-radius:999px;
               border:1px solid var(--divider-color, rgba(127,127,127,.3)); color: var(--secondary-text-color, #9aa3ad); }
-  .sp .link ha-icon { --mdc-icon-size:16px; }
+  .sp .link ha-icon { --mdc-icon-size:14px; }
   .sp .link.on { background: var(--mh-accent); border-color: var(--mh-accent); color:#fff; }
   .sp .link[disabled] { opacity:.35; cursor:not-allowed; }
   .sp .link.busy { opacity:.5; pointer-events:none; }
-  .sp .vol { grid-area:vol; display:flex; align-items:center; gap:8px; }
-  .sp .vol input { --fill: var(--mh-accent); --rest: rgba(127,127,127,.25); height:4px; }
-  .sp .vol span { width:34px; text-align:right; font-size:.72rem; color: var(--secondary-text-color, #9aa3ad); font-variant-numeric: tabular-nums; }
+  .sp .vol { grid-area:vol; display:flex; align-items:center; gap:8px; height:18px; }
+  .sp .vol input { --fill: var(--mh-accent); --rest: rgba(127,127,127,.25); height:3px; }
+  .sp .vol span { width:30px; text-align:right; font-size:.66rem; color: var(--secondary-text-color, #9aa3ad); font-variant-numeric: tabular-nums; }
   .sp.unavailable { opacity:.45; pointer-events:none; }
 
   /* alert */
-  .alert { margin:10px 12px 0; padding:10px 12px; border-radius:12px; font-size:.82rem; line-height:1.35;
-           background: rgba(229,57,53,.12); border:1px solid rgba(229,57,53,.35); display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .alert { margin:8px 10px 0; padding:8px 10px; border-radius:12px; font-size:.78rem; line-height:1.35;
+           background: rgba(229,57,53,.12); border:1px solid rgba(229,57,53,.35); display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
   .alert span { flex:1 1 200px; }
-  .alert button { font-size:.78rem; padding:5px 10px; border-radius:14px; background: rgba(127,127,127,.18); }
+  .alert button { font-size:.74rem; padding:4px 9px; border-radius:12px; background: rgba(127,127,127,.18); }
   .alert button.primary { background: var(--mh-accent); color:#fff; }
 
-  /* browse */
-  .browse { padding:12px 12px 14px; }
-  .tabs { display:flex; gap:6px; overflow-x:auto; scrollbar-width:none; margin-bottom:12px; }
+  /* browse: one row of covers */
+  .browse { padding:10px 12px 12px; }
+  .tabbar { display:flex; gap:4px; align-items:center; margin-bottom:8px; }
+  .tabs { display:flex; gap:4px; overflow-x:auto; scrollbar-width:none; flex:1; min-width:0;
+          -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent); padding-right:16px; }
   .tabs::-webkit-scrollbar { display:none; }
-  .tab { display:flex; align-items:center; gap:6px; flex:none; padding:7px 13px 7px 10px; border-radius:999px; font-size:.84rem;
-         background: rgba(127,127,127,.12); color: var(--primary-text-color); transition: background .15s; }
-  .tab ha-icon { --mdc-icon-size:18px; opacity:.8; }
-  .tab:hover { background: rgba(127,127,127,.2); }
+  .tab { display:flex; align-items:center; gap:4px; flex:none; height:26px; padding:0 10px 0 8px; border-radius:999px; font-size:.74rem;
+         background: rgba(127,127,127,.1); color: var(--primary-text-color); transition: background .15s; }
+  .tab ha-icon { --mdc-icon-size:15px; opacity:.75; }
+  .tab:hover { background: rgba(127,127,127,.18); }
   .tab.on { background: var(--mh-accent); color:#fff; }
   .tab.on ha-icon { opacity:1; }
-  .tabbar { display:flex; gap:6px; align-items:center; margin-bottom:12px; }
-  .tabbar .tabs { flex:1; min-width:0; margin:0; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
-         mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent); padding-right:18px; }
-  .tab.icon { padding:7px 9px; }
-  .pane { min-height:96px; }
-  .grid { display:grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap:12px; }
-  .tile { text-align:left; color: var(--primary-text-color); min-width:0; display:flex; flex-direction:column; align-self:start; }
-  .tile .cover { position:relative; aspect-ratio:1; border-radius:14px; background:#2b333e center/cover no-repeat; display:flex;
-         align-items:center; justify-content:center; color:rgba(255,255,255,.92); overflow:hidden;
-         transition: transform .15s ease, box-shadow .15s ease; box-shadow: 0 2px 8px rgba(0,0,0,.18); }
-  .tile .cover ha-icon { --mdc-icon-size:34px; filter: drop-shadow(0 2px 4px rgba(0,0,0,.25)); }
+  .tab.icon { padding:0 6px; width:26px; justify-content:center; }
+  .pane { min-height:64px; }
+  .grid { display:grid; grid-auto-flow:column; grid-auto-columns:72px; gap:10px; overflow-x:auto; scrollbar-width:thin; padding-bottom:4px;
+          scroll-snap-type:x proximity; }
+  .tile { text-align:left; color: var(--primary-text-color); min-width:0; display:flex; flex-direction:column; scroll-snap-align:start; }
+  .tile .cover { position:relative; width:72px; height:72px; border-radius:12px; background:#2b333e center/cover no-repeat; display:flex;
+         align-items:center; justify-content:center; color:rgba(255,255,255,.92); overflow:hidden; transition: transform .15s ease, box-shadow .15s ease; }
+  .tile .cover ha-icon { --mdc-icon-size:26px; filter: drop-shadow(0 1px 3px rgba(0,0,0,.25)); }
   .tile.round .cover { border-radius:50%; }
-  .tile:hover .cover { transform: translateY(-2px); box-shadow: 0 8px 18px rgba(0,0,0,.3); }
-  .tile .cover .badge { position:absolute; right:6px; bottom:6px; width:30px; height:30px; border-radius:50%; background: var(--mh-accent);
-         color:#fff; display:flex; align-items:center; justify-content:center; opacity:0; transform: translateY(4px); transition: all .15s;
-         box-shadow: 0 3px 10px rgba(0,0,0,.35); }
-  .tile .cover .badge ha-icon { --mdc-icon-size:18px; }
-  .tile:hover .badge, .tile.on .badge, .tile.starting .badge { opacity:1; transform:none; }
-  .tile.on .cover { box-shadow: 0 0 0 3px var(--mh-accent), 0 8px 18px rgba(0,0,0,.3); }
+  .tile .cover.plain { background: rgba(127,127,127,.13); color: var(--primary-text-color); }
+  .tile .cover.plain ha-icon { filter:none; opacity:.75; }
+  .tile:hover .cover { transform: translateY(-2px); box-shadow: 0 6px 14px rgba(0,0,0,.22); }
+  .tile .cover .badge { position:absolute; right:4px; bottom:4px; width:22px; height:22px; border-radius:50%; background: var(--mh-accent);
+         color:#fff; display:flex; align-items:center; justify-content:center; opacity:0; transition: opacity .15s; }
+  .tile .cover .badge ha-icon { --mdc-icon-size:14px; }
+  .tile:hover .badge, .tile.on .badge, .tile.starting .badge { opacity:1; }
+  .tile.on .cover { box-shadow: 0 0 0 2px var(--mh-accent); }
   .tile.starting .cover { animation: pulse 1s ease-in-out infinite; }
-  @keyframes pulse { 50% { box-shadow: 0 0 0 4px var(--mh-accent); } }
-  .tile .tn { margin-top:6px; font-size:.8rem; font-weight:500; line-height:1.2; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
-  .tile .ts { font-size:.72rem; color: var(--secondary-text-color, #9aa3ad); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:1px; }
-  .rows { display:flex; flex-direction:column; gap:2px; }
-  .row { display:flex; align-items:center; gap:12px; padding:6px; border-radius:10px; text-align:left; color: var(--primary-text-color); }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 3px var(--mh-accent); } }
+  .tile .tn { margin-top:4px; font-size:.7rem; font-weight:500; line-height:1.2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tile .ts { font-size:.64rem; color: var(--secondary-text-color, #9aa3ad); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .rows { display:flex; flex-direction:column; }
+  .row { display:flex; align-items:center; gap:10px; padding:4px; border-radius:8px; text-align:left; color: var(--primary-text-color); }
   .row:hover { background: rgba(127,127,127,.1); }
-  .row .rc { width:44px; height:44px; border-radius:8px; flex:none; background:#2b333e center/cover no-repeat; display:flex; align-items:center; justify-content:center; color:rgba(255,255,255,.6); }
+  .row .rc { width:34px; height:34px; border-radius:6px; flex:none; background:#2b333e center/cover no-repeat; display:flex; align-items:center; justify-content:center; color:rgba(255,255,255,.6); }
   .row .rm { flex:1; min-width:0; }
-  .row .rm b { display:block; font-weight:500; font-size:.88rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .row .rm small { display:block; font-size:.75rem; color: var(--secondary-text-color, #9aa3ad); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .row > ha-icon { opacity:.5; }
+  .row .rm b { display:block; font-weight:500; font-size:.8rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .row .rm small { display:block; font-size:.7rem; color: var(--secondary-text-color, #9aa3ad); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .row > ha-icon { opacity:.5; --mdc-icon-size:18px; }
   .row.starting { background: color-mix(in srgb, var(--mh-accent) 16%, transparent); }
-  .section-label { font-size:.72rem; letter-spacing:.08em; text-transform:uppercase; color: var(--secondary-text-color, #9aa3ad); margin:14px 2px 8px; }
-  .section-label:first-child { margin-top:2px; }
-  .search { display:flex; align-items:center; gap:8px; padding:0 12px; height:42px; border-radius:12px; background: rgba(127,127,127,.12); margin-bottom:6px; }
-  .search input { flex:1; min-width:0; border:0; outline:0; background:none; color: var(--primary-text-color); font:inherit; font-size:.92rem; }
-  .search ha-icon { opacity:.6; }
-  .msg { color: var(--secondary-text-color, #9aa3ad); font-size:.85rem; padding:16px 4px; text-align:center; }
+  .section-label { font-size:.64rem; letter-spacing:.08em; text-transform:uppercase; color: var(--secondary-text-color, #9aa3ad); margin:8px 2px 5px; }
+  .section-label:first-child { margin-top:0; }
+  .search { display:flex; align-items:center; gap:6px; padding:0 10px; height:32px; border-radius:10px; background: rgba(127,127,127,.1); margin-bottom:6px; }
+  .search input { flex:1; min-width:0; border:0; outline:0; background:none; color: var(--primary-text-color); font:inherit; font-size:.82rem; }
+  .search ha-icon { opacity:.6; --mdc-icon-size:17px; }
+  .results { max-height:260px; overflow-y:auto; }
+  .msg { color: var(--secondary-text-color, #9aa3ad); font-size:.78rem; padding:10px 4px; text-align:center; }
   .skeleton .cover { background: linear-gradient(90deg, rgba(127,127,127,.12), rgba(127,127,127,.22), rgba(127,127,127,.12)); background-size:200% 100%;
-         animation: shimmer 1.2s linear infinite; box-shadow:none; }
-  .skeleton .tn { height:10px; width:70%; border-radius:4px; background: rgba(127,127,127,.15); }
+         animation: shimmer 1.2s linear infinite; }
+  .skeleton .tn { height:8px; width:70%; border-radius:4px; background: rgba(127,127,127,.15); }
   @keyframes shimmer { to { background-position: -200% 0; } }
-
-  @media (max-width: 420px) {
-    .art { width:88px; height:88px; }
-    .title { font-size:1.1rem; }
-    .controls { gap:6px; }
-    .grid { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap:10px; }
-  }
   @media (prefers-reduced-motion: reduce) { * { animation:none !important; transition:none !important; } }
 `;
 var css = (v) => String(v).replace(/["\\]/g, "\\$&");
@@ -3726,7 +3701,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
       return this._hass;
     }
     getCardSize() {
-      return 8;
+      return 4;
     }
     getGridOptions() {
       return { columns: 12, min_columns: 6, rows: "auto" };
@@ -3762,48 +3737,44 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
     }
     // --- render ---
     _render() {
-      const c = this._config;
       this.shadowRoot.innerHTML = `
         <style>${STYLE2}</style>
         <ha-card>
           <div class="hero">
             <div class="bg"></div>
-            <div class="top">
-              <div class="card-name">${escapeHtml(c.name || "Muzyka")}</div>
-              <button class="speaker-btn" aria-expanded="false" title="Wybierz g\u0142o\u015Bniki">
-                <ha-icon icon="mdi:speaker"></ha-icon><span class="sn"></span><span class="count"></span>
-                <ha-icon class="chev" icon="mdi:chevron-down"></ha-icon>
-              </button>
-            </div>
             <div class="main">
               <div class="art"><ha-icon icon="mdi:music-note"></ha-icon></div>
               <div class="meta">
                 <div class="title"></div>
-                <div class="artist"></div>
-                <div class="album"></div>
+                <div class="sub"><span class="artist"></span><span class="album"></span></div>
                 <div class="hint"></div>
+                <button class="speaker-btn" aria-expanded="false" title="Wybierz g\u0142o\u015Bniki">
+                  <ha-icon icon="mdi:speaker"></ha-icon><span class="sn"></span><span class="count"></span>
+                  <ha-icon class="chev" icon="mdi:chevron-down"></ha-icon>
+                </button>
+              </div>
+              <div class="controls">
+                <button class="prev" title="Poprzedni"><ha-icon icon="mdi:skip-previous"></ha-icon></button>
+                <button class="play" title="Odtw\xF3rz / pauza"><ha-icon icon="mdi:play"></ha-icon></button>
+                <button class="next" title="Nast\u0119pny"><ha-icon icon="mdi:skip-next"></ha-icon></button>
               </div>
             </div>
             <div class="progress">
+              <span class="live">NA \u017BYWO</span>
               <div class="bar"><div class="fill"></div><div class="knob"></div></div>
-              <div class="times"><span class="live">NA \u017BYWO</span><span class="pos">0:00</span><span class="dur">0:00</span></div>
-            </div>
-            <div class="controls">
-              <button class="toggle shuffle" title="Losowo"><ha-icon icon="mdi:shuffle-variant"></ha-icon></button>
-              <button class="prev" title="Poprzedni"><ha-icon icon="mdi:skip-previous"></ha-icon></button>
-              <button class="play" title="Odtw\xF3rz / pauza"><ha-icon icon="mdi:play"></ha-icon></button>
-              <button class="next" title="Nast\u0119pny"><ha-icon icon="mdi:skip-next"></ha-icon></button>
-              <button class="toggle repeat" title="Powtarzaj"><ha-icon icon="mdi:repeat"></ha-icon></button>
+              <span class="times"><span class="pos">0:00</span><span class="dur"></span></span>
             </div>
             <div class="volume">
               <button class="mute" title="Wycisz"><ha-icon icon="mdi:volume-high"></ha-icon></button>
               <input class="vol" type="range" min="0" max="1" step="0.01" aria-label="G\u0142o\u015Bno\u015B\u0107">
               <span class="pct"></span>
+              <button class="toggle shuffle" title="Losowo"><ha-icon icon="mdi:shuffle-variant"></ha-icon></button>
+              <button class="toggle repeat" title="Powtarzaj"><ha-icon icon="mdi:repeat"></ha-icon></button>
             </div>
           </div>
           <div class="speakers"></div>
           <div class="alert-host"></div>
-          <div class="browse">
+          <div class="browse"${this._config.browse === false ? " hidden" : ""}>
             <div class="tabbar"><div class="tabs"></div><div class="tab-end"></div></div>
             <div class="pane"></div>
           </div>
@@ -4043,7 +4014,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
       if (!host) return;
       const tabs = visibleTabs(this._config, { stations: this._stations.length, ma: !!this._ma });
       const browse = this.shadowRoot.querySelector(".browse");
-      browse.style.display = tabs.length ? "" : "none";
+      browse.style.display = tabs.length && this._config.browse !== false ? "" : "none";
       if (!tabs.includes(this._tab)) this._tab = tabs[0] || null;
       const bar = this.shadowRoot.querySelector(".tabbar");
       bar.style.display = tabs.length > 1 ? "" : "none";
@@ -4103,17 +4074,13 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
       const fromMa = ma && this._lists.radio && this._lists.radio.items || [];
       const stationTiles = this._stations.map((s, i) => `
         <button class="tile station" data-station="${i}" title="${escapeHtml(s.name)}">
-          <div class="cover" style="${s.image ? bgImage(safeImageUrl(s.image)) : `background:linear-gradient(135deg, ${escapeHtml(s.colors[0])}, ${escapeHtml(s.colors[1])})`}">
+          <div class="cover ${s.image || s.colors ? "" : "plain"}" style="${s.image ? bgImage(safeImageUrl(s.image)) : s.colors ? `background:${escapeHtml(s.colors[0])}` : ""}">
             ${s.image ? "" : `<ha-icon icon="${escapeHtml(s.icon)}"></ha-icon>`}
             <span class="badge"><ha-icon icon="mdi:play"></ha-icon></span>
           </div>
           <div class="tn">${escapeHtml(s.name)}</div>
         </button>`).join("");
-      let html = "";
-      if (this._stations.length) {
-        html += `${fromMa.length ? '<div class="section-label">Moje stacje</div>' : ""}<div class="grid">${stationTiles}</div>`;
-      }
-      if (fromMa.length) html += `<div class="section-label">Z Music Assistant</div>${this._tilesHtml(fromMa)}`;
+      let html = stationTiles || fromMa.length ? `<div class="grid">${stationTiles}${this._tilesHtml(fromMa, 0, false)}</div>` : "";
       if (!html) html = this._lists.radio && this._lists.radio.loading ? this._skeleton() : '<div class="msg">Dodaj stacje w konfiguracji karty (`stations`).</div>';
       pane.innerHTML = html;
       pane.querySelectorAll(".station").forEach((b) => b.addEventListener("click", () => {
@@ -4123,8 +4090,8 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
       this._bindItems(pane, fromMa);
       this._markActive();
     }
-    _tilesHtml(items, offset = 0) {
-      return `<div class="grid">${items.map((it, i) => `
+    _tilesHtml(items, offset = 0, wrap = true) {
+      const tiles = items.map((it, i) => `
         <button class="tile ${it.type === "artist" ? "round" : ""}" data-item="${i + offset}" title="${escapeHtml(it.name)}">
           <div class="cover" style="${bgImage(safeImageUrl(it.image))}">
             ${it.image ? "" : `<ha-icon icon="${{ playlist: "mdi:playlist-music", album: "mdi:album", artist: "mdi:account-music", radio: "mdi:radio", track: "mdi:music-note" }[it.type] || "mdi:music"}"></ha-icon>`}
@@ -4132,7 +4099,8 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
           </div>
           <div class="tn">${escapeHtml(it.name)}</div>
           ${it.subtitle ? `<div class="ts">${escapeHtml(it.subtitle)}</div>` : ""}
-        </button>`).join("")}</div>`;
+        </button>`).join("");
+      return wrap ? `<div class="grid">${tiles}</div>` : tiles;
     }
     _rowsHtml(items, offset = 0) {
       return `<div class="rows">${items.map((it, i) => `
@@ -4281,6 +4249,1009 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
   });
 }
 
+// www/floorplan/home/common.js
+init_plan_render();
+var TILE = `
+  background: var(--ha-card-background, var(--card-background-color, #fff));
+  border: var(--ha-card-border-width, 1px) solid var(--ha-card-border-color, var(--divider-color, rgba(0,0,0,.06)));
+  box-shadow: var(--ha-card-box-shadow, 0 6px 20px rgba(0,0,0,.06));
+  border-radius: var(--ha-card-border-radius, 24px);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
+`;
+var BASE = `
+  :host { display:block; min-width:0; --h-accent: var(--home-accent, #f5a524); --h-accent-2: var(--home-accent-2, #ffc56b);
+          --h-text: var(--primary-text-color, #2b2420); --h-muted: var(--secondary-text-color, #8a7f76);
+          color: var(--h-text); }
+  button { font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer; }
+  ha-icon { display:inline-flex; --mdc-icon-size:20px; }
+  .muted { color: var(--h-muted); }
+  /* Round icons are quiet by default; only what is on gets the warm accent. */
+  .dot { width:34px; height:34px; border-radius:50%; flex:none; display:flex; align-items:center; justify-content:center;
+         color: var(--h-text); background: var(--dot, rgba(127,127,127,.12)); transition: background .2s, color .2s; }
+  .dot.on { color:#fff; background: var(--dot-on, linear-gradient(135deg, var(--h-accent-2), var(--h-accent)));
+            box-shadow: 0 3px 10px color-mix(in srgb, var(--h-accent) 35%, transparent); }
+  .dot ha-icon { --mdc-icon-size:19px; }
+  .card { ${TILE} padding:18px; }
+  .card-head { display:flex; align-items:baseline; justify-content:space-between; gap:10px; margin-bottom:12px; }
+  .card-head h2 { margin:0; font-size:1.05rem; font-weight:600; letter-spacing:-.01em; }
+  .card-head span { font-size:.75rem; color: var(--h-muted); }
+  @media (prefers-reduced-motion: reduce) { * { animation:none !important; transition:none !important; } }
+`;
+var COLORS = {
+  orange: "linear-gradient(135deg,#ffb547,#f59e0b)",
+  amber: "linear-gradient(135deg,#ffcf6b,#f5a524)",
+  red: "linear-gradient(135deg,#ff8a7a,#ef4444)",
+  pink: "linear-gradient(135deg,#f9a8d4,#ec4899)",
+  purple: "linear-gradient(135deg,#c4b5fd,#8b5cf6)",
+  indigo: "linear-gradient(135deg,#a5b4fc,#6366f1)",
+  blue: "linear-gradient(135deg,#7cc4ff,#3b82f6)",
+  cyan: "linear-gradient(135deg,#7ee8f2,#06b6d4)",
+  teal: "linear-gradient(135deg,#6ee7c8,#14b8a6)",
+  green: "linear-gradient(135deg,#86efac,#22c55e)",
+  brown: "linear-gradient(135deg,#d6a77a,#a16207)",
+  grey: "linear-gradient(135deg,#cfc8c1,#a8a29e)"
+};
+var DOMAIN_COLOR = {
+  light: "orange",
+  switch: "orange",
+  media_player: "indigo",
+  climate: "red",
+  vacuum: "green",
+  fan: "cyan",
+  humidifier: "blue",
+  sensor: "blue",
+  binary_sensor: "blue",
+  lock: "green",
+  cover: "purple",
+  camera: "grey",
+  script: "purple"
+};
+function colorOf(name, entity) {
+  if (name && COLORS[name]) return COLORS[name];
+  if (name) return name;
+  return COLORS[DOMAIN_COLOR[String(entity || "").split(".")[0]] || "grey"];
+}
+var domainOf2 = (id) => String(id || "").split(".")[0];
+var IDLE = [
+  "off",
+  "idle",
+  "standby",
+  "unavailable",
+  "unknown",
+  "docked",
+  "none",
+  "closed",
+  "locked",
+  "not_home",
+  "inactive",
+  "ready",
+  "finished",
+  "paused",
+  ""
+];
+function isActive(stateObj, now = Date.now()) {
+  if (!stateObj) return false;
+  const s = String(stateObj.state);
+  if (stateObj.attributes.device_class === "timestamp") {
+    const t = Date.parse(s);
+    return Number.isFinite(t) && t > now;
+  }
+  if (domainOf2(stateObj.entity_id) === "climate") return s !== "off" && s !== "unavailable";
+  return !IDLE.includes(s.toLowerCase());
+}
+function timeLeft(iso, now = Date.now()) {
+  const ms = Date.parse(iso) - now;
+  if (!Number.isFinite(ms) || ms <= 0) return "";
+  const min = Math.round(ms / 6e4);
+  const h = Math.floor(min / 60);
+  return h ? `${h} h ${min % 60} min` : `${min} min`;
+}
+var clock = (date) => date.toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" });
+function plural(n3, one, few, many) {
+  const t = n3 % 100;
+  if (n3 === 1) return one;
+  if (t % 10 >= 2 && t % 10 <= 4 && (t < 12 || t > 14)) return few;
+  return many;
+}
+function greeting(hour) {
+  if (hour >= 5 && hour < 12) return "Dzie\u0144 dobry";
+  if (hour >= 12 && hour < 18) return "Mi\u0142ego popo\u0142udnia";
+  if (hour >= 18 && hour < 23) return "Dobry wiecz\xF3r";
+  return "Dobranoc";
+}
+var nameOf = (hass, conf) => {
+  const id = typeof conf === "string" ? conf : conf.entity;
+  const st = hass.states[id];
+  return typeof conf === "object" && conf.name || st && st.attributes.friendly_name || id;
+};
+function brightnessPct(stateObj) {
+  if (!stateObj || stateObj.state !== "on") return 0;
+  const b = stateObj.attributes.brightness;
+  return typeof b === "number" ? Math.max(1, Math.round(b / 255 * 100)) : 100;
+}
+function dimmable(stateObj) {
+  const modes = stateObj && stateObj.attributes.supported_color_modes || [];
+  return modes.some((m) => m !== "onoff");
+}
+function lightColor(stateObj) {
+  const a = stateObj && stateObj.attributes || {};
+  if (stateObj && stateObj.state === "on" && Array.isArray(a.rgb_color) && ["hs", "rgb", "rgbw", "rgbww", "xy"].includes(a.color_mode)) {
+    const [r, g, b] = a.rgb_color;
+    return `rgb(${r},${g},${b})`;
+  }
+  return null;
+}
+var ids = (list = []) => (list || []).map((e) => typeof e === "string" ? e : e && e.entity).filter(Boolean);
+function stateText(hass, stateObj) {
+  if (!stateObj) return "niedost\u0119pny";
+  if (typeof hass.formatEntityState === "function") return hass.formatEntityState(stateObj);
+  const unit = stateObj.attributes.unit_of_measurement;
+  return unit ? `${stateObj.state} ${unit}` : stateObj.state;
+}
+function moreInfo(el, entityId) {
+  el.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId }, bubbles: true, composed: true }));
+}
+function navigate(path) {
+  if (!path) return;
+  history.pushState(null, "", path);
+  window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
+}
+function bindPress(el, onTap, onHold) {
+  let timer = null;
+  let held = false;
+  el.addEventListener("pointerdown", (e) => {
+    if (e.button) return;
+    held = false;
+    timer = setTimeout(() => {
+      held = true;
+      onHold && onHold();
+    }, 500);
+  });
+  const cancel = () => clearTimeout(timer);
+  el.addEventListener("pointerup", cancel);
+  el.addEventListener("pointerleave", cancel);
+  el.addEventListener("pointercancel", cancel);
+  el.addEventListener("contextmenu", (e) => {
+    if (onHold) e.preventDefault();
+  });
+  el.addEventListener("click", (e) => {
+    if (held) {
+      e.preventDefault();
+      e.stopPropagation();
+      held = false;
+      return;
+    }
+    onTap(e);
+  });
+}
+var HomeCard = class extends (typeof HTMLElement !== "undefined" ? HTMLElement : class {
+}) {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+  }
+  setConfig(config) {
+    this.validate(config || {});
+    this._config = config || {};
+    this.shadowRoot.innerHTML = "";
+    if (this._hass) this.render();
+  }
+  validate() {
+  }
+  set hass(hass) {
+    const old = this._hass;
+    this._hass = hass;
+    if (!this._config) return;
+    if (!this.shadowRoot.firstChild) this.render();
+    else if (!old || this.changed(old, hass)) this.update();
+  }
+  get hass() {
+    return this._hass;
+  }
+  // Entities this card shows; it redraws only when one of them changes.
+  watched() {
+    return null;
+  }
+  changed(old, hass) {
+    const list = this.watched();
+    if (!list) return true;
+    return list.some((id) => old.states[id] !== hass.states[id]);
+  }
+  call(domain, service, data = {}, target) {
+    return this._hass.callService(domain, service, data, target);
+  }
+};
+
+// www/floorplan/home/header-card.js
+var LIGHT_WORDS = ["\u015Bwiat\u0142o w\u0142\u0105czone", "\u015Bwiat\u0142a w\u0142\u0105czone", "\u015Bwiate\u0142 w\u0142\u0105czonych"];
+function lightsOnList(hass, lights) {
+  const list = lights && lights.length ? ids(lights) : Object.keys(hass.states).filter((id) => id.startsWith("light."));
+  return list.filter((id) => hass.states[id] && hass.states[id].state === "on");
+}
+function chipFor(hass, conf, now = Date.now()) {
+  if (conf.type === "lights") {
+    const on = lightsOnList(hass, conf.entities);
+    if (!on.length) return [];
+    return [{
+      key: "lights",
+      icon: conf.icon || "mdi:lightbulb-on",
+      on: true,
+      title: `${on.length} ${plural(on.length, ...LIGHT_WORDS)}`,
+      sub: on.slice(0, 2).map((id2) => nameOf(hass, id2)).join(", ") + (on.length > 2 ? ` +${on.length - 2}` : ""),
+      action: { icon: "mdi:power", title: "Zga\u015B wszystkie", calls: [["light", "turn_off", {}, { entity_id: on }]] }
+    }];
+  }
+  if (conf.type === "media") {
+    const players = conf.entities ? ids(conf.entities) : Object.keys(hass.states).filter((id2) => id2.startsWith("media_player."));
+    const seen = /* @__PURE__ */ new Set();
+    return players.map((id2) => hass.states[id2]).filter((st2) => st2 && (st2.state === "playing" || st2.state === "paused")).filter((st2) => {
+      const m = st2.attributes.group_members || [];
+      const lead = m.length > 1 ? m[0] : st2.entity_id;
+      if (seen.has(lead)) return false;
+      seen.add(lead);
+      return !!st2.attributes.media_title;
+    }).map((st2) => ({
+      key: st2.entity_id,
+      entity: st2.entity_id,
+      icon: "mdi:music",
+      image: safeImageUrl(st2.attributes.entity_picture, st2),
+      title: st2.attributes.media_title,
+      sub: [st2.attributes.media_artist, nameOf(hass, st2.entity_id)].filter(Boolean).join(" \xB7 "),
+      action: {
+        icon: st2.state === "playing" ? "mdi:pause" : "mdi:play",
+        title: "Pauza / graj",
+        calls: [["media_player", "media_play_pause", {}, { entity_id: st2.entity_id }]]
+      }
+    }));
+  }
+  const id = conf.entity;
+  const st = hass.states[id];
+  if (!st) return [];
+  const gate = conf.active ? hass.states[conf.active] : st;
+  if (conf.show !== "always" && !isActive(gate, now)) return [];
+  const name = conf.name || st.attributes.friendly_name || id;
+  const a = st.attributes;
+  let title = name;
+  let sub = stateText(hass, st);
+  const domain = domainOf2(id);
+  if (a.device_class === "timestamp") {
+    title = `${timeLeft(st.state, now)} do ko\u0144ca`;
+    sub = `${name} \xB7 ${clock(new Date(st.state))}`;
+  } else if (domain === "climate") {
+    title = `${name}`;
+    sub = [
+      a.current_temperature != null && `${a.current_temperature}\xB0`,
+      a.temperature != null && `\u2192 ${a.temperature}\xB0`,
+      a.hvac_action && { heating: "grzeje", cooling: "ch\u0142odzi", idle: "czeka", fan: "wentylator", drying: "osusza" }[a.hvac_action]
+    ].filter(Boolean).join(" ");
+  } else if (domain === "media_player") {
+    title = `${name} ${st.state === "off" ? "" : "w\u0142\u0105czony"}`.trim();
+    sub = a.app_name || a.source || a.media_title || stateText(hass, st);
+  } else if (domain === "vacuum") {
+    sub = [stateText(hass, st), a.battery_level != null && `${a.battery_level}%`].filter(Boolean).join(" \xB7 ");
+  }
+  return [{
+    key: id,
+    entity: id,
+    icon: conf.icon || a.icon || "mdi:information-outline",
+    color: conf.color ? colorOf(conf.color) : null,
+    title: conf.title || title,
+    sub: conf.sub || sub
+  }];
+}
+var STYLE3 = BASE + `
+  :host { padding: 4px 2px 0; }
+  .top { display:flex; align-items:flex-end; justify-content:space-between; gap:16px; }
+  .date { font-size:.85rem; color: var(--h-muted); }
+  .date::first-letter { text-transform: uppercase; }
+  h1 { margin:2px 0 0; font-size: clamp(1.6rem, 4vw, 2.3rem); font-weight:700; letter-spacing:-.035em; line-height:1.1; }
+  .summary { margin-top:4px; font-size:.88rem; color: var(--h-muted); }
+  .clock { font-size: clamp(2.6rem, 7vw, 4rem); font-weight:300; letter-spacing:-.04em; line-height:1; font-variant-numeric: tabular-nums; }
+  .chips { display:flex; gap:10px; overflow-x:auto; margin: 16px -2px 0; padding: 2px 2px 10px; scrollbar-width:none; scroll-snap-type:x proximity; }
+  .chips::-webkit-scrollbar { display:none; }
+  .chip { ${TILE} border-radius:999px; display:flex; align-items:center; gap:10px; padding:6px 8px 6px 6px; flex:none; max-width:300px;
+          cursor:pointer; scroll-snap-align:start; transition: transform .12s; }
+  .chip:active { transform: scale(.97); }
+  .chip .dot.img { background-size:cover; background-position:center; }
+  .chip .txt { min-width:0; padding-right:6px; }
+  .chip b { display:block; font-size:.82rem; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .chip small { display:block; font-size:.72rem; color: var(--h-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:200px; }
+  .chip .act { width:30px; height:30px; border-radius:50%; flex:none; display:flex; align-items:center; justify-content:center;
+               background: rgba(127,127,127,.12); }
+  .chip .act:hover { background: rgba(127,127,127,.22); }
+  .chip .act ha-icon { --mdc-icon-size:17px; }
+  .chips:empty { display:none; }
+  @media (max-width: 500px) { .top { align-items:flex-start; flex-direction:column-reverse; gap:4px; } .clock { font-size:2.2rem; } }
+`;
+var DEFAULT_CHIPS = [{ type: "lights" }, { type: "media" }];
+if (typeof HTMLElement !== "undefined" && !customElements.get("home-header-card")) {
+  class HomeHeaderCard extends HomeCard {
+    static getStubConfig() {
+      return { chips: DEFAULT_CHIPS };
+    }
+    connectedCallback() {
+      clearInterval(this._timer);
+      this._timer = setInterval(() => this._tick(), 15e3);
+    }
+    disconnectedCallback() {
+      clearInterval(this._timer);
+    }
+    getCardSize() {
+      return 3;
+    }
+    getGridOptions() {
+      return { columns: "full", rows: "auto" };
+    }
+    // Header text depends on many entities (all lights): redraw on any change, it is cheap.
+    render() {
+      this.shadowRoot.innerHTML = `<style>${STYLE3}</style>
+        <div class="top">
+          <div><div class="date"></div><h1></h1><div class="summary"></div></div>
+          <div class="clock"></div>
+        </div>
+        <div class="chips"></div>`;
+      this.update();
+    }
+    _tick() {
+      if (this._hass && this.shadowRoot.firstChild) this.update();
+    }
+    update() {
+      const hass = this._hass;
+      const c = this._config;
+      const now = /* @__PURE__ */ new Date();
+      const $ = (s) => this.shadowRoot.querySelector(s);
+      $(".date").textContent = now.toLocaleDateString("pl-PL", { weekday: "long", day: "numeric", month: "long" });
+      const user = c.name || (hass.user && hass.user.name ? hass.user.name.split(" ")[0] : "");
+      $("h1").textContent = `${greeting(now.getHours())}${user ? `, ${user}` : ""}.`;
+      const lightConf = (c.chips || DEFAULT_CHIPS).find((x) => x.type === "lights");
+      const on = lightsOnList(hass, lightConf && lightConf.entities || c.lights);
+      $(".summary").textContent = c.summary || (on.length ? `${on.length} ${plural(on.length, ...LIGHT_WORDS)}` : "Wszystkie \u015Bwiat\u0142a zgaszone");
+      $(".clock").textContent = c.clock === false ? "" : clock(now);
+      const chips = (c.chips || DEFAULT_CHIPS).flatMap((conf) => chipFor(hass, typeof conf === "string" ? { entity: conf } : conf, now.getTime()));
+      const key = JSON.stringify(chips);
+      if (key === this._key) return;
+      this._key = key;
+      const host = $(".chips");
+      host.innerHTML = chips.map((ch, i) => `
+        <div class="chip" data-i="${i}" role="button" tabindex="0">
+          <span class="dot ${ch.on ? "on" : ""} ${ch.image ? "img" : ""}" style="${ch.image ? `--dot:center/cover url(&quot;${escapeHtml(ch.image)}&quot;)` : ch.color ? `--dot:${escapeHtml(ch.color)};color:#fff` : ""}">${ch.image ? "" : `<ha-icon icon="${escapeHtml(ch.icon)}"></ha-icon>`}</span>
+          <span class="txt"><b>${escapeHtml(ch.title)}</b><small>${escapeHtml(ch.sub || "")}</small></span>
+          ${ch.action ? `<button class="act" title="${escapeHtml(ch.action.title)}"><ha-icon icon="${ch.action.icon}"></ha-icon></button>` : ""}
+        </div>`).join("");
+      host.querySelectorAll(".chip").forEach((el) => {
+        const ch = chips[Number(el.dataset.i)];
+        el.addEventListener("click", () => ch.entity && moreInfo(this, ch.entity));
+        const act = el.querySelector(".act");
+        if (act) act.addEventListener("click", (e) => {
+          e.stopPropagation();
+          ch.action.calls.forEach(([d, s, data, target]) => this.call(d, s, data, target));
+        });
+      });
+    }
+  }
+  customElements.define("home-header-card", HomeHeaderCard);
+  window.customCards = window.customCards || [];
+  window.customCards.push({ type: "home-header-card", name: "Home \u2013 nag\u0142\xF3wek", description: "Powitanie, zegar i chipy wszystkiego, co teraz dzia\u0142a" });
+}
+
+// www/floorplan/home/weather-card.js
+var CONDITIONS = {
+  "clear-night": ["Bezchmurnie", "mdi:weather-night", "#7c86d8"],
+  cloudy: ["Pochmurno", "mdi:weather-cloudy", "#9aa4b2"],
+  exceptional: ["Uwaga", "mdi:alert-circle-outline", "#ef4444"],
+  fog: ["Mg\u0142a", "mdi:weather-fog", "#9aa4b2"],
+  hail: ["Grad", "mdi:weather-hail", "#60a5fa"],
+  lightning: ["Burza", "mdi:weather-lightning", "#8b5cf6"],
+  "lightning-rainy": ["Burza z deszczem", "mdi:weather-lightning-rainy", "#8b5cf6"],
+  partlycloudy: ["Cz\u0119\u015Bciowe zachmurzenie", "mdi:weather-partly-cloudy", "#f5a524"],
+  pouring: ["Ulewa", "mdi:weather-pouring", "#3b82f6"],
+  rainy: ["Deszcz", "mdi:weather-rainy", "#3b82f6"],
+  snowy: ["\u015Anieg", "mdi:weather-snowy", "#7dd3fc"],
+  "snowy-rainy": ["Deszcz ze \u015Bniegiem", "mdi:weather-snowy-rainy", "#7dd3fc"],
+  sunny: ["S\u0142onecznie", "mdi:weather-sunny", "#f5a524"],
+  windy: ["Wietrznie", "mdi:weather-windy", "#9aa4b2"],
+  "windy-variant": ["Wietrznie", "mdi:weather-windy-variant", "#9aa4b2"]
+};
+var condition = (c) => CONDITIONS[c] || [c || "", "mdi:weather-cloudy", "#9aa4b2"];
+var iconColor = (c, colors) => colors ? condition(c)[2] : ["sunny", "partlycloudy"].includes(c) ? "var(--h-accent)" : "var(--h-muted)";
+var DAYS = ["Nd", "Pn", "Wt", "\u015Ar", "Cz", "Pt", "So"];
+function dailyRows(forecast, today = /* @__PURE__ */ new Date()) {
+  const days = (forecast || []).filter((d) => typeof d.temperature === "number");
+  if (!days.length) return [];
+  const lows = days.map((d) => typeof d.templow === "number" ? d.templow : d.temperature);
+  const min = Math.min(...lows);
+  const max = Math.max(...days.map((d) => d.temperature));
+  const span = Math.max(1, max - min);
+  return days.map((d, i) => {
+    const date = new Date(d.datetime);
+    const low = lows[i];
+    const sameDay = date.toDateString() === today.toDateString();
+    return {
+      label: sameDay ? "Dzi\u015B" : DAYS[date.getDay()],
+      condition: d.condition,
+      high: Math.round(d.temperature),
+      low: Math.round(low),
+      precipitation: d.precipitation || 0,
+      from: (low - min) / span * 100,
+      to: (d.temperature - min) / span * 100
+    };
+  });
+}
+function hourlyItems(forecast, count = 8) {
+  return (forecast || []).slice(0, count).map((h, i) => ({
+    label: i === 0 ? "Teraz" : String(new Date(h.datetime).getHours()).padStart(2, "0"),
+    condition: h.condition,
+    temp: Math.round(h.temperature),
+    precipitation: h.precipitation || 0
+  }));
+}
+function tempColor(t) {
+  if (t <= 0) return "#60a5fa";
+  if (t <= 10) return "#2dd4bf";
+  if (t <= 20) return "#a3e635";
+  if (t <= 27) return "#fbbf24";
+  return "#f97316";
+}
+var STYLE4 = BASE + `
+  .card { display:grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px; }
+  .now { display:flex; align-items:center; gap:14px; cursor:pointer; }
+  .now .big { --mdc-icon-size: 60px; }
+  .temp { font-size: 3.2rem; font-weight: 300; letter-spacing: -.05em; line-height: 1; }
+  .cond { font-weight: 600; font-size: .95rem; margin-top: 4px; }
+  .hl { font-size: .78rem; color: var(--h-muted); }
+  .facts { display:flex; gap:6px; flex-wrap:wrap; margin: 14px 0 12px; }
+  .facts span { display:flex; align-items:center; gap:4px; font-size:.75rem; padding: 4px 9px; border-radius: 999px; background: rgba(127,127,127,.1); }
+  .facts ha-icon { --mdc-icon-size:14px; opacity:.7; }
+  .hours { display:grid; grid-template-columns: repeat(8, minmax(0,1fr)); gap: 2px; padding: 10px 6px; border-radius: 16px; background: rgba(127,127,127,.07); }
+  .hour { display:flex; flex-direction:column; align-items:center; gap:4px; font-size:.72rem; }
+  .hour .h { color: var(--h-muted); }
+  .hour ha-icon { --mdc-icon-size: 18px; }
+  .hour .p { font-size:.6rem; color: var(--h-muted); min-height: 9px; }
+  .hour .t { font-weight: 600; }
+  .days { display:flex; flex-direction:column; justify-content:space-between; gap: 6px; }
+  .day { display:grid; grid-template-columns: 42px 22px 44px 28px 1fr 28px; align-items:center; gap: 8px; font-size: .82rem; }
+  .day .l { font-weight: 600; }
+  .day ha-icon { --mdc-icon-size: 18px; }
+  .day .p { font-size: .7rem; color: var(--h-muted); }
+  .day .lo { color: var(--h-muted); text-align:right; }
+  .day .hi { font-weight: 600; }
+  .track { position:relative; height: 5px; border-radius: 3px; background: rgba(127,127,127,.14); }
+  .range { position:absolute; top:0; bottom:0; border-radius: 3px; }
+  .empty { color: var(--h-muted); font-size: .8rem; }
+  @container (max-width: 560px) { .card { grid-template-columns: 1fr; } }
+  :host { container-type: inline-size; }
+`;
+if (typeof HTMLElement !== "undefined" && !customElements.get("home-weather-card")) {
+  class HomeWeatherCard extends HomeCard {
+    static getStubConfig(hass) {
+      const w = Object.keys(hass && hass.states || {}).find((id) => id.startsWith("weather."));
+      return { entity: w || "weather.home" };
+    }
+    validate(config) {
+      if (!config.entity || !config.entity.startsWith("weather.")) throw new Error("Podaj encj\u0119 weather.* w `entity`");
+    }
+    getCardSize() {
+      return 5;
+    }
+    getGridOptions() {
+      return { columns: "full", rows: "auto" };
+    }
+    watched() {
+      return [this._config.entity];
+    }
+    connectedCallback() {
+      if (this._hass) this._subscribe();
+    }
+    disconnectedCallback() {
+      this._unsubscribe();
+    }
+    _unsubscribe() {
+      (this._subs || []).forEach((p) => Promise.resolve(p).then((un) => typeof un === "function" && un()).catch(() => {
+      }));
+      this._subs = null;
+    }
+    // Forecasts come by subscription since HA 2023.9; the old `forecast` attribute is the fallback.
+    _subscribe() {
+      if (this._subs || !this._hass || !this._hass.connection || !this.isConnected) return;
+      this._forecast = this._forecast || {};
+      this._subs = ["hourly", "daily"].map((type) => this._hass.connection.subscribeMessage((msg) => {
+        this._forecast[type] = msg.forecast || [];
+        this.update();
+      }, { type: "weather/subscribe_forecast", forecast_type: type, entity_id: this._config.entity }).catch(() => null));
+    }
+    render() {
+      this.shadowRoot.innerHTML = `<style>${STYLE4}</style>
+        <div class="card">
+          <div>
+            <div class="now"><ha-icon class="big"></ha-icon><div><div class="temp"></div><div class="cond"></div><div class="hl"></div></div></div>
+            <div class="facts"></div>
+            <div class="hours"></div>
+          </div>
+          <div class="days"></div>
+        </div>`;
+      this.shadowRoot.querySelector(".now").addEventListener("click", () => moreInfo(this, this._config.entity));
+      this._subscribe();
+      this.update();
+    }
+    update() {
+      const root = this.shadowRoot;
+      if (!root.querySelector(".card")) return;
+      const st = this._hass.states[this._config.entity];
+      if (!st) {
+        root.querySelector(".cond").textContent = "Brak encji pogody";
+        return;
+      }
+      const a = st.attributes;
+      const [label, icon] = condition(st.state);
+      const fc = this._forecast || {};
+      const daily = fc.daily || a.forecast || [];
+      const hourly = fc.hourly || [];
+      const rows = dailyRows(daily.slice(0, this._config.days || 6));
+      const big = root.querySelector(".big");
+      big.setAttribute("icon", icon);
+      big.style.color = iconColor(st.state, this._config.colors);
+      root.querySelector(".temp").textContent = `${Math.round(a.temperature)}\xB0`;
+      root.querySelector(".cond").textContent = label;
+      root.querySelector(".hl").textContent = rows[0] ? `max ${rows[0].high}\xB0 \xB7 min ${rows[0].low}\xB0` : "";
+      const facts = [
+        a.wind_speed != null && ["mdi:weather-windy", `${Math.round(a.wind_speed)} ${a.wind_speed_unit || "km/h"}`],
+        a.humidity != null && ["mdi:water-percent", `${Math.round(a.humidity)}%`],
+        a.uv_index != null && ["mdi:white-balance-sunny", `UV ${a.uv_index}`],
+        a.pressure != null && ["mdi:gauge", `${Math.round(a.pressure)} ${a.pressure_unit || "hPa"}`]
+      ].filter(Boolean).slice(0, 3);
+      root.querySelector(".facts").innerHTML = facts.map(([i, t]) => `<span><ha-icon icon="${i}"></ha-icon>${escapeHtml(t)}</span>`).join("");
+      const hours = hourlyItems(hourly);
+      const hoursEl = root.querySelector(".hours");
+      hoursEl.style.display = hours.length ? "" : "none";
+      hoursEl.innerHTML = hours.map((h) => {
+        const [, ic] = condition(h.condition);
+        return `<div class="hour"><span class="h">${h.label}</span><ha-icon icon="${ic}" style="color:${iconColor(h.condition, this._config.colors)}"></ha-icon>
+          <span class="p">${h.precipitation ? h.precipitation : ""}</span><span class="t">${h.temp}\xB0</span></div>`;
+      }).join("");
+      root.querySelector(".days").innerHTML = rows.length ? rows.map((d) => {
+        const [, ic] = condition(d.condition);
+        const bar = this._config.colors ? `linear-gradient(90deg,${tempColor(d.low)},${tempColor(d.high)})` : "linear-gradient(90deg, color-mix(in srgb, var(--h-accent) 45%, transparent), var(--h-accent))";
+        return `<div class="day"><span class="l">${d.label}</span><ha-icon icon="${ic}" style="color:${iconColor(d.condition, this._config.colors)}"></ha-icon>
+          <span class="p">${d.precipitation ? `${d.precipitation} mm` : ""}</span><span class="lo">${d.low}\xB0</span>
+          <span class="track"><span class="range" style="left:${d.from}%;right:${100 - d.to}%;background:${bar}"></span></span>
+          <span class="hi">${d.high}\xB0</span></div>`;
+      }).join("") : '<div class="empty">Prognoza si\u0119 \u0142aduje\u2026</div>';
+    }
+  }
+  customElements.define("home-weather-card", HomeWeatherCard);
+  window.customCards = window.customCards || [];
+  window.customCards.push({ type: "home-weather-card", name: "Home \u2013 pogoda", description: "Teraz, godziny i dni z paskami temperatur" });
+}
+
+// www/floorplan/home/rooms-card.js
+init_vacuum();
+var num2 = (hass, id, digits = 1) => {
+  const st = id && hass.states[id];
+  const v = st ? Number(st.state) : NaN;
+  return Number.isFinite(v) ? v.toFixed(digits).replace(".", ",") : null;
+};
+var VACUUM_WORDS = { cleaning: "sprz\u0105ta", returning: "wraca do stacji", paused: "wstrzymany", error: "b\u0142\u0105d" };
+function roomInfo(hass, room) {
+  const lights = ids(room.lights).filter((id) => hass.states[id]);
+  const on = lights.filter((id) => hass.states[id].state === "on");
+  const parts = [];
+  if (on.length) parts.push(`${on.length} ${plural(on.length, "\u015Bwiat\u0142o", "\u015Bwiat\u0142a", "\u015Bwiate\u0142")}`);
+  for (const id of ids(room.media)) {
+    const st = hass.states[id];
+    if (st && st.state === "playing") parts.push(`${nameOf(hass, id)} gra`);
+  }
+  for (const conf of room.devices || []) {
+    const id = typeof conf === "string" ? conf : conf.entity;
+    const st = hass.states[id];
+    if (!st || !isActive(st)) continue;
+    const name = nameOf(hass, conf);
+    if (domainOf2(id) === "climate") {
+      if (st.attributes.hvac_action === "heating") parts.push(`${name} grzeje`);
+      else if (st.attributes.hvac_action === "cooling" || st.state === "cool") parts.push(`${name} ch\u0142odzi`);
+    } else parts.push(`${name} ${{ vacuum: "sprz\u0105ta", fan: "dzia\u0142a", humidifier: "dzia\u0142a", media_player: "w\u0142\u0105czony" }[domainOf2(id)] || "w\u0142."}`);
+  }
+  const vac = room.vacuum && hass.states[room.vacuum];
+  const vacuum = vac ? {
+    entity: room.vacuum,
+    state: vac.state,
+    busy: ["cleaning", "returning"].includes(vac.state),
+    battery: typeof vac.attributes.battery_level === "number" ? vac.attributes.battery_level : null
+  } : null;
+  if (vacuum && VACUUM_WORDS[vac.state]) parts.push(`Odkurzacz ${VACUUM_WORDS[vac.state]}`);
+  const temp = num2(hass, room.temperature);
+  const hum = num2(hass, room.humidity, 0);
+  return {
+    lights,
+    on,
+    vacuum,
+    active: parts.length > 0,
+    summary: parts.length ? parts.join(" \xB7 ") : lights.length ? "Cisza, \u015Bwiat\u0142a zgaszone" : "Cisza",
+    temp: temp != null ? `${temp}\xB0` : "",
+    hum: hum != null ? `${hum}%` : ""
+  };
+}
+function roomSegment(room, segments) {
+  if (room.vacuum_segment != null) return Number(room.vacuum_segment);
+  const want = normName(room.vacuum_room || room.name);
+  const hit = segments.find((s) => normName(s.name) === want) || segments.find((s) => normName(s.name).startsWith(want + " ") || want.startsWith(normName(s.name) + " "));
+  return hit ? hit.segment : null;
+}
+var STYLE6 = BASE + `
+  .list { display:flex; flex-direction:column; gap:2px; margin: 0 -8px; }
+  .room { display:flex; align-items:center; gap:12px; padding:8px; border-radius:16px; cursor:pointer; transition: background .15s; }
+  .room:hover { background: rgba(127,127,127,.07); }
+  .room .dot { border-radius: 12px; width:38px; height:38px; }
+  /* Active rooms: a soft tint, not a full colour block. */
+  .room .dot.on { background: color-mix(in srgb, var(--h-accent) 16%, transparent); color: color-mix(in srgb, var(--h-accent) 85%, #000); box-shadow:none; }
+  .meta { flex:1; min-width:0; }
+  .meta b { display:block; font-size:.9rem; font-weight:600; }
+  .meta small { display:block; font-size:.74rem; color: var(--h-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .clim { text-align:right; font-size:.82rem; font-weight:600; font-variant-numeric: tabular-nums; }
+  .clim small { display:block; font-weight:400; font-size:.7rem; color: var(--h-muted); }
+  .btn { height:34px; min-width:34px; border-radius:17px; display:flex; align-items:center; justify-content:center; gap:6px; flex:none;
+         background: rgba(127,127,127,.1); color: var(--h-muted); transition: background .15s, color .15s, padding .15s; font-size:.74rem; font-weight:600; }
+  .btn:hover { background: rgba(127,127,127,.18); }
+  .btn ha-icon { --mdc-icon-size:18px; }
+  .btn.on { background: linear-gradient(135deg, var(--h-accent-2), var(--h-accent)); color:#fff; box-shadow: 0 3px 10px color-mix(in srgb, var(--h-accent) 35%, transparent); }
+  .btn .n { font-variant-numeric: tabular-nums; }
+  .btn.lights.on { padding: 0 10px 0 8px; }
+  .btn.confirm { padding: 0 12px 0 10px; background: var(--h-text); color: #fff; }
+  .btn.busy { opacity:.6; pointer-events:none; }
+  .btn.vac.on ha-icon { animation: wiggle 1.6s ease-in-out infinite; }
+  @keyframes wiggle { 0%,100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg); } }
+  .err { font-size:.72rem; color:#dc2626; padding: 2px 8px 6px 58px; }
+`;
+if (typeof HTMLElement !== "undefined" && !customElements.get("home-rooms-card")) {
+  class HomeRoomsCard extends HomeCard {
+    static getStubConfig() {
+      return { title: "Pokoje", rooms: [{ name: "Salon", icon: "mdi:sofa", lights: [] }] };
+    }
+    validate(config) {
+      if (!Array.isArray(config.rooms) || !config.rooms.length) throw new Error("Podaj pokoje w `rooms`");
+    }
+    getCardSize() {
+      return 1 + this._config.rooms.length;
+    }
+    watched() {
+      return this._config.rooms.flatMap((r) => [...ids(r.lights), ...ids(r.media), ...ids(r.devices), r.temperature, r.humidity, r.vacuum].filter(Boolean));
+    }
+    render() {
+      this.shadowRoot.innerHTML = `<style>${STYLE6}</style>
+        <div class="card"><div class="card-head"><h2>${escapeHtml(this._config.title || "Pokoje")}</h2><span class="n"></span></div>
+        <div class="list"></div></div>`;
+      this._confirm = null;
+      this._error = null;
+      this.update();
+    }
+    update() {
+      const hass = this._hass;
+      const rooms = this._config.rooms.map((r) => ({ r, info: roomInfo(hass, r) }));
+      const active = rooms.filter((x) => x.info.active).length;
+      this.shadowRoot.querySelector(".n").textContent = active ? `${active} ${plural(active, "aktywny", "aktywne", "aktywnych")}` : "";
+      const key = JSON.stringify([rooms.map((x) => x.info), this._confirm, this._error]);
+      if (key === this._key) return;
+      this._key = key;
+      const list = this.shadowRoot.querySelector(".list");
+      list.innerHTML = rooms.map(({ r, info }, i) => {
+        const v = info.vacuum;
+        const confirm = this._confirm === i;
+        return `
+        <div class="room ${info.active ? "active" : ""}" data-i="${i}" role="button" tabindex="0">
+          <span class="dot ${info.active ? "on" : ""}" style="${r.color && info.active ? `background:${escapeHtml(colorOf(r.color))};color:#fff` : ""}"><ha-icon icon="${escapeHtml(r.icon || "mdi:door")}"></ha-icon></span>
+          <span class="meta"><b>${escapeHtml(r.name)}</b><small>${escapeHtml(info.summary)}</small></span>
+          ${info.temp ? `<span class="clim">${info.temp}${info.hum ? `<small>${info.hum}</small>` : ""}</span>` : ""}
+          ${v ? `<button class="btn vac ${v.busy ? "on" : ""} ${confirm ? "confirm" : ""}" title="${v.busy ? "Ode\u015Blij do stacji" : `Posprz\u0105taj: ${escapeHtml(r.name)}`} (przytrzymaj: wi\u0119cej)">
+              <ha-icon icon="${v.busy ? "mdi:home-import-outline" : "mdi:robot-vacuum"}"></ha-icon>${confirm ? "Sprz\u0105ta\u0107?" : ""}</button>` : ""}
+          ${info.lights.length ? `<button class="btn lights ${info.on.length ? "on" : ""}" title="${info.on.length ? "Zga\u015B" : "Zapal"} \u015Bwiat\u0142a">
+              <ha-icon icon="mdi:lightbulb${info.on.length ? "-on" : "-outline"}"></ha-icon>${info.on.length ? `<span class="n">${info.on.length}</span>` : ""}</button>` : ""}
+        </div>${this._error && this._error.i === i ? `<div class="err">${escapeHtml(this._error.text)}</div>` : ""}`;
+      }).join("");
+      list.querySelectorAll(".room").forEach((el) => {
+        const i = Number(el.dataset.i);
+        const { r, info } = rooms[i];
+        el.addEventListener("click", () => {
+          if (r.navigation_path) navigate(r.navigation_path);
+          else if (r.temperature) moreInfo(this, r.temperature);
+        });
+        const btn = el.querySelector(".lights");
+        if (btn) btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          const off = info.on.length > 0;
+          btn.classList.toggle("on", !off);
+          this.call("light", off ? "turn_off" : "turn_on", {}, { entity_id: off ? info.on : info.lights });
+        });
+        const vac = el.querySelector(".vac");
+        if (vac) {
+          vac.addEventListener("pointerdown", (e) => e.stopPropagation());
+          bindPress(vac, (e) => {
+            e.stopPropagation();
+            this._vacuumTap(i, r, info.vacuum, vac);
+          }, () => moreInfo(this, r.vacuum));
+        }
+      });
+    }
+    // First tap asks, second tap starts cleaning this room; while busy, a tap sends it home.
+    async _vacuumTap(i, room, v, btn) {
+      this._error = null;
+      if (v.busy) {
+        this._confirm = null;
+        this.call("vacuum", "return_to_base", {}, { entity_id: v.entity });
+        return;
+      }
+      if (this._confirm !== i) {
+        this._confirm = i;
+        clearTimeout(this._confirmTimer);
+        this._confirmTimer = setTimeout(() => {
+          this._confirm = null;
+          this.update();
+        }, 4e3);
+        this.update();
+        return;
+      }
+      this._confirm = null;
+      clearTimeout(this._confirmTimer);
+      btn.classList.add("busy");
+      try {
+        let segment = room.vacuum_segment != null ? Number(room.vacuum_segment) : null;
+        if (segment == null && room.vacuum_room !== false) {
+          this._segments = this._segments || {};
+          if (!this._segments[v.entity]) this._segments[v.entity] = await fetchSegments(this._hass, v.entity).catch(() => []);
+          segment = roomSegment(room, this._segments[v.entity]);
+        }
+        if (segment != null) {
+          const [d, s, data] = segmentCleanCall(v.entity, [segment]);
+          await this._hass.callService(d, s, data);
+        } else {
+          await this._hass.callService("vacuum", "start", {}, { entity_id: v.entity });
+        }
+      } catch (err) {
+        this._error = { i, text: `Odkurzacz: ${err && err.message || err}` };
+      }
+      btn.classList.remove("busy");
+      this._key = null;
+      this.update();
+    }
+  }
+  customElements.define("home-rooms-card", HomeRoomsCard);
+  window.customCards = window.customCards || [];
+  window.customCards.push({ type: "home-rooms-card", name: "Home \u2013 pokoje", description: "Lista pokoi: co dzia\u0142a, temperatura, \u015Bwiat\u0142a i odkurzacz jednym klikni\u0119ciem" });
+}
+
+// www/floorplan/home/lights-card.js
+var ICONS = { light: "mdi:lightbulb", switch: "mdi:power-socket-eu", fan: "mdi:fan", input_boolean: "mdi:toggle-switch" };
+function lightTile(hass, conf) {
+  const id = typeof conf === "string" ? conf : conf.entity;
+  const st = hass.states[id];
+  const on = !!st && st.state === "on";
+  const dim = domainOf2(id) === "light" && dimmable(st);
+  return {
+    entity: id,
+    name: nameOf(hass, conf),
+    icon: typeof conf === "object" && conf.icon || st && st.attributes.icon || ICONS[domainOf2(id)] || "mdi:lightbulb",
+    on,
+    unavailable: !st || st.state === "unavailable",
+    dim,
+    pct: domainOf2(id) === "light" ? brightnessPct(st) : on ? 100 : 0,
+    color: lightColor(st),
+    sub: typeof conf === "object" && conf.subtitle || ""
+  };
+}
+var STYLE7 = BASE + `
+  .head { display:flex; align-items:baseline; justify-content:space-between; margin: 0 4px 10px; }
+  .head h2 { margin:0; font-size:1.15rem; font-weight:600; letter-spacing:-.01em; }
+  .head span { font-size:.78rem; color: var(--h-muted); }
+  .grid { display:grid; grid-template-columns: repeat(auto-fill, minmax(var(--tile-min, 150px), 1fr)); gap: 12px; }
+  .tile { ${TILE} position:relative; overflow:hidden; padding:14px; min-height:112px; display:flex; flex-direction:column; cursor:pointer;
+          user-select:none; -webkit-user-select:none; transition: transform .12s, box-shadow .2s; touch-action: manipulation; }
+  .tile:active { transform: scale(.98); }
+  .tile::before { content:''; position:absolute; inset:0; opacity:0; transition: opacity .25s; pointer-events:none;
+          background: linear-gradient(150deg, color-mix(in srgb, var(--lc) 24%, transparent), color-mix(in srgb, var(--lc) 4%, transparent) 70%); }
+  .tile.on::before { opacity:1; }
+  .tile > * { position:relative; }
+  .top { display:flex; align-items:flex-start; justify-content:space-between; }
+  .ic { width:36px; height:36px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+        background: rgba(127,127,127,.12); color: var(--h-muted); transition: all .2s; }
+  .ic ha-icon { --mdc-icon-size:19px; }
+  .tile.on .ic { background: var(--lc); color:#fff; box-shadow: 0 4px 12px color-mix(in srgb, var(--lc) 45%, transparent); }
+  .pct { font-size:.74rem; font-weight:600; color: var(--h-muted); font-variant-numeric: tabular-nums; }
+  .tile.on .pct { color: var(--h-text); }
+  .name { margin-top:10px; font-size:.88rem; font-weight:600; line-height:1.2; }
+  .sub { font-size:.7rem; color: var(--h-muted); margin-top:auto; padding-top:6px; }
+  .bar { margin-top:auto; position:relative; height:22px; border-radius:11px; background: rgba(127,127,127,.12); overflow:hidden; touch-action:none; cursor: ew-resize; }
+  .bar .fill { position:absolute; left:0; top:0; bottom:0; width:0; border-radius:11px; background: var(--lc); transition: width .2s; }
+  .bar.drag .fill { transition:none; }
+  .tile:not(.on) .bar .fill { width:0 !important; }
+  .tile.unavailable { opacity:.45; }
+`;
+if (typeof HTMLElement !== "undefined" && !customElements.get("home-lights-card")) {
+  class HomeLightsCard extends HomeCard {
+    static getStubConfig(hass) {
+      return { title: "\u015Awiat\u0142a", entities: Object.keys(hass && hass.states || {}).filter((id) => id.startsWith("light.")).slice(0, 4) };
+    }
+    validate(config) {
+      if (!Array.isArray(config.entities) || !config.entities.length) throw new Error("Podaj \u015Bwiat\u0142a w `entities`");
+    }
+    getCardSize() {
+      return 1 + Math.ceil(this._config.entities.length / 2) * 2;
+    }
+    getGridOptions() {
+      return { columns: "full", rows: "auto" };
+    }
+    watched() {
+      return this._config.entities.map((e) => typeof e === "string" ? e : e.entity);
+    }
+    render() {
+      const c = this._config;
+      this.shadowRoot.innerHTML = `<style>${STYLE7}</style>
+        ${c.title === false ? "" : `<div class="head"><h2>${escapeHtml(c.title || "\u015Awiat\u0142a")}</h2><span class="n"></span></div>`}
+        <div class="grid" style="${c.tile_width ? `--tile-min:${Number(c.tile_width)}px` : ""}"></div>`;
+      this._optimistic = /* @__PURE__ */ new Map();
+      this.update();
+    }
+    update() {
+      const hass = this._hass;
+      const tiles = this._config.entities.map((conf) => {
+        const t = lightTile(hass, conf);
+        const o = this._optimistic.get(t.entity);
+        if (o && o.state === hass.states[t.entity]) return { ...t, ...o.patch };
+        this._optimistic.delete(t.entity);
+        return t;
+      });
+      const head = this.shadowRoot.querySelector(".n");
+      const on = tiles.filter((t) => t.on).length;
+      if (head) head.textContent = on ? `${on} ${plural(on, "w\u0142\u0105czone", "w\u0142\u0105czone", "w\u0142\u0105czonych")}` : "wszystkie zgaszone";
+      const grid = this.shadowRoot.querySelector(".grid");
+      const key = tiles.map((t) => t.entity).join();
+      if (key !== this._key) {
+        this._key = key;
+        grid.innerHTML = tiles.map((t, i) => `
+          <div class="tile" data-i="${i}" role="button" tabindex="0">
+            <div class="top"><span class="ic"><ha-icon></ha-icon></span><span class="pct"></span></div>
+            <div class="name">${escapeHtml(t.name)}</div>
+            ${t.dim ? '<div class="bar"><div class="fill"></div></div>' : `<div class="sub">${escapeHtml(t.sub)}</div>`}
+          </div>`).join("");
+        grid.querySelectorAll(".tile").forEach((el) => this._bind(el, Number(el.dataset.i)));
+      }
+      tiles.forEach((t, i) => {
+        const el = grid.children[i];
+        el.classList.toggle("on", t.on);
+        el.classList.toggle("unavailable", t.unavailable);
+        el.style.setProperty("--lc", this._config.light_colors && t.color || "var(--h-accent)");
+        el.querySelector("ha-icon").setAttribute("icon", t.icon);
+        el.querySelector(".pct").textContent = t.unavailable ? "Niedost\u0119pne" : t.on ? t.dim ? `${t.pct}%` : "W\u0142." : "Wy\u0142.";
+        const fill = el.querySelector(".fill");
+        if (fill && !el.querySelector(".bar.drag")) fill.style.width = `${t.pct}%`;
+      });
+    }
+    _setOptimistic(entity, patch) {
+      this._optimistic.set(entity, { state: this._hass.states[entity], patch });
+      this.update();
+    }
+    _bind(el, i) {
+      const conf = this._config.entities[i];
+      const entity = typeof conf === "string" ? conf : conf.entity;
+      bindPress(el, (e) => {
+        if (e.target.closest(".bar")) return;
+        const st = this._hass.states[entity];
+        const on = !!st && st.state === "on";
+        this._setOptimistic(entity, { on: !on, pct: on ? 0 : brightnessPct(st) || 100 });
+        this.call("homeassistant", on ? "turn_off" : "turn_on", {}, { entity_id: entity });
+      }, () => moreInfo(this, entity));
+      const bar = el.querySelector(".bar");
+      if (!bar) return;
+      const fill = bar.querySelector(".fill");
+      const at = (e) => {
+        const r = bar.getBoundingClientRect();
+        return Math.max(1, Math.min(100, Math.round((e.clientX - r.left) / r.width * 100)));
+      };
+      let value = null;
+      bar.addEventListener("pointerdown", (e) => {
+        e.stopPropagation();
+        bar.setPointerCapture(e.pointerId);
+        bar.classList.add("drag");
+        el.classList.add("on");
+        value = at(e);
+        fill.style.width = `${value}%`;
+        el.querySelector(".pct").textContent = `${value}%`;
+      });
+      bar.addEventListener("pointermove", (e) => {
+        if (value == null) return;
+        value = at(e);
+        fill.style.width = `${value}%`;
+        el.querySelector(".pct").textContent = `${value}%`;
+      });
+      const end = () => {
+        if (value == null) return;
+        const v = value;
+        value = null;
+        bar.classList.remove("drag");
+        this._setOptimistic(entity, { on: true, pct: v });
+        this.call("light", "turn_on", { brightness_pct: v }, { entity_id: entity });
+      };
+      bar.addEventListener("pointerup", end);
+      bar.addEventListener("pointercancel", end);
+      bar.addEventListener("click", (e) => e.stopPropagation());
+    }
+  }
+  customElements.define("home-lights-card", HomeLightsCard);
+  window.customCards = window.customCards || [];
+  window.customCards.push({ type: "home-lights-card", name: "Home \u2013 \u015Bwiat\u0142a", description: "Kafelki \u015Bwiate\u0142: klik w\u0142\u0105cza, przeci\u0105gni\u0119cie paska \u015Bciemnia" });
+}
+
+// www/floorplan/home/device-card.js
+init_registry();
+var STYLE8 = BASE + `
+  .card { padding: 16px 18px 18px; }
+  .card > * { display:block; }
+`;
+function hostFor(card) {
+  return {
+    openPopup(el) {
+      card._mount(el);
+      return true;
+    },
+    closePopup() {
+    },
+    planRooms: [],
+    planBounds: null,
+    setRoomPicker() {
+    },
+    highlightRooms() {
+    },
+    setOptimistic() {
+    },
+    get _config() {
+      return { entities: card._config.speakers || [{ entity: card._config.entity }] };
+    },
+    get maEntryId() {
+      return card._config.ma_config_entry_id || null;
+    }
+  };
+}
+if (typeof HTMLElement !== "undefined" && !customElements.get("home-device-card")) {
+  class HomeDeviceCard extends HomeCard {
+    static getStubConfig(hass) {
+      const id = Object.keys(hass && hass.states || {}).find((e) => /^(vacuum|climate|fan|humidifier)\./.test(e));
+      return { entity: id || "vacuum.robot" };
+    }
+    validate(config) {
+      if (!config.entity) throw new Error("Podaj `entity`");
+    }
+    getCardSize() {
+      return 5;
+    }
+    render() {
+      this.shadowRoot.innerHTML = `<style>${STYLE8}</style><div class="card"></div>`;
+      this._content = null;
+      const conf = { ...this._config };
+      delete conf.type;
+      const mod = moduleFor(conf);
+      const stateObj = this._hass.states[conf.entity];
+      mod.tap({ hass: this._hass, conf, stateObj, card: hostFor(this), anchor: null });
+      if (!this._content) this.shadowRoot.querySelector(".card").textContent = `Brak widoku dla ${conf.entity}`;
+    }
+    _mount(el) {
+      this._content = el;
+      this.shadowRoot.querySelector(".card").replaceChildren(el);
+      const fix = () => {
+        if (!el.shadowRoot || el.shadowRoot.querySelector("style[data-card]")) return;
+        const s = document.createElement("style");
+        s.dataset.card = "";
+        s.textContent = ".head { margin-right:0 !important; }";
+        el.shadowRoot.appendChild(s);
+      };
+      fix();
+      requestAnimationFrame(fix);
+    }
+    update() {
+      if (this._content) this._content.hass = this._hass;
+    }
+  }
+  customElements.define("home-device-card", HomeDeviceCard);
+  window.customCards = window.customCards || [];
+  window.customCards.push({ type: "home-device-card", name: "Home \u2013 urz\u0105dzenie", description: "Pe\u0142ne sterowanie urz\u0105dzeniem: zmywarka, odkurzacz, grzejnik, oczyszczacz, \u015Bwiat\u0142o" });
+}
+
 // www/floorplan/modules/light.js
 init_registry();
 init_plan_render();
@@ -4365,7 +5336,7 @@ var lightModule = {
   }
 };
 registerModule("light", lightModule);
-var STYLE3 = `
+var STYLE9 = `
   :host { display:block; color: var(--primary-text-color, #e6e9ee); }
   .head { display:flex; align-items:center; gap:12px; margin-right:36px; }
   .head h2 { flex:1; margin:0; font-size:1rem; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -4416,9 +5387,9 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-light-p
       return states.find((s) => s.state === "on") || states[0];
     }
     _call(service, data = {}) {
-      const ids = this._ids;
+      const ids2 = this._ids;
       return Promise.resolve(
-        this._hass.callService("light", service, { entity_id: ids.length === 1 ? ids[0] : ids, ...data })
+        this._hass.callService("light", service, { entity_id: ids2.length === 1 ? ids2[0] : ids2, ...data })
       ).catch((err) => console.warn("floorplan-card: light call failed", err));
     }
     _renderShell() {
@@ -4433,7 +5404,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-light-p
       };
       const multi = this._ids.length > 1;
       const name = multi ? `Zaznaczone \u015Bwiat\u0142a (${this._ids.length})` : this.conf.name || st && st.attributes.friendly_name || this.conf.entity;
-      this.shadowRoot.innerHTML = `<style>${STYLE3}</style>
+      this.shadowRoot.innerHTML = `<style>${STYLE9}</style>
         <div class="head"><h2>${escapeHtml(name)}<div class="sub"></div></h2><button class="power" aria-label="W\u0142\u0105cz / wy\u0142\u0105cz"></button></div>
         ${caps.brightness ? `<div class="row"><div class="label"><span>Jasno\u015B\u0107</span><span class="bri-val"></span></div>
           <input class="bri" type="range" min="1" max="100" step="1" aria-label="Jasno\u015B\u0107"></div>` : ""}
@@ -4620,7 +5591,7 @@ var climateModule = {
   }
 };
 registerModule("climate", climateModule);
-var STYLE5 = BASE_STYLE + HERO_STYLE + `
+var STYLE10 = BASE_STYLE + HERO_STYLE + `
   :host { --accent: rgb(255,120,60); }
   .temps { display:flex; align-items:center; justify-content:space-between; margin-top:14px; gap:10px; }
   .cur { font-size:.8rem; opacity:.7; }
@@ -4661,7 +5632,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-climate
       this.toggleAttribute("data-off", info.mode === "off");
       const name = this.conf.name || st && st.attributes.friendly_name || this.conf.entity;
       if (info.ac) this._renderAc(st, info, shown, name);
-      else this.shadowRoot.innerHTML = `<style>${STYLE5}</style>
+      else this.shadowRoot.innerHTML = `<style>${STYLE10}</style>
         <div class="head"><h2>${escapeHtml(name)}
           <div class="sub action ${info.heating ? "heating" : ""}">${info.heating ? "\u{1F525} Grzeje" : info.mode === "off" ? "Wy\u0142\u0105czony" : "Nie grzeje"}</div></h2>
           <button class="power ${info.mode !== "off" && info.mode !== "unavailable" ? "on" : ""}" aria-label="W\u0142\u0105cz / wy\u0142\u0105cz"></button></div>
@@ -4722,7 +5693,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-climate
         info.humidity !== null ? { icon: "mdi:water-percent", name: "Wilgotno\u015B\u0107", value: `${Math.round(info.humidity)}%` } : null
       ];
       const chips = (list, attr, current, label, names, icons) => list.length ? `<div class="label">${label}</div><div class="chips">${list.map((m) => `<button data-${attr}="${escapeHtml(m)}" class="${on && m === current ? "on" : ""}">${icons && icons[m] ? `<ha-icon icon="${icons[m]}"></ha-icon>` : ""}${escapeHtml(names(m))}</button>`).join("")}</div>` : "";
-      this.shadowRoot.innerHTML = `<style>${STYLE5}</style>
+      this.shadowRoot.innerHTML = `<style>${STYLE10}</style>
         <div class="head"><h2>${escapeHtml(name)}<div class="sub action ac">${escapeHtml(sub)}</div></h2>
           <button class="power ${on ? "on" : ""}" aria-label="W\u0142\u0105cz / wy\u0142\u0105cz"></button></div>
         ${heroHtml(ring, facts)}
@@ -4847,7 +5818,7 @@ var humidifierModule = {
 };
 registerModule("fan", fanModule);
 registerModule("humidifier", humidifierModule);
-var STYLE6 = BASE_STYLE + SIBLING_STYLE + HERO_STYLE + `
+var STYLE11 = BASE_STYLE + SIBLING_STYLE + HERO_STYLE + `
   .speed { display:flex; align-items:center; gap:10px; }
   .speed input { flex:1; accent-color: var(--primary-color, #4fa3ff); margin:0; }
   .speed .pct { width:38px; text-align:right; font-size:.8rem; opacity:.7; }
@@ -4923,7 +5894,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-fan-pop
         purifier && info.percentage !== null && info.speed ? { icon: "mdi:fan", name: "Pr\u0119dko\u015B\u0107", value: `${info.percentage}%` } : null,
         filter ? { icon: "mdi:air-filter", name: "Filtr", value: `${Math.round(Number(filter.value))}%`, warn: Number(filter.value) < 10 } : null
       ];
-      this.shadowRoot.innerHTML = `<style>${STYLE6}</style>
+      this.shadowRoot.innerHTML = `<style>${STYLE11}</style>
         ${this._head(name, sub, info.on)}
         ${heroHtml(ring, facts)}
         ${info.presets.length ? `<div class="label">Tryb</div><div class="chips">${info.presets.map((p) => `<button data-preset="${escapeHtml(p)}" class="${info.on && p === info.preset ? "on" : ""}">${escapeHtml(modeName(p))}</button>`).join("")}</div>` : ""}
@@ -4984,7 +5955,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-humidif
         info.mode ? { icon: "mdi:tune-variant", name: "Tryb", value: modeName(info.mode) } : null,
         waterV === null ? null : { icon: "mdi:cup-water", name: "Woda", value: `${Math.round(waterV)}%`, warn: waterV < 15 }
       ];
-      this.shadowRoot.innerHTML = `<style>${STYLE6}</style>
+      this.shadowRoot.innerHTML = `<style>${STYLE11}</style>
         ${this._head(name, sub, info.on)}
         ${heroHtml(ring, facts)}
         <div class="temps">
@@ -5149,13 +6120,13 @@ function applianceInfo(hass, entityId, related = [], now = Date.now()) {
     sib
   };
 }
-var ICONS = { dishwasher: "mdi:dishwasher", washer: "mdi:washing-machine", dryer: "mdi:tumble-dryer" };
+var ICONS2 = { dishwasher: "mdi:dishwasher", washer: "mdi:washing-machine", dryer: "mdi:tumble-dryer" };
 var applianceModule = {
   badge(stateObj, conf, hass) {
     if (!stateObj) return { icon: "mdi:help", active: false, pulse: false, unavailable: true };
     const info = applianceInfo(hass, conf.entity, conf.related);
     return {
-      icon: conf.icon || ICONS[info.kind],
+      icon: conf.icon || ICONS2[info.kind],
       active: info.running || info.finished,
       pulse: info.finished,
       unavailable: stateObj.state === "unavailable",
@@ -5172,7 +6143,7 @@ var applianceModule = {
 };
 registerModule("appliance", applianceModule);
 registerModule("dishwasher", applianceModule);
-var STYLE7 = BASE_STYLE + SIBLING_STYLE + HERO_STYLE + `
+var STYLE12 = BASE_STYLE + SIBLING_STYLE + HERO_STYLE + `
   .note { font-size:.75rem; opacity:.6; margin-top:6px; }
   .chips button.on { background: var(--primary-color, #4fa3ff); }
 `;
@@ -5218,8 +6189,8 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-applian
         color: i.state === "pause" ? "#facc15" : "#38bdf8",
         live: i.state !== "pause",
         fx: i.state === "pause" ? null : "bubbles",
-        icon: ICONS[i.kind]
-      } : i.finished ? { value: 1, big: "\u2713", caption: "gotowe", color: "#4ade80", icon: ICONS[i.kind] } : { value: 0, big: "", caption: i.label, color: "#64748b", icon: ICONS[i.kind] };
+        icon: ICONS2[i.kind]
+      } : i.finished ? { value: 1, big: "\u2713", caption: "gotowe", color: "#4ade80", icon: ICONS2[i.kind] } : { value: 0, big: "", caption: i.label, color: "#64748b", icon: ICONS2[i.kind] };
       const facts = [
         i.program ? { icon: "mdi:playlist-play", name: "Program", value: i.program } : null,
         i.finishAt ? { icon: "mdi:clock-end", name: "Koniec o", value: i.finishAt } : null,
@@ -5239,7 +6210,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-applian
         switches: i.sib.switches.filter((x) => !i.power || x.id !== i.power.id),
         selects: i.sib.selects.filter((x) => x.id !== i.selectId)
       };
-      this.shadowRoot.innerHTML = `<style>${STYLE7}</style>
+      this.shadowRoot.innerHTML = `<style>${STYLE12}</style>
         <div class="head"><h2>${escapeHtml(name)}<div class="sub">${escapeHtml(i.label)}</div></h2>
           ${i.power ? `<button class="power main ${i.power.on ? "on" : ""}" aria-label="Zasilanie"></button>` : ""}</div>
         ${heroHtml(ring, facts)}
@@ -5549,24 +6520,24 @@ var FloorplanCard = class extends HTMLElement {
   // Entities whose state the card shows.
   _watchList() {
     const c = this._config;
-    const ids = /* @__PURE__ */ new Set(["sun.sun"]);
+    const ids2 = /* @__PURE__ */ new Set(["sun.sun"]);
     for (const e of c.entities) {
-      ids.add(e.entity);
-      if (e.power_entity) ids.add(e.power_entity);
-      for (const r of [].concat(e.related || [])) if (typeof r === "string") ids.add(r);
+      ids2.add(e.entity);
+      if (e.power_entity) ids2.add(e.power_entity);
+      for (const r of [].concat(e.related || [])) if (typeof r === "string") ids2.add(r);
     }
-    for (const id of Object.values(c.room_temperatures || {})) ids.add(id);
-    for (const id of Object.values(c.room_humidities || {})) ids.add(id);
-    for (const id of [...ids]) {
+    for (const id of Object.values(c.room_temperatures || {})) ids2.add(id);
+    for (const id of Object.values(c.room_humidities || {})) ids2.add(id);
+    for (const id of [...ids2]) {
       const st = this._hass && this._hass.states[id];
-      for (const m of st && st.attributes && st.attributes.group_members || []) ids.add(m);
+      for (const m of st && st.attributes && st.attributes.group_members || []) ids2.add(m);
     }
-    return [...ids];
+    return [...ids2];
   }
   // State shown right after a tap, before Home Assistant confirms it (lights can take a while).
-  setOptimistic(ids, state, ms = 5e3) {
+  setOptimistic(ids2, state, ms = 5e3) {
     this._optimistic = this._optimistic || /* @__PURE__ */ new Map();
-    for (const id of [].concat(ids)) this._optimistic.set(id, { state, until: Date.now() + ms });
+    for (const id of [].concat(ids2)) this._optimistic.set(id, { state, until: Date.now() + ms });
     clearTimeout(this._optimisticTimer);
     this._optimisticTimer = setTimeout(() => this._updateBadges(), ms + 50);
     this._updateBadges();
@@ -6589,22 +7560,22 @@ var FloorplanCard = class extends HTMLElement {
     bar.querySelectorAll("button").forEach(
       (b) => b.addEventListener("click", () => {
         const act = b.dataset.act;
-        const ids = [...this._selected];
+        const ids2 = [...this._selected];
         if (act === "close") return this._setSelecting(false);
         if (act === "all") {
           this._selected = new Set(this._lightIds());
           return this._updateSelection();
         }
-        if (!ids.length) return;
+        if (!ids2.length) return;
         if (act === "control") {
           const el = document.createElement("floorplan-light-popup");
-          el.conf = { entity: ids[0] };
-          el.entities = ids;
+          el.conf = { entity: ids2[0] };
+          el.entities = ids2;
           el.hass = this._hass;
           this.openPopup(el, b);
           return;
         }
-        Promise.resolve(this._hass.callService("light", act, { entity_id: ids })).catch((err) => console.warn("floorplan-card: light call failed", err));
+        Promise.resolve(this._hass.callService("light", act, { entity_id: ids2 })).catch((err) => console.warn("floorplan-card: light call failed", err));
       })
     );
     stage.append(toggle, bar);
@@ -6720,8 +7691,8 @@ var FloorplanCard = class extends HTMLElement {
     const stage = this.shadowRoot.querySelector(".stage");
     if (stage) stage.classList.toggle("picking-rooms", !!fn);
   }
-  highlightRooms(ids = []) {
-    const set = new Set(ids);
+  highlightRooms(ids2 = []) {
+    const set = new Set(ids2);
     this.shadowRoot.querySelectorAll("path.room").forEach((p) => p.classList.toggle("vac-sel", set.has(p.dataset.roomId)));
   }
   closePopup() {
