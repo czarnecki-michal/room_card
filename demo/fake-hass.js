@@ -12,6 +12,14 @@ const cover = (a, b) =>
     `<stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs>` +
     `<rect width="100" height="100" fill="url(#g)"/><circle cx="70" cy="34" r="18" fill="rgba(255,255,255,.18)"/></svg>`);
 
+const scene = 'data:image/svg+xml,' + encodeURIComponent(
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1">` +
+  `<stop offset="0" stop-color="#3b2a6b"/><stop offset=".55" stop-color="#e2557a"/><stop offset="1" stop-color="#ffb36b"/></linearGradient></defs>` +
+  `<rect width="100" height="100" fill="url(#s)"/><circle cx="62" cy="58" r="12" fill="#ffd9a0" opacity=".9"/>` +
+  `<path d="M0 78 L22 48 L34 62 L50 36 L68 64 L80 52 L100 74 L100 100 L0 100Z" fill="#2a1f45"/>` +
+  `<path d="M50 36 L44 46 L50 44 L56 47Z M22 48 L18 54 L23 53Z" fill="#f3e8ff" opacity=".85"/>` +
+  `<path d="M0 88 L30 72 L55 84 L78 70 L100 82 L100 100 L0 100Z" fill="#160f28"/></svg>`);
+
 const PLAYLISTS = [
   ['Poranna kawa', cover('#f6a85b', '#c2410c')],
   ['Deep Focus', cover('#38bdf8', '#1e3a8a')],
@@ -25,7 +33,7 @@ let states = {
   'media_player.salon': {
     entity_id: 'media_player.salon', state: 'playing',
     attributes: { friendly_name: 'Głośnik salon', supported_features: 524288 | 4096, group_members: ['media_player.salon'], media_title: 'Strawberry Swing', media_artist: 'Coldplay',
-      entity_picture: cover('#a78bfa', '#be185d'), volume_level: 0.35 },
+      entity_picture: scene, volume_level: 0.35 },
   },
   'media_player.satellite1': {
     entity_id: 'media_player.satellite1', state: 'idle',
