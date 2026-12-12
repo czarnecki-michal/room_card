@@ -409,7 +409,7 @@ var init_registry = __esm({
 var CARD_VERSION;
 var init_version = __esm({
   "www/floorplan/version.js"() {
-    CARD_VERSION = "0.18.0";
+    CARD_VERSION = "0.18.1";
   }
 });
 
@@ -3366,11 +3366,12 @@ function activeStationIndex(stations, stateObj) {
   });
 }
 var ACTIVE = ["playing", "paused", "buffering"];
+var isMaPlayer = (hass, id) => !!(hass.entities && hass.entities[id] && hass.entities[id].platform === "music_assistant");
 function pickSpeaker(hass, speakers, picked) {
-  const ok = (id) => id && hass.states[id];
-  if (ok(picked) && speakers.some((s) => s.entity === picked)) return picked;
+  const ok = (id) => id && hass.states[id] && hass.states[id].state !== "unavailable";
+  if (picked && hass.states[picked] && speakers.some((s) => s.entity === picked)) return picked;
   const by = (states) => speakers.find((s) => ok(s.entity) && states.includes(hass.states[s.entity].state));
-  const found = by(["playing", "buffering"]) || by(["paused"]) || speakers.find((s) => ok(s.entity)) || speakers[0];
+  const found = by(["playing", "buffering"]) || by(["paused"]) || speakers.find((s) => ok(s.entity) && isMaPlayer(hass, s.entity)) || speakers.find((s) => ok(s.entity)) || speakers[0];
   return found ? found.entity : null;
 }
 function leaderOf(hass, entity) {
@@ -3508,17 +3509,17 @@ var STYLE2 = `
   .hero, .speakers, .alert-host, .browse { position:relative; z-index:1; }
   .hero { min-height:200px; }
   /* the cover's colours, blurred, under the whole card */
-  .bg { position:absolute; inset:-60px; z-index:0; background: center/cover no-repeat; filter: blur(60px) saturate(1.6); opacity:.32; pointer-events:none; }
-  /* the cover itself: the left of the whole card, fading to the right and, a little, to the bottom */
-  .art { position:absolute; left:0; top:0; bottom:0; width:80%; z-index:0; background: left center/cover no-repeat; pointer-events:none;
-         -webkit-mask-image: linear-gradient(to right, #000 22%, rgba(0,0,0,.6) 45%, rgba(0,0,0,.18) 68%, transparent 92%), linear-gradient(to bottom, #000 55%, rgba(0,0,0,.35) 100%);
-         -webkit-mask-composite: source-in;
-         mask-image: linear-gradient(to right, #000 22%, rgba(0,0,0,.6) 45%, rgba(0,0,0,.18) 68%, transparent 92%), linear-gradient(to bottom, #000 55%, rgba(0,0,0,.35) 100%);
-         mask-composite: intersect;
+  .bg { position:absolute; inset:-60px; z-index:0; background: center/cover no-repeat; filter: blur(60px) saturate(1.6); opacity:.2; pointer-events:none; }
+  /* the cover: a dimmed square in the top-left corner, fading out to the right and to the bottom */
+  ha-card { --art: min(46cqw, 230px); }
+  .art { position:absolute; left:0; top:0; width:var(--art); height:var(--art); z-index:0; background: center/cover no-repeat; pointer-events:none;
+         filter: brightness(.72) saturate(1.1);
+         -webkit-mask-image: radial-gradient(135% 135% at 0 0, #000 38%, rgba(0,0,0,.55) 58%, transparent 78%);
+         mask-image: radial-gradient(135% 135% at 0 0, #000 38%, rgba(0,0,0,.55) 58%, transparent 78%);
          display:flex; align-items:center; justify-content:center; color: rgba(255,255,255,.9); }
-  .art.empty { background: radial-gradient(60% 80% at 22% 45%, color-mix(in srgb, var(--mh-accent) 60%, #14121c) 0%, color-mix(in srgb, var(--mh-accent) 18%, #14121c) 45%, transparent 75%); }
-  .art ha-icon { --mdc-icon-size:92px; margin-right:52%; margin-bottom:22%; filter: drop-shadow(0 8px 24px rgba(0,0,0,.45)); }
-  .side { position:relative; margin-left:40%; padding:14px 18px 10px 10px; display:flex; flex-direction:column; min-height:200px; box-sizing:border-box; }
+  .art.empty { filter:none; background: radial-gradient(70% 70% at 40% 40%, color-mix(in srgb, var(--mh-accent) 55%, #14121c) 0%, color-mix(in srgb, var(--mh-accent) 15%, #14121c) 55%, transparent 85%); }
+  .art ha-icon { --mdc-icon-size: calc(var(--art) * .28); margin: 0 38% 34% 0; opacity:.85; filter: drop-shadow(0 6px 18px rgba(0,0,0,.45)); }
+  .side { position:relative; margin-left:calc(var(--art) * .62); padding:14px 18px 10px 10px; display:flex; flex-direction:column; min-height:200px; box-sizing:border-box; }
   .top { display:flex; align-items:flex-start; gap:6px; }
   .meta { flex:1; min-width:0; }
   .title { font-size:1.55em; font-weight:700; letter-spacing:-.025em; line-height:1.1; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
@@ -3592,9 +3593,7 @@ var STYLE2 = `
 
   /* narrow cards: same layout, smaller controls */
   @container (max-width: 460px) {
-    .side { margin-left:32%; padding:12px 12px 8px 6px; }
-    .art { width:90%; }
-    .art ha-icon { --mdc-icon-size:64px; margin-right:58%; }
+    .side { margin-left:calc(var(--art) * .5); padding:12px 12px 8px 6px; }
     .title { font-size:1.3em; }
     .sub { font-size:.9em; }
     .wave { height:18px; margin:6px 0 2px; gap:2px; }

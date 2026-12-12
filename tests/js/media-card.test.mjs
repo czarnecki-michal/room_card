@@ -121,3 +121,18 @@ test('visibleTabs leaves out Music Assistant tabs without it', () => {
   assert.deepEqual(visibleTabs({ tabs: ['search', 'tracks'] }, { stations: 0, ma: true }), ['search', 'tracks']);
   assert.deepEqual(visibleTabs({}, { stations: 0, ma: false }), []);
 });
+
+import { isMaPlayer } from '../../www/floorplan/media-card.js';
+
+test('pickSpeaker prefers a Music Assistant player when nothing plays', () => {
+  const speakers = normalizeSpeakers({ entities: ['media_player.native', 'media_player.ma'] });
+  const hass = {
+    states: { 'media_player.native': st('media_player.native', 'idle'), 'media_player.ma': st('media_player.ma', 'idle') },
+    entities: { 'media_player.ma': { platform: 'music_assistant' }, 'media_player.native': { platform: 'esphome' } },
+  };
+  assert.equal(isMaPlayer(hass, 'media_player.ma'), true);
+  assert.equal(pickSpeaker(hass, speakers, null), 'media_player.ma');
+  hass.states['media_player.native'] = st('media_player.native', 'playing');
+  assert.equal(pickSpeaker(hass, speakers, null), 'media_player.native');
+  assert.equal(pickSpeaker({ states: hass.states }, speakers, 'media_player.ma'), 'media_player.ma');
+});

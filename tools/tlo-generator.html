@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>
+  html, body { margin:0; width:2560px; height:1600px; overflow:hidden; } canvas { display:block; }
+</style></head>
+<body><canvas id="c" width="2560" height="1600"></canvas>
+<script>
+// Layered paper-cut waves with soft shadows under a glowing sky.
+const mode = new URLSearchParams(location.search).get('mode') || 'light';
+const W = 2560, H = 1600;
+const P = mode === 'dark' ? {
+  sky: ['#0c0a16', '#1b1030', '#3a1638'],
+  sun: [[1880, 430, 520, 'rgba(255,150,70,'], [1880, 430, 1100, 'rgba(214,80,110,']],
+  layers: [['#2a1640', '#45204f'], ['#3a1a4a', '#6b2650'], ['#4d1d4c', '#9a3148'], ['#5a2148', '#c24a3c'], ['#3b1a4f', '#6a2f8a'],
+           ['#26143c', '#46206a'], ['#170e28', '#2a1544']],
+  shadow: 'rgba(0,0,0,0.55)', rim: 'rgba(255,190,140,0.18)', grain: 12,
+} : {
+  sky: ['#fff6ee', '#ffe7dc', '#fbd9df'],
+  sun: [[1880, 430, 480, 'rgba(255,214,150,'], [1880, 430, 1100, 'rgba(255,170,160,']],
+  layers: [['#ffe5d4', '#ffd3c2'], ['#ffd4c0', '#fbb9b4'], ['#fbbfae', '#f59f9a'], ['#f7a99e', '#ee8f9e'], ['#eab0c8', '#d59bd0'],
+           ['#d9b4e4', '#bfa3e6'], ['#c9b8ee', '#a99be6']],
+  shadow: 'rgba(120,60,70,0.22)', rim: 'rgba(255,255,255,0.55)', grain: 8,
+};
+const c = document.getElementById('c'); const g = c.getContext('2d');
+
+// sky
+const sky = g.createLinearGradient(0, 0, 0, H);
+P.sky.forEach((col, i) => sky.addColorStop(i / (P.sky.length - 1), col));
+g.fillStyle = sky; g.fillRect(0, 0, W, H);
+// sun glow (same colour fading out, no grey edge)
+for (const [x, y, r, rgba] of P.sun.slice().reverse()) {
+  const rg = g.createRadialGradient(x, y, 0, x, y, r);
+  rg.addColorStop(0, rgba + (mode === 'dark' ? '0.55)' : '0.9)')); rg.addColorStop(0.5, rgba + '0.25)'); rg.addColorStop(1, rgba + '0)');
+  g.fillStyle = rg; g.fillRect(0, 0, W, H);
+}
+
+// waves: each layer lower and in front of the one before
+const n = P.layers.length;
+P.layers.forEach(([c1, c2], i) => {
+  const t = i / (n - 1);
+  const base = H * (0.42 + t * 0.5);
+  const tilt = -H * (0.16 - t * 0.08);          // higher on the right
+  const amp = 70 + 50 * Math.sin(i * 1.7 + 1);
+  const f1 = 1.1 + (i % 3) * 0.45, f2 = 2.6 + (i % 2) * 0.9, ph = i * 1.9;
+  const y = (x) => base + tilt * (x / W) + Math.sin((x / W) * Math.PI * f1 + ph) * amp + Math.sin((x / W) * Math.PI * f2 + ph * 0.6) * amp * 0.3;
+  const path = new Path2D();
+  path.moveTo(-60, H + 60);
+  for (let x = -60; x <= W + 60; x += 8) path.lineTo(x, y(x));
+  path.lineTo(W + 60, H + 60); path.closePath();
+  g.save();
+  g.shadowColor = P.shadow; g.shadowBlur = 70; g.shadowOffsetY = -14;
+  const grd = g.createLinearGradient(0, base - 200, W, base + 300);
+  grd.addColorStop(0, c1); grd.addColorStop(1, c2);
+  g.fillStyle = grd; g.fill(path);
+  g.restore();
+  // light along the crest
+  g.save(); g.filter = 'blur(2px)'; g.strokeStyle = P.rim; g.lineWidth = 2.5;
+  const crest = new Path2D(); for (let x = -60; x <= W + 60; x += 8) x === -60 ? crest.moveTo(x, y(x)) : crest.lineTo(x, y(x));
+  g.stroke(crest); g.restore();
+});
+
+// grain
+const img = g.getImageData(0, 0, W, H); const d = img.data; let s = 987654321;
+for (let i = 0; i < d.length; i += 4) { s = (s * 1103515245 + 12345) & 0x7fffffff; const v = ((s / 0x7fffffff) - 0.5) * P.grain; d[i] += v; d[i + 1] += v; d[i + 2] += v; }
+g.putImageData(img, 0, 0);
+document.title = 'done';
+</script></body></html>
