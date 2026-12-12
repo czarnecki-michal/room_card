@@ -76,11 +76,11 @@ export function chipFor(hass, conf, now = Date.now()) {
 const STYLE = BASE + `
   :host { padding: 4px 2px 0; }
   .top { display:flex; align-items:flex-end; justify-content:space-between; gap:16px; }
-  .date { font-size:.85rem; color: var(--h-muted); }
+  .date { font-size:.85em; color: var(--h-muted); }
   .date::first-letter { text-transform: uppercase; }
-  h1 { margin:2px 0 0; font-size: clamp(1.6rem, 4vw, 2.3rem); font-weight:700; letter-spacing:-.035em; line-height:1.1; }
-  .summary { margin-top:4px; font-size:.88rem; color: var(--h-muted); }
-  .clock { font-size: clamp(2.6rem, 7vw, 4rem); font-weight:300; letter-spacing:-.04em; line-height:1; font-variant-numeric: tabular-nums; }
+  h1 { margin:2px 0 0; font-size: clamp(1.6em, 4vw, 2.3em); font-weight:700; letter-spacing:-.035em; line-height:1.1; }
+  .summary { margin-top:4px; font-size:.88em; color: var(--h-muted); }
+  .clock { font-size: clamp(2.6em, 7vw, 4em); font-weight:300; letter-spacing:-.04em; line-height:1; font-variant-numeric: tabular-nums; }
   .chips { display:flex; gap:10px; overflow-x:auto; margin: 16px -2px 0; padding: 2px 2px 10px; scrollbar-width:none; scroll-snap-type:x proximity; }
   .chips::-webkit-scrollbar { display:none; }
   .chip { ${TILE} border-radius:999px; display:flex; align-items:center; gap:10px; padding:6px 8px 6px 6px; flex:none; max-width:300px;
@@ -88,14 +88,14 @@ const STYLE = BASE + `
   .chip:active { transform: scale(.97); }
   .chip .dot.img { background-size:cover; background-position:center; }
   .chip .txt { min-width:0; padding-right:6px; }
-  .chip b { display:block; font-size:.82rem; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .chip small { display:block; font-size:.72rem; color: var(--h-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:200px; }
+  .chip b { display:block; font-size:.82em; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .chip small { display:block; font-size:.72em; color: var(--h-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:200px; }
   .chip .act { width:30px; height:30px; border-radius:50%; flex:none; display:flex; align-items:center; justify-content:center;
                background: rgba(127,127,127,.12); }
   .chip .act:hover { background: rgba(127,127,127,.22); }
   .chip .act ha-icon { --mdc-icon-size:17px; }
   .chips:empty { display:none; }
-  @media (max-width: 500px) { .top { align-items:flex-start; flex-direction:column-reverse; gap:4px; } .clock { font-size:2.2rem; } }
+  @media (max-width: 500px) { .top { align-items:flex-start; flex-direction:column-reverse; gap:4px; } .clock { font-size:2.2em; } }
 `;
 
 const DEFAULT_CHIPS = [{ type: 'lights' }, { type: 'media' }];

@@ -1,7 +1,7 @@
 // One room in one card: header with temperature, a 24 h graph, light tiles, thermostats,
 // devices and a vacuum button that cleans just this room.
 import {
-  BASE, HomeCard, escapeHtml, ids, nameOf, moreInfo, bindPress, domainOf, stateText, isActive,
+  BASE, HomeCard, escapeHtml, ids, nameOf, moreInfo, bindPress, domainOf, stateText, isActive, roomColor,
 } from './common.js';
 import { roomInfo, roomSegment } from './rooms-card.js';
 import { fetchSegments, segmentCleanCall, vacuumInfo } from '../modules/vacuum.js';
@@ -52,16 +52,21 @@ export function climateRow(hass, conf) {
 const fmt = (v) => (v == null ? '–' : String(Math.round(v * 10) / 10).replace('.', ','));
 
 const STYLE = BASE + `
-  .card { padding:16px; display:flex; flex-direction:column; gap:12px; }
+  .card { padding:16px; display:flex; flex-direction:column; gap:12px; position:relative; overflow:hidden; }
+  /* The room's colour: a soft wash at the top and the tint of its icon. */
+  .card::before { content:''; position:absolute; inset:0 0 auto 0; height:120px; pointer-events:none;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--room, transparent) 16%, transparent), transparent); }
+  .card > * { position:relative; }
+  .head .dot { background: color-mix(in srgb, var(--room, rgba(127,127,127,.5)) 20%, transparent); color: var(--room, var(--h-text)); }
   .head { display:flex; align-items:center; gap:12px; }
   .head .dot { border-radius:12px; width:40px; height:40px; }
-  .head .dot.on, .row .dot.on, .chip .dot.on { background: color-mix(in srgb, var(--h-accent) 18%, transparent); color: var(--h-accent-text, color-mix(in srgb, var(--h-accent) 85%, #000)); box-shadow:none; }
+  .row .dot.on, .chip .dot.on { background: color-mix(in srgb, var(--h-accent) 18%, transparent); color: var(--h-accent-text, color-mix(in srgb, var(--h-accent) 85%, #000)); box-shadow:none; }
   .title { flex:1; min-width:0; }
-  .title b { display:block; font-size:1.02rem; font-weight:600; letter-spacing:-.01em; }
-  .title small { display:block; font-size:.74rem; color: var(--h-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .title b { display:block; font-size:1.02em; font-weight:600; letter-spacing:-.01em; }
+  .title small { display:block; font-size:.74em; color: var(--h-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .clim { text-align:right; cursor:pointer; }
-  .clim b { display:block; font-size:1.35rem; font-weight:500; letter-spacing:-.03em; line-height:1; font-variant-numeric: tabular-nums; }
-  .clim small { font-size:.72rem; color: var(--h-muted); }
+  .clim b { display:block; font-size:1.35em; font-weight:500; letter-spacing:-.03em; line-height:1; font-variant-numeric: tabular-nums; }
+  .clim small { font-size:.72em; color: var(--h-muted); }
   .graph { position:relative; height:46px; margin: -4px -2px 0; cursor:pointer; }
   .graph svg { width:100%; height:100%; display:block; overflow:visible; }
   .graph .t { fill:none; stroke: var(--h-accent); stroke-width:2; stroke-linejoin:round; vector-effect: non-scaling-stroke; }
@@ -73,15 +78,17 @@ const STYLE = BASE + `
   .row .dot { width:30px; height:30px; }
   .row .dot ha-icon { --mdc-icon-size:17px; }
   .row .nm { flex:1; min-width:0; cursor:pointer; }
-  .row .nm b { display:block; font-size:.82rem; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .row .nm small { display:block; font-size:.7rem; color: var(--h-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .row[data-c] .dot { cursor:pointer; transition: transform .1s; }
+  .row[data-c] .dot:active { transform: scale(.9); }
+  .row .nm b { display:block; font-size:.82em; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .row .nm small { display:block; font-size:.7em; color: var(--h-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .step { display:flex; align-items:center; gap:2px; flex:none; }
   .step button { width:30px; height:30px; border-radius:50%; display:flex; align-items:center; justify-content:center; background: rgba(127,127,127,.1); }
   .step button:hover { background: rgba(127,127,127,.2); }
   .step button ha-icon { --mdc-icon-size:16px; }
-  .step span { min-width:46px; text-align:center; font-size:.95rem; font-weight:600; font-variant-numeric: tabular-nums; }
+  .step span { min-width:46px; text-align:center; font-size:.95em; font-weight:600; font-variant-numeric: tabular-nums; }
   .row.off .step span { color: var(--h-muted); }
-  .act { height:30px; padding:0 12px; border-radius:15px; font-size:.74rem; font-weight:600; flex:none; display:flex; align-items:center; gap:6px;
+  .act { height:30px; padding:0 12px; border-radius:15px; font-size:.74em; font-weight:600; flex:none; display:flex; align-items:center; gap:6px;
          background: rgba(127,127,127,.12); }
   .act ha-icon { --mdc-icon-size:16px; }
   .act:hover { background: rgba(127,127,127,.2); }
@@ -89,12 +96,12 @@ const STYLE = BASE + `
   .act.busy { opacity:.6; pointer-events:none; }
   .chips { display:flex; flex-wrap:wrap; gap:6px; }
   .chip { display:flex; align-items:center; gap:7px; height:34px; padding:0 12px 0 5px; border-radius:17px; background: rgba(127,127,127,.07);
-          font-size:.76rem; cursor:pointer; user-select:none; -webkit-user-select:none; max-width:100%; }
+          font-size:.76em; cursor:pointer; user-select:none; -webkit-user-select:none; max-width:100%; }
   .chip .dot { width:26px; height:26px; }
   .chip .dot ha-icon { --mdc-icon-size:15px; }
   .chip b { font-weight:600; white-space:nowrap; }
   .chip small { color: var(--h-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .err { font-size:.72rem; color:#dc2626; }
+  .err { font-size:.72em; color:#dc2626; }
   .vac.on .dot ha-icon { animation: wiggle 1.6s ease-in-out infinite; }
   @keyframes wiggle { 0%,100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg); } }
 `;
@@ -150,6 +157,8 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-room-card'))
           <div class="err" hidden></div>
         </div>`;
       const $ = (s) => this.shadowRoot.querySelector(s);
+      const color = roomColor(c.color);
+      if (color) $('.card').style.setProperty('--room', color);
       if (c.temperature) {
         $('.clim').addEventListener('click', () => moreInfo(this, c.temperature));
         $('.graph').addEventListener('click', () => moreInfo(this, c.temperature));
@@ -205,8 +214,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-room-card'))
       if (!root.querySelector('.card')) return;
       if (this._lights) this._lights.hass = hass;
       const info = roomInfo(hass, { ...c, devices: [...(c.devices || []), ...(c.climate || [])] });
-      root.querySelector('.head .dot').classList.toggle('on', info.active);
-      root.querySelector('.sum').textContent = info.summary;
+            root.querySelector('.sum').textContent = info.summary;
       root.querySelector('.temp').textContent = info.temp;
       root.querySelector('.hum').textContent = info.hum ? `${info.hum} wilg.` : '';
 
@@ -220,7 +228,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-room-card'))
         const rows = root.querySelector('.rows');
         rows.innerHTML = climates.map((r, i) => `
           <div class="row ${r.off ? 'off' : ''}" data-c="${i}">
-            <span class="dot ${r.active ? 'on' : ''}"><ha-icon icon="${escapeHtml(r.icon)}"></ha-icon></span>
+            <span class="dot ${r.active ? 'on' : ''}" role="button" title="${r.off ? 'Włącz' : 'Wyłącz'}"><ha-icon icon="${escapeHtml(r.icon)}"></ha-icon></span>
             <span class="nm"><b>${escapeHtml(r.name)}</b><small>${fmt(r.current)}° · ${escapeHtml(r.action)}</small></span>
             <span class="step"><button class="minus" aria-label="Chłodniej"><ha-icon icon="mdi:minus"></ha-icon></button>
               <span>${r.off ? 'wył.' : `${fmt(r.target)}°`}</span>
@@ -236,6 +244,11 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-room-card'))
         rows.querySelectorAll('.row[data-c]').forEach((el) => {
           const r = climates[Number(el.dataset.c)];
           el.querySelector('.nm').addEventListener('click', () => moreInfo(this, r.entity));
+          // The icon switches heating / cooling on and off.
+          el.querySelector('.dot').addEventListener('click', () => {
+            el.classList.toggle('off', !r.off);
+            this.call('climate', r.off ? 'turn_on' : 'turn_off', {}, { entity_id: r.entity });
+          });
           const setTo = (delta) => {
             const cur = this._pending && this._pending.entity === r.entity ? this._pending.value : r.target;
             const value = Math.min(r.max, Math.max(r.min, Math.round(((cur ?? 20) + delta) / r.step) * r.step));

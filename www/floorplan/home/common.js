@@ -13,7 +13,7 @@ export const TILE = `
 `;
 
 export const BASE = `
-  :host { display:block; min-width:0; --h-accent: var(--home-accent, #f5a524); --h-accent-2: var(--home-accent-2, #ffc56b); --h-accent-text: var(--home-accent-text, #b86e00);
+  :host { display:block; min-width:0; font-size: var(--home-font-size, 17px); --h-accent: var(--home-accent, #f5a524); --h-accent-2: var(--home-accent-2, #ffc56b); --h-accent-text: var(--home-accent-text, #b86e00);
           --h-text: var(--primary-text-color, #2b2420); --h-muted: var(--secondary-text-color, #8a7f76);
           color: var(--h-text); }
   button { font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer; }
@@ -27,8 +27,8 @@ export const BASE = `
   .dot ha-icon { --mdc-icon-size:19px; }
   .card { ${TILE} padding:18px; }
   .card-head { display:flex; align-items:baseline; justify-content:space-between; gap:10px; margin-bottom:12px; }
-  .card-head h2 { margin:0; font-size:1.05rem; font-weight:600; letter-spacing:-.01em; }
-  .card-head span { font-size:.75rem; color: var(--h-muted); }
+  .card-head h2 { margin:0; font-size:1.05em; font-weight:600; letter-spacing:-.01em; }
+  .card-head span { font-size:.75em; color: var(--h-muted); }
   @media (prefers-reduced-motion: reduce) { * { animation:none !important; transition:none !important; } }
 `;
 
@@ -41,6 +41,11 @@ export const COLORS = {
   teal: 'linear-gradient(135deg,#6ee7c8,#14b8a6)', green: 'linear-gradient(135deg,#86efac,#22c55e)',
   brown: 'linear-gradient(135deg,#d6a77a,#a16207)', grey: 'linear-gradient(135deg,#cfc8c1,#a8a29e)',
 };
+// Solid colours for rooms (a soft tint of it marks the room's card).
+export const ROOM_COLORS = { orange: '#f5a524', amber: '#f59e0b', red: '#ef4444', pink: '#ec4899', purple: '#8b5cf6', indigo: '#6366f1',
+  blue: '#3b82f6', cyan: '#06b6d4', teal: '#14b8a6', green: '#22c55e', brown: '#a16207', grey: '#a8a29e' };
+export const roomColor = (name) => (name ? ROOM_COLORS[name] || name : null);
+
 const DOMAIN_COLOR = { light: 'orange', switch: 'orange', media_player: 'indigo', climate: 'red', vacuum: 'green', fan: 'cyan',
   humidifier: 'blue', sensor: 'blue', binary_sensor: 'blue', lock: 'green', cover: 'purple', camera: 'grey', script: 'purple' };
 

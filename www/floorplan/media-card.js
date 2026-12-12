@@ -220,79 +220,105 @@ const TAB_TYPE = { radio: 'radio', playlists: 'playlist', albums: 'album', artis
 // --- element ------------------------------------------------------------------------------
 
 const STYLE = `
-  :host { display:block; --mh-accent: var(--primary-color, #f59e0b); }
+  :host { display:block; font-size: var(--media-hub-font-size, 16.5px); --mh-accent: var(--primary-color, #f59e0b); }
   ha-card { overflow:hidden; position:relative; }
   button { font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer; }
   ha-icon { --mdc-icon-size: 20px; display:inline-flex; }
 
-  /* hero: cover, what plays, controls in one row */
-  .hero { position:relative; overflow:hidden; color:#fff; padding:12px 14px 10px; isolation:isolate; }
-  .bg { position:absolute; inset:-40px; z-index:-2; background: linear-gradient(135deg, #3a3330, #1d1a19) center/cover no-repeat;
-        filter: blur(32px) saturate(1.6); transform: scale(1.15); }
-  .hero::after { content:''; position:absolute; inset:0; z-index:-1; background: linear-gradient(90deg, rgba(0,0,0,.42), rgba(0,0,0,.22)); }
-  .main { display:flex; gap:12px; align-items:center; }
-  .art { width:58px; height:58px; flex:none; border-radius:12px; background:rgba(255,255,255,.12) center/cover no-repeat;
-         box-shadow: 0 6px 16px rgba(0,0,0,.35); display:flex; align-items:center; justify-content:center; color:rgba(255,255,255,.6); }
-  .art ha-icon { --mdc-icon-size:26px; }
+  /* The whole card is dark, like a music app: the cover fills the left half and fades into it. */
+  ha-card { background: radial-gradient(120% 140% at 85% 110%, color-mix(in srgb, var(--mh-accent) 14%, #14121c) 0%, #14121c 55%) !important;
+            container-type: inline-size; isolation:isolate; color:#fff; --primary-text-color:#fff; --secondary-text-color: rgba(255,255,255,.6); --divider-color: rgba(255,255,255,.08); }
+  .hero, .speakers, .alert-host, .browse { position:relative; z-index:1; }
+  .hero { min-height:250px; }
+  /* the cover's colours, blurred, under the whole card */
+  .bg { position:absolute; inset:-60px; z-index:0; background: center/cover no-repeat; filter: blur(60px) saturate(1.6); opacity:.32; pointer-events:none; }
+  /* the cover itself: the left of the whole card, fading to the right and, a little, to the bottom */
+  .art { position:absolute; left:0; top:0; bottom:0; width:52%; z-index:0; background: center/cover no-repeat; pointer-events:none;
+         -webkit-mask-image: linear-gradient(to right, #000 30%, rgba(0,0,0,.55) 62%, transparent 100%), linear-gradient(to bottom, #000 55%, rgba(0,0,0,.35) 100%);
+         -webkit-mask-composite: source-in;
+         mask-image: linear-gradient(to right, #000 30%, rgba(0,0,0,.55) 62%, transparent 100%), linear-gradient(to bottom, #000 55%, rgba(0,0,0,.35) 100%);
+         mask-composite: intersect;
+         display:flex; align-items:center; justify-content:center; color: rgba(255,255,255,.9); }
+  .art.empty { background: radial-gradient(90% 80% at 35% 45%, color-mix(in srgb, var(--mh-accent) 60%, #14121c) 0%, color-mix(in srgb, var(--mh-accent) 18%, #14121c) 45%, transparent 75%); }
+  .art ha-icon { --mdc-icon-size:92px; margin-right:16%; margin-bottom:22%; filter: drop-shadow(0 8px 24px rgba(0,0,0,.45)); }
+  .side { position:relative; margin-left:44%; padding:20px 20px 14px 10px; display:flex; flex-direction:column; min-height:250px; box-sizing:border-box; }
+  .top { display:flex; align-items:flex-start; gap:6px; }
   .meta { flex:1; min-width:0; }
-  .title { font-size:.98rem; font-weight:600; line-height:1.2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .sub { font-size:.8rem; opacity:.8; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:1px; }
+  .title { font-size:1.75em; font-weight:700; letter-spacing:-.025em; line-height:1.1; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .sub { font-size:1.02em; color: rgba(255,255,255,.6); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:5px; }
   .album:not(:empty)::before { content:' · '; }
-  .hint { font-size:.78rem; opacity:.75; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .hint { font-size:.88em; color: rgba(255,255,255,.55); margin-top:5px; }
   .hint:empty { display:none; }
-  .speaker-btn { display:inline-flex; align-items:center; gap:4px; margin-top:5px; padding:2px 8px 2px 6px; border-radius:999px; font-size:.72rem;
-        background: rgba(255,255,255,.18); max-width:100%; }
-  .speaker-btn:hover { background: rgba(255,255,255,.28); }
-  .speaker-btn ha-icon { --mdc-icon-size:14px; }
-  .speaker-btn .sn { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .speaker-btn .count { background:#fff; color:#111; border-radius:7px; font-size:.62rem; font-weight:700; padding:0 5px; }
+  .icons { display:flex; gap:2px; flex:none; margin-top:-4px; }
+  .icons button { width:34px; height:34px; border-radius:50%; display:flex; align-items:center; justify-content:center; color: rgba(255,255,255,.85); position:relative; }
+  .icons button:hover { background: rgba(255,255,255,.1); }
+  .icons ha-icon { --mdc-icon-size:21px; }
+  .speaker-btn .count { position:absolute; top:2px; right:0; min-width:15px; height:15px; border-radius:8px; background: var(--mh-accent); color:#fff;
+                        font-size:.6em; font-weight:700; display:flex; align-items:center; justify-content:center; padding:0 3px; box-sizing:border-box; }
   .speaker-btn .count:empty { display:none; }
-  .eq { display:none; align-items:flex-end; gap:2px; height:10px; margin-right:5px; }
-  :host([data-playing]) .eq { display:inline-flex; }
-  .eq i { width:2px; border-radius:1px; background:#fff; animation: eq 1s ease-in-out infinite; }
-  .eq i:nth-child(2) { animation-delay:-.35s; } .eq i:nth-child(3) { animation-delay:-.7s; }
-  @keyframes eq { 0%,100% { height:3px; } 50% { height:10px; } }
+  .speaker-btn .sn, .speaker-btn .chev { display:none; }
+  .eq { display:none; }
 
-  .controls { display:flex; align-items:center; gap:2px; flex:none; }
-  .controls button { width:34px; height:34px; border-radius:50%; display:flex; align-items:center; justify-content:center; transition: background .15s, transform .1s; }
-  .controls button:hover { background: rgba(255,255,255,.16); }
-  .controls button:active, .play:active { transform: scale(.92); }
-  .controls button[hidden], .toggle[hidden] { display:none; }
-  .controls .play { width:42px; height:42px; background:#fff; color:#111; box-shadow: 0 4px 12px rgba(0,0,0,.3); }
-  .controls .play:hover { background:#fff; }
-  .controls .play ha-icon { --mdc-icon-size:24px; }
+  /* a sound wave that moves while music plays */
+  .wave { display:flex; align-items:center; justify-content:center; gap:3px; height:34px; margin:14px 0 4px;
+          -webkit-mask-image: linear-gradient(to right, transparent, #000 15%, #000 85%, transparent); mask-image: linear-gradient(to right, transparent, #000 15%, #000 85%, transparent); }
+  .wave i { width:2px; border-radius:1px; background: var(--mh-accent); height: calc(var(--h) * 100%); opacity:.85; transform-origin:center;
+            box-shadow: 0 0 6px color-mix(in srgb, var(--mh-accent) 60%, transparent); }
+  :host([data-playing]) .wave i { animation: wave 1.2s ease-in-out infinite; animation-delay: calc(var(--d) * -1s); }
+  @keyframes wave { 0%,100% { transform: scaleY(.45); } 50% { transform: scaleY(1); } }
+  .wave.idle i { opacity:.25; box-shadow:none; }
 
-  .progress { display:flex; align-items:center; gap:8px; margin-top:10px; font-size:.68rem; font-variant-numeric: tabular-nums; }
-  .progress .times { display:contents; }
-  .progress .pos { order:0; opacity:.8; min-width:30px; }
-  .progress .bar { order:1; }
-  .progress .dur { order:2; opacity:.8; min-width:30px; text-align:right; }
-  .bar { position:relative; flex:1; height:4px; border-radius:2px; background: rgba(255,255,255,.25); cursor:pointer; touch-action:none; }
-  .bar::before { content:''; position:absolute; inset:-8px 0; }
-  .bar .fill { position:absolute; left:0; top:0; bottom:0; border-radius:2px; background:#fff; width:0; }
-  .bar .knob { position:absolute; top:50%; width:11px; height:11px; margin:-5.5px 0 0 -5.5px; border-radius:50%; background:#fff; left:0; opacity:0; transition: opacity .15s; }
-  .bar:hover .knob, .bar.drag .knob { opacity:1; }
+  .progress { display:flex; flex-wrap:wrap; align-items:center; margin-top:auto; padding-top:6px; font-size:.82em; font-variant-numeric: tabular-nums; }
+  .progress .bar { flex: 1 0 100%; order:0; }
+  .progress .times { display:flex; justify-content:space-between; flex: 1 0 100%; order:1; margin-top:8px; color: rgba(255,255,255,.75); }
+  .bar { position:relative; height:5px; border-radius:3px; background: rgba(255,255,255,.18); cursor:pointer; touch-action:none; }
+  .bar::before { content:''; position:absolute; inset:-9px 0; }
+  .bar .fill { position:absolute; left:0; top:0; bottom:0; border-radius:3px; width:0;
+               background: linear-gradient(90deg, color-mix(in srgb, var(--mh-accent) 70%, #fff), var(--mh-accent)); }
+  .bar .knob { position:absolute; top:50%; width:16px; height:16px; margin:-8px 0 0 -8px; border-radius:50%; background:#fff; left:0;
+               box-shadow: 0 0 0 4px color-mix(in srgb, var(--mh-accent) 35%, transparent), 0 2px 6px rgba(0,0,0,.4); }
   .bar.static { cursor:default; }
   .bar.static .knob { display:none; }
-  .live { display:none; font-size:.62rem; font-weight:700; letter-spacing:.08em; padding:1px 6px; border-radius:5px; background:#e53935; }
+  .live { display:none; font-size:.8em; font-weight:700; letter-spacing:.1em; padding:3px 8px; border-radius:6px; background:#e53935; }
   .progress.is-live .live { display:inline-block; }
-  .progress.is-live .bar, .progress.is-live .pos, .progress.is-live .dur { display:none; }
+  .progress.is-live .bar, .progress.is-live .times { display:none; }
 
-  .volume { display:flex; align-items:center; gap:6px; margin-top:6px; }
-  .volume button { width:28px; height:28px; border-radius:50%; display:flex; align-items:center; justify-content:center; flex:none; opacity:.9; }
-  .volume button:hover { background: rgba(255,255,255,.16); }
-  .volume ha-icon { --mdc-icon-size:17px; }
-  .volume .pct { width:32px; text-align:right; font-size:.68rem; opacity:.8; font-variant-numeric: tabular-nums; flex:none; }
-  .toggle { opacity:.5; position:relative; }
-  .toggle.on { opacity:1; }
-  .toggle.on::after { content:''; position:absolute; bottom:2px; left:50%; width:3px; height:3px; margin-left:-1.5px; border-radius:50%; background: currentColor; }
-  input[type=range] { -webkit-appearance:none; appearance:none; flex:1; min-width:0; height:4px; border-radius:2px; margin:0; cursor:pointer;
-        background: linear-gradient(to right, var(--fill, #fff) var(--v, 0%), var(--rest, rgba(255,255,255,.25)) var(--v, 0%)); }
-  input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:12px; height:12px; border-radius:50%; background: var(--fill, #fff); box-shadow: 0 1px 3px rgba(0,0,0,.35); }
-  input[type=range]::-moz-range-thumb { width:12px; height:12px; border:0; border-radius:50%; background: var(--fill, #fff); }
+  .controls { display:flex; align-items:center; justify-content:center; gap:clamp(6px, 4cqw, 26px); margin-top:12px; }
+  .controls button { flex:none; width:44px; height:44px; border-radius:50%; display:flex; align-items:center; justify-content:center; transition: background .15s, transform .1s; }
+  .controls button:hover { background: rgba(255,255,255,.1); }
+  .controls button:active { transform: scale(.92); }
+  .controls button[hidden] { display:none; }
+  .controls .prev ha-icon, .controls .next ha-icon { --mdc-icon-size:34px; }
+  .controls .play { width:66px; height:66px; color:#fff;
+                    background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--mh-accent) 70%, #fff), var(--mh-accent) 60%);
+                    box-shadow: 0 0 0 6px color-mix(in srgb, var(--mh-accent) 18%, transparent), 0 10px 30px color-mix(in srgb, var(--mh-accent) 55%, transparent); }
+  .controls .play:hover { filter: brightness(1.08); background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--mh-accent) 70%, #fff), var(--mh-accent) 60%); }
+  .controls .play ha-icon { --mdc-icon-size:34px; }
+
+  .volume { display:flex; align-items:center; gap:12px; margin: 12px auto 0; width: min(100%, 360px); }
+  .volume button { width:32px; height:32px; border-radius:50%; display:flex; align-items:center; justify-content:center; flex:none; }
+  .volume button:hover { background: rgba(255,255,255,.1); }
+  .volume ha-icon { --mdc-icon-size:22px; }
+  .volume .pct { display:none; }
+  .toggle { opacity:.8; position:relative; }
+  .toggle.on { opacity:1; color: var(--mh-accent); }
+  .toggle.on::after { content:''; position:absolute; bottom:4px; left:50%; width:4px; height:4px; margin-left:-2px; border-radius:50%; background: currentColor; }
+  .toggle ha-icon { --mdc-icon-size:24px; }
+  input[type=range] { -webkit-appearance:none; appearance:none; flex:1; min-width:0; height:5px; border-radius:3px; margin:0; cursor:pointer;
+        background: linear-gradient(to right, var(--fill, var(--mh-accent)) var(--v, 0%), var(--rest, rgba(255,255,255,.18)) var(--v, 0%)); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:18px; height:18px; border-radius:50%; background:#fff; box-shadow: 0 2px 6px rgba(0,0,0,.45); }
+  input[type=range]::-moz-range-thumb { width:18px; height:18px; border:0; border-radius:50%; background:#fff; }
+
+  /* narrow cards: the cover becomes the background */
+  @container (max-width: 430px) {
+    .art { width:100%; -webkit-mask-image: linear-gradient(to bottom, rgba(0,0,0,.6), rgba(0,0,0,.12)); mask-image: linear-gradient(to bottom, rgba(0,0,0,.6), rgba(0,0,0,.12)); }
+    .art ha-icon { opacity:.3; margin-right:0; }
+    .side { margin-left:0; padding-left:18px; }
+    .title { font-size:1.45em; }
+  }
 
   /* speakers */
-  .speakers { display:none; padding:4px 8px 6px; border-bottom:1px solid var(--divider-color, rgba(127,127,127,.18)); }
+  .speakers { display:none; padding:4px 8px 6px; margin: 0 10px; border-radius:16px; background: rgba(20,18,28,.55); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
   :host([data-speakers]) .speakers { display:block; }
   .sp { display:grid; grid-template-columns: 32px 1fr auto; grid-template-areas: "ic name act" "ic vol vol"; column-gap:10px; row-gap:0;
         align-items:center; padding:6px; border-radius:12px; cursor:pointer; }
@@ -304,9 +330,9 @@ const STYLE = `
   .sp.playing .ic { color: var(--mh-accent); }
   .sp.current .ic { background: var(--mh-accent); color:#fff; }
   .sp .nm { grid-area:name; min-width:0; display:flex; align-items:baseline; gap:8px; }
-  .sp .nm b { font-weight:500; font-size:.84rem; white-space:nowrap; }
-  .sp .nm small { font-size:.7rem; color: var(--secondary-text-color, #9aa3ad); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .sp .link { grid-area:act; display:flex; align-items:center; gap:4px; font-size:.7rem; padding:3px 8px; border-radius:999px;
+  .sp .nm b { font-weight:500; font-size:.84em; white-space:nowrap; }
+  .sp .nm small { font-size:.7em; color: var(--secondary-text-color, #9aa3ad); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .sp .link { grid-area:act; display:flex; align-items:center; gap:4px; font-size:.7em; padding:3px 8px; border-radius:999px;
               border:1px solid var(--divider-color, rgba(127,127,127,.3)); color: var(--secondary-text-color, #9aa3ad); }
   .sp .link ha-icon { --mdc-icon-size:14px; }
   .sp .link.on { background: var(--mh-accent); border-color: var(--mh-accent); color:#fff; }
@@ -314,68 +340,70 @@ const STYLE = `
   .sp .link.busy { opacity:.5; pointer-events:none; }
   .sp .vol { grid-area:vol; display:flex; align-items:center; gap:8px; height:18px; }
   .sp .vol input { --fill: var(--mh-accent); --rest: rgba(127,127,127,.25); height:3px; }
-  .sp .vol span { width:30px; text-align:right; font-size:.66rem; color: var(--secondary-text-color, #9aa3ad); font-variant-numeric: tabular-nums; }
+  .sp .vol span { width:30px; text-align:right; font-size:.66em; color: var(--secondary-text-color, #9aa3ad); font-variant-numeric: tabular-nums; }
   .sp.unavailable { opacity:.45; pointer-events:none; }
 
   /* alert */
-  .alert { margin:8px 10px 0; padding:8px 10px; border-radius:12px; font-size:.78rem; line-height:1.35;
+  .alert { margin:8px 10px 0; padding:8px 10px; border-radius:12px; font-size:.78em; line-height:1.35;
            background: rgba(229,57,53,.12); border:1px solid rgba(229,57,53,.35); display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
   .alert span { flex:1 1 200px; }
-  .alert button { font-size:.74rem; padding:4px 9px; border-radius:12px; background: rgba(127,127,127,.18); }
+  .alert button { font-size:.74em; padding:4px 9px; border-radius:12px; background: rgba(127,127,127,.18); }
   .alert button.primary { background: var(--mh-accent); color:#fff; }
 
-  /* browse: one row of covers */
-  .browse { padding:10px 12px 12px; }
-  .tabbar { display:flex; gap:4px; align-items:center; margin-bottom:8px; }
-  .tabs { display:flex; gap:4px; overflow-x:auto; scrollbar-width:none; flex:1; min-width:0;
+  /* browse: tabs as quiet text, covers as large pills */
+  .browse { padding:6px 16px 16px; }
+  .tabbar { display:flex; gap:2px; align-items:center; margin-bottom:10px; }
+  .tabs { display:flex; gap:2px; overflow-x:auto; scrollbar-width:none; flex:1; min-width:0;
           -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent); padding-right:16px; }
   .tabs::-webkit-scrollbar { display:none; }
-  .tab { display:flex; align-items:center; gap:4px; flex:none; height:26px; padding:0 10px 0 8px; border-radius:999px; font-size:.74rem;
-         background: rgba(127,127,127,.1); color: var(--primary-text-color); transition: background .15s; }
-  .tab ha-icon { --mdc-icon-size:15px; opacity:.75; }
-  .tab:hover { background: rgba(127,127,127,.18); }
-  .tab.on { background: var(--mh-accent); color:#fff; }
-  .tab.on ha-icon { opacity:1; }
-  .tab.icon { padding:0 6px; width:26px; justify-content:center; }
+  .tab { display:flex; align-items:center; gap:5px; flex:none; height:30px; padding:0 11px; border-radius:999px; font-size:.82em;
+         color: rgba(255,255,255,.55); transition: background .15s, color .15s; }
+  .tab ha-icon { --mdc-icon-size:16px; }
+  .tab:hover { color:#fff; background: rgba(255,255,255,.06); }
+  .tab.on { color:#fff; background: rgba(255,255,255,.1); }
+  .tab.icon { padding:0; width:30px; justify-content:center; }
   .pane { min-height:64px; }
-  .grid { display:grid; grid-auto-flow:column; grid-auto-columns:72px; gap:10px; overflow-x:auto; scrollbar-width:thin; padding-bottom:4px;
-          scroll-snap-type:x proximity; }
-  .tile { text-align:left; color: var(--primary-text-color); min-width:0; display:flex; flex-direction:column; scroll-snap-align:start; }
-  .tile .cover { position:relative; width:72px; height:72px; border-radius:12px; background:#2b333e center/cover no-repeat; display:flex;
-         align-items:center; justify-content:center; color:rgba(255,255,255,.92); overflow:hidden; transition: transform .15s ease, box-shadow .15s ease; }
-  .tile .cover ha-icon { --mdc-icon-size:26px; filter: drop-shadow(0 1px 3px rgba(0,0,0,.25)); }
+  .grid { display:flex; gap:12px; overflow-x:auto; scrollbar-width:none; padding: 2px 0 4px; scroll-snap-type:x proximity; }
+  .grid::-webkit-scrollbar { display:none; }
+  .tile { flex:none; display:flex; align-items:center; gap:14px; height:66px; max-width:250px; padding:5px 18px 5px 5px; border-radius:16px;
+          background: rgba(20,18,28,.35); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+          color:#fff; text-align:left; scroll-snap-align:start; transition: background .15s; border:1px solid rgba(255,255,255,.06); }
+  .tile:hover { background: rgba(255,255,255,.1); }
+  .tile .cover { position:relative; width:56px; height:56px; flex:none; border-radius:12px; background:#2a2635 center/cover no-repeat;
+         display:flex; align-items:center; justify-content:center; color:#fff; box-shadow: 0 4px 12px rgba(0,0,0,.35); }
+  .tile .cover ha-icon { --mdc-icon-size:26px; }
   .tile.round .cover { border-radius:50%; }
-  .tile .cover.plain { background: rgba(127,127,127,.13); color: var(--primary-text-color); }
-  .tile .cover.plain ha-icon { filter:none; opacity:.75; }
-  .tile:hover .cover { transform: translateY(-2px); box-shadow: 0 6px 14px rgba(0,0,0,.22); }
-  .tile .cover .badge { position:absolute; right:4px; bottom:4px; width:22px; height:22px; border-radius:50%; background: var(--mh-accent);
-         color:#fff; display:flex; align-items:center; justify-content:center; opacity:0; transition: opacity .15s; }
-  .tile .cover .badge ha-icon { --mdc-icon-size:14px; }
-  .tile:hover .badge, .tile.on .badge, .tile.starting .badge { opacity:1; }
-  .tile.on .cover { box-shadow: 0 0 0 2px var(--mh-accent); }
+  .tile .cover.plain { background: linear-gradient(135deg, color-mix(in srgb, var(--mh-accent) 35%, #2a2635), #221f2c); }
+  .tile .txt { min-width:0; }
+  .tile .tn { font-size:1em; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tile .ts { font-size:.75em; color: rgba(255,255,255,.55); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:1px; }
+  .tile .badge { display:none; color:#fff; margin-left:6px; }
+  .tile .badge ha-icon { --mdc-icon-size:22px; }
+  .tile.on, .tile.starting { background: linear-gradient(90deg, color-mix(in srgb, var(--mh-accent) 55%, transparent), color-mix(in srgb, var(--mh-accent) 22%, transparent));
+          border-color: color-mix(in srgb, var(--mh-accent) 50%, transparent); }
+  .tile.on .badge, .tile.starting .badge { display:inline-flex; }
   .tile.starting .cover { animation: pulse 1s ease-in-out infinite; }
   @keyframes pulse { 50% { box-shadow: 0 0 0 3px var(--mh-accent); } }
-  .tile .tn { margin-top:4px; font-size:.7rem; font-weight:500; line-height:1.2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .tile .ts { font-size:.64rem; color: var(--secondary-text-color, #9aa3ad); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .skeleton { width:170px; }
+  .skeleton .cover { background: linear-gradient(90deg, rgba(255,255,255,.06), rgba(255,255,255,.12), rgba(255,255,255,.06)); background-size:200% 100%;
+         animation: shimmer 1.2s linear infinite; box-shadow:none; }
+  .skeleton .tn { height:9px; width:80px; border-radius:4px; background: rgba(255,255,255,.1); }
   .rows { display:flex; flex-direction:column; }
   .row { display:flex; align-items:center; gap:10px; padding:4px; border-radius:8px; text-align:left; color: var(--primary-text-color); }
   .row:hover { background: rgba(127,127,127,.1); }
   .row .rc { width:34px; height:34px; border-radius:6px; flex:none; background:#2b333e center/cover no-repeat; display:flex; align-items:center; justify-content:center; color:rgba(255,255,255,.6); }
   .row .rm { flex:1; min-width:0; }
-  .row .rm b { display:block; font-weight:500; font-size:.8rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .row .rm small { display:block; font-size:.7rem; color: var(--secondary-text-color, #9aa3ad); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .row .rm b { display:block; font-weight:500; font-size:.8em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .row .rm small { display:block; font-size:.7em; color: var(--secondary-text-color, #9aa3ad); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .row > ha-icon { opacity:.5; --mdc-icon-size:18px; }
   .row.starting { background: color-mix(in srgb, var(--mh-accent) 16%, transparent); }
-  .section-label { font-size:.64rem; letter-spacing:.08em; text-transform:uppercase; color: var(--secondary-text-color, #9aa3ad); margin:8px 2px 5px; }
+  .section-label { font-size:.64em; letter-spacing:.08em; text-transform:uppercase; color: var(--secondary-text-color, #9aa3ad); margin:8px 2px 5px; }
   .section-label:first-child { margin-top:0; }
   .search { display:flex; align-items:center; gap:6px; padding:0 10px; height:32px; border-radius:10px; background: rgba(127,127,127,.1); margin-bottom:6px; }
-  .search input { flex:1; min-width:0; border:0; outline:0; background:none; color: var(--primary-text-color); font:inherit; font-size:.82rem; }
+  .search input { flex:1; min-width:0; border:0; outline:0; background:none; color: var(--primary-text-color); font:inherit; font-size:.82em; }
   .search ha-icon { opacity:.6; --mdc-icon-size:17px; }
   .results { max-height:260px; overflow-y:auto; }
-  .msg { color: var(--secondary-text-color, #9aa3ad); font-size:.78rem; padding:10px 4px; text-align:center; }
-  .skeleton .cover { background: linear-gradient(90deg, rgba(127,127,127,.12), rgba(127,127,127,.22), rgba(127,127,127,.12)); background-size:200% 100%;
-         animation: shimmer 1.2s linear infinite; }
-  .skeleton .tn { height:8px; width:70%; border-radius:4px; background: rgba(127,127,127,.15); }
+  .msg { color: var(--secondary-text-color, #9aa3ad); font-size:.78em; padding:10px 4px; text-align:center; }
   @keyframes shimmer { to { background-position: -200% 0; } }
   @media (prefers-reduced-motion: reduce) { * { animation:none !important; transition:none !important; } }
 `;
@@ -482,36 +510,42 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
       this.shadowRoot.innerHTML = `
         <style>${STYLE}</style>
         <ha-card>
+          <div class="bg"></div>
+          <div class="art empty"><ha-icon icon="mdi:music-note"></ha-icon></div>
           <div class="hero">
-            <div class="bg"></div>
-            <div class="main">
-              <div class="art"><ha-icon icon="mdi:music-note"></ha-icon></div>
-              <div class="meta">
-                <div class="title"></div>
-                <div class="sub"><span class="artist"></span><span class="album"></span></div>
-                <div class="hint"></div>
-                <button class="speaker-btn" aria-expanded="false" title="Wybierz głośniki">
-                  <ha-icon icon="mdi:speaker"></ha-icon><span class="sn"></span><span class="count"></span>
-                  <ha-icon class="chev" icon="mdi:chevron-down"></ha-icon>
-                </button>
+            <div class="side">
+              <div class="top">
+                <div class="meta">
+                  <div class="title"></div>
+                  <div class="sub"><span class="artist"></span><span class="album"></span></div>
+                  <div class="hint"></div>
+                </div>
+                <div class="icons">
+                  <button class="speaker-btn" aria-expanded="false" title="Głośniki"><ha-icon icon="mdi:speaker-multiple"></ha-icon><span class="count"></span><span class="sn" hidden></span></button>
+                  <button class="more" title="Więcej"><ha-icon icon="mdi:dots-vertical"></ha-icon></button>
+                </div>
+              </div>
+              <div class="wave">${Array.from({ length: 44 }, (_, i) => {
+                const h = 0.15 + 0.85 * Math.abs(Math.sin(i * 0.55) * Math.sin(i * 0.17 + 1));
+                return `<i style="--h:${h.toFixed(2)};--d:${((i * 0.37) % 1.2).toFixed(2)}"></i>`;
+              }).join('')}</div>
+              <div class="progress">
+                <span class="live">NA ŻYWO</span>
+                <div class="bar"><div class="fill"></div><div class="knob"></div></div>
+                <span class="times"><span class="pos">0:00</span><span class="dur"></span></span>
               </div>
               <div class="controls">
+                <button class="toggle shuffle" title="Losowo"><ha-icon icon="mdi:shuffle-variant"></ha-icon></button>
                 <button class="prev" title="Poprzedni"><ha-icon icon="mdi:skip-previous"></ha-icon></button>
                 <button class="play" title="Odtwórz / pauza"><ha-icon icon="mdi:play"></ha-icon></button>
                 <button class="next" title="Następny"><ha-icon icon="mdi:skip-next"></ha-icon></button>
+                <button class="toggle repeat" title="Powtarzaj"><ha-icon icon="mdi:repeat"></ha-icon></button>
               </div>
-            </div>
-            <div class="progress">
-              <span class="live">NA ŻYWO</span>
-              <div class="bar"><div class="fill"></div><div class="knob"></div></div>
-              <span class="times"><span class="pos">0:00</span><span class="dur"></span></span>
-            </div>
-            <div class="volume">
-              <button class="mute" title="Wycisz"><ha-icon icon="mdi:volume-high"></ha-icon></button>
-              <input class="vol" type="range" min="0" max="1" step="0.01" aria-label="Głośność">
-              <span class="pct"></span>
-              <button class="toggle shuffle" title="Losowo"><ha-icon icon="mdi:shuffle-variant"></ha-icon></button>
-              <button class="toggle repeat" title="Powtarzaj"><ha-icon icon="mdi:repeat"></ha-icon></button>
+              <div class="volume">
+                <button class="mute" title="Wycisz"><ha-icon icon="mdi:volume-high"></ha-icon></button>
+                <input class="vol" type="range" min="0" max="1" step="0.01" aria-label="Głośność">
+                <span class="pct"></span>
+              </div>
             </div>
           </div>
           <div class="speakers"></div>
@@ -532,7 +566,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
         const open = !this.hasAttribute('data-speakers');
         this.toggleAttribute('data-speakers', open);
         $('.speaker-btn').setAttribute('aria-expanded', String(open));
-        $('.chev').setAttribute('icon', open ? 'mdi:chevron-up' : 'mdi:chevron-down');
+        $('.speaker-btn').classList.toggle('open', open);
         this._speakersKey = null;
         this._renderSpeakers();
       });
@@ -547,6 +581,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
         return media(has(st, F.PAUSE) || st.state !== 'playing' ? 'media_play_pause' : 'media_stop');
       });
       $('.prev').addEventListener('click', () => media('media_previous_track'));
+      $('.more').addEventListener('click', () => this.dispatchEvent(new CustomEvent('hass-more-info', { detail: { entityId: this._entity }, bubbles: true, composed: true })));
       $('.next').addEventListener('click', () => media('media_next_track'));
       $('.shuffle').addEventListener('click', () => media('shuffle_set', { shuffle: !nowPlayingInfo(this._hass.states[this._target]).shuffle }));
       $('.repeat').addEventListener('click', () => media('repeat_set', { repeat: nextRepeat(nowPlayingInfo(this._hass.states[this._target]).repeat) }));
@@ -629,15 +664,20 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
       if (art.dataset.pic !== String(np.picture)) {
         art.dataset.pic = String(np.picture);
         art.style.cssText = bgCss(np.picture);
+        art.classList.toggle('empty', !np.picture);
         art.querySelector('ha-icon').style.display = np.picture ? 'none' : '';
-        $('.bg').style.cssText = np.picture ? bgCss(np.picture) : '';
+        $('.bg').style.cssText = np.picture ? bgCss(np.picture) : 'display:none';
       }
+      // No cover: a radio for live streams, a note otherwise.
+      const live = np.active && !mediaProgress(lead).duration;
+      art.querySelector('ha-icon').setAttribute('icon', live ? 'mdi:radio' : np.active ? 'mdi:music-note' : 'mdi:music-note-off-outline');
 
       // Speaker button: name, and how many play together.
       const members = ((self && self.attributes.group_members) || []).filter((m) => this._hass.states[m]);
       $('.sn').textContent = speakerName(this._hass, this._speakers, entity);
       $('.count').textContent = members.length > 1 ? `+${members.length - 1}` : '';
       $('.speaker-btn').style.display = this._speakers.length > 1 || members.length > 1 ? '' : 'none';
+      $('.wave').classList.toggle('idle', !np.active);
 
       // Controls follow what the player can do; unknown features (0) show everything.
       const feats = lead && lead.attributes.supported_features;
@@ -820,7 +860,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
     }
 
     _skeleton() {
-      return `<div class="grid">${'<div class="tile skeleton"><div class="cover"></div><div class="tn"></div></div>'.repeat(6)}</div>`;
+      return `<div class="grid">${'<div class="tile skeleton"><div class="cover"></div><div class="tn"></div></div>'.repeat(4)}</div>`;
     }
 
     _renderRadio(pane) {
@@ -831,9 +871,9 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
         <button class="tile station" data-station="${i}" title="${escapeHtml(s.name)}">
           <div class="cover ${s.image || s.colors ? '' : 'plain'}" style="${s.image ? bgImage(safeImageUrl(s.image)) : s.colors ? `background:${escapeHtml(s.colors[0])}` : ''}">
             ${s.image ? '' : `<ha-icon icon="${escapeHtml(s.icon)}"></ha-icon>`}
-            <span class="badge"><ha-icon icon="mdi:play"></ha-icon></span>
           </div>
-          <div class="tn">${escapeHtml(s.name)}</div>
+          <div class="txt"><div class="tn">${escapeHtml(s.name)}</div></div>
+          <span class="badge"><ha-icon icon="mdi:play"></ha-icon></span>
         </button>`).join('');
       // One row: own stations first, then the ones from Music Assistant.
       let html = stationTiles || fromMa.length ? `<div class="grid">${stationTiles}${this._tilesHtml(fromMa, 0, false)}</div>` : '';
@@ -852,10 +892,9 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
         <button class="tile ${it.type === 'artist' ? 'round' : ''}" data-item="${i + offset}" title="${escapeHtml(it.name)}">
           <div class="cover" style="${bgImage(safeImageUrl(it.image))}">
             ${it.image ? '' : `<ha-icon icon="${{ playlist: 'mdi:playlist-music', album: 'mdi:album', artist: 'mdi:account-music', radio: 'mdi:radio', track: 'mdi:music-note' }[it.type] || 'mdi:music'}"></ha-icon>`}
-            <span class="badge"><ha-icon icon="mdi:play"></ha-icon></span>
           </div>
-          <div class="tn">${escapeHtml(it.name)}</div>
-          ${it.subtitle ? `<div class="ts">${escapeHtml(it.subtitle)}</div>` : ''}
+          <div class="txt"><div class="tn">${escapeHtml(it.name)}</div>${it.subtitle ? `<div class="ts">${escapeHtml(it.subtitle)}</div>` : ''}</div>
+          <span class="badge"><ha-icon icon="mdi:equalizer"></ha-icon></span>
         </button>`).join('');
       return wrap ? `<div class="grid">${tiles}</div>` : tiles;
     }

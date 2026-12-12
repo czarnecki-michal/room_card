@@ -25,8 +25,8 @@ export function lightTile(hass, conf) {
 
 const STYLE = BASE + `
   .head { display:flex; align-items:baseline; justify-content:space-between; margin: 0 4px 10px; }
-  .head h2 { margin:0; font-size:1.15rem; font-weight:600; letter-spacing:-.01em; }
-  .head span { font-size:.78rem; color: var(--h-muted); }
+  .head h2 { margin:0; font-size:1.15em; font-weight:600; letter-spacing:-.01em; }
+  .head span { font-size:.78em; color: var(--h-muted); }
   .grid { display:grid; grid-template-columns: repeat(auto-fill, minmax(var(--tile-min, 150px), 1fr)); gap: 12px; }
   .tile { ${TILE} position:relative; overflow:hidden; padding:14px; min-height:112px; display:flex; flex-direction:column; cursor:pointer;
           user-select:none; -webkit-user-select:none; transition: transform .12s, box-shadow .2s; touch-action: manipulation; }
@@ -40,10 +40,10 @@ const STYLE = BASE + `
         background: rgba(127,127,127,.12); color: var(--h-muted); transition: all .2s; }
   .ic ha-icon { --mdc-icon-size:19px; }
   .tile.on .ic { background: var(--lc); color:#fff; box-shadow: 0 4px 12px color-mix(in srgb, var(--lc) 45%, transparent); }
-  .pct { font-size:.74rem; font-weight:600; color: var(--h-muted); font-variant-numeric: tabular-nums; }
+  .pct { font-size:.74em; font-weight:600; color: var(--h-muted); font-variant-numeric: tabular-nums; }
   .tile.on .pct { color: var(--h-text); }
-  .name { margin-top:10px; font-size:.88rem; font-weight:600; line-height:1.2; }
-  .sub { font-size:.7rem; color: var(--h-muted); margin-top:auto; padding-top:6px; }
+  .name { margin-top:10px; font-size:.88em; font-weight:600; line-height:1.2; }
+  .sub { font-size:.7em; color: var(--h-muted); margin-top:auto; padding-top:6px; }
   .bar { margin-top:auto; position:relative; height:22px; border-radius:11px; background: rgba(127,127,127,.12); overflow:hidden; touch-action:none; cursor: ew-resize; }
   .bar .fill { position:absolute; left:0; top:0; bottom:0; width:0; border-radius:11px; background: var(--lc); transition: width .2s; }
   .bar.drag .fill { transition:none; }
@@ -55,10 +55,10 @@ const STYLE = BASE + `
                            border-radius: 16px; padding: 10px; min-height: 0; gap: 0; }
   :host([compact]) .ic { width:30px; height:30px; }
   :host([compact]) .ic ha-icon { --mdc-icon-size:17px; }
-  :host([compact]) .name { margin-top:6px; font-size:.8rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  :host([compact]) .name { margin-top:6px; font-size:.8em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   :host([compact]) .bar { height:12px; border-radius:6px; margin-top:8px; }
   :host([compact]) .bar .fill { border-radius:6px; }
-  :host([compact]) .sub { padding-top:2px; margin-top:8px; min-height:12px; font-size:.66rem; }
+  :host([compact]) .sub { padding-top:2px; margin-top:8px; min-height:12px; font-size:.66em; }
 `;
 
 if (typeof HTMLElement !== 'undefined' && !customElements.get('home-lights-card')) {
