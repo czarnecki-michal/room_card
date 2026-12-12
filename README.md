@@ -157,12 +157,13 @@ półprzezroczyste kafelki i jeden ciepły akcent dla tego, co działa.
 | Karta | Co pokazuje |
 |---|---|
 | `custom:home-weather-card` | pogoda teraz, najbliższe godziny i dni z paskami temperatur (`entity: weather.*`) |
+| `custom:home-room-card` | cały pokój w jednej karcie: temperatura z wykresem 24 h, kafelki świateł, grzejniki z +/−, urządzenia, odkurzacz |
 | `custom:home-rooms-card` | lista pokoi: co działa, temperatura, przycisk świateł, odkurzacz; klik otwiera stronę pokoju |
 | `custom:home-lights-card` | kafelki świateł: klik włącza, przeciągnięcie paska ściemnia, przytrzymanie otwiera szczegóły |
 | `custom:home-device-card` | pełne sterowanie urządzeniem (zmywarka, odkurzacz, grzejnik, klima, oczyszczacz, nawilżacz) |
 | `custom:home-header-card` | powitanie, zegar i chipy wszystkiego, co teraz działa |
 
-Pokój w `home-rooms-card`:
+Pokój w `home-room-card` (te same pola przyjmuje lista `rooms` w `home-rooms-card`):
 
 ```yaml
 - name: Salon
@@ -171,7 +172,8 @@ Pokój w `home-rooms-card`:
   humidity: sensor.salon_wilgotnosc
   lights: [light.salon, light.kanapa]
   media: [media_player.salon]
-  devices: [climate.grzejnik_salon]
+  climate: [climate.grzejnik_salon]   # wiersz z temperaturą i +/−
+  devices: [fan.oczyszczacz]          # chipy: klik włącza, przytrzymanie = szczegóły
   vacuum: vacuum.roborock        # 1. klik pyta, 2. sprząta tylko ten pokój
   vacuum_segment: 16             # opcjonalnie, gdy nazwy pokoi w Roborock są inne
   navigation_path: salon
@@ -185,7 +187,9 @@ frontend:
   themes: !include_dir_merge_named themes
 ```
 
-i zrestartuj HA. W widoku dashboardu ustaw `theme: Ciepły dom`.
+i zrestartuj HA. W widoku dashboardu ustaw `theme: Ciepły dom`. Motyw ma
+wersję jasną i ciemną: HA wybiera ją sam według ustawienia systemu (w profilu
+ustaw tryb „Automatyczny”).
 
 Demo: `demo/home.html` (strona główna), `demo/home.html?all=1` (wszystkie karty).
 

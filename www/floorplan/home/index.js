@@ -4,3 +4,4 @@ import './weather-card.js';
 import './rooms-card.js';
 import './lights-card.js';
 import './device-card.js';
+import './room-card.js';

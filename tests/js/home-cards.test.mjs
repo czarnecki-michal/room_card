@@ -119,3 +119,20 @@ test('rooms: vacuum status and the Roborock segment of a room', () => {
   assert.equal(roomSegment({ name: 'X', vacuum_segment: 21 }, segs), 21);
   assert.equal(roomSegment({ name: 'X', vacuum_room: 'łazienka' }, segs), 18);
 });
+
+import { historyPoints, sparkPath, climateRow } from '../../www/floorplan/home/room-card.js';
+
+test('room card: history points, sparkline and thermostat rows', () => {
+  const pts = historyPoints([{ s: '20.5', lu: 1000 }, { s: 'unavailable', lu: 1100 }, { s: '21', lu: 1200 }]);
+  assert.deepEqual(pts, [[1000000, 20.5], [1200000, 21]]);
+  const d = sparkPath(pts, 100, 20, 1000000, 1400000, 0);
+  assert.equal(d, 'M0.0,20.0 L50.0,0.0 L100.0,0.0');
+  assert.equal(sparkPath(pts.slice(0, 1), 100, 20, 0, 1), '');
+  const hass = hassOf(st('climate.g', 'heat', { friendly_name: 'G', current_temperature: 20.4, temperature: 22, hvac_action: 'heating', target_temp_step: 0.5 }));
+  const r = climateRow(hass, { entity: 'climate.g', name: 'Grzejnik' });
+  assert.equal(r.name, 'Grzejnik');
+  assert.equal(r.action, 'grzeje');
+  assert.equal(r.active, true);
+  assert.equal(r.step, 0.5);
+  assert.equal(climateRow(hass, 'climate.none'), null);
+});

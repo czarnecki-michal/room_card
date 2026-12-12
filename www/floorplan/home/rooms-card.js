@@ -67,7 +67,7 @@ const STYLE = BASE + `
   .room:hover { background: rgba(127,127,127,.07); }
   .room .dot { border-radius: 12px; width:38px; height:38px; }
   /* Active rooms: a soft tint, not a full colour block. */
-  .room .dot.on { background: color-mix(in srgb, var(--h-accent) 16%, transparent); color: color-mix(in srgb, var(--h-accent) 85%, #000); box-shadow:none; }
+  .room .dot.on { background: color-mix(in srgb, var(--h-accent) 16%, transparent); color: var(--h-accent-text, color-mix(in srgb, var(--h-accent) 85%, #000)); box-shadow:none; }
   .meta { flex:1; min-width:0; }
   .meta b { display:block; font-size:.9rem; font-weight:600; }
   .meta small { display:block; font-size:.74rem; color: var(--h-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -80,7 +80,7 @@ const STYLE = BASE + `
   .btn.on { background: linear-gradient(135deg, var(--h-accent-2), var(--h-accent)); color:#fff; box-shadow: 0 3px 10px color-mix(in srgb, var(--h-accent) 35%, transparent); }
   .btn .n { font-variant-numeric: tabular-nums; }
   .btn.lights.on { padding: 0 10px 0 8px; }
-  .btn.confirm { padding: 0 12px 0 10px; background: var(--h-text); color: #fff; }
+  .btn.confirm { padding: 0 12px 0 10px; background: var(--h-accent); color: #fff; }
   .btn.busy { opacity:.6; pointer-events:none; }
   .btn.vac.on ha-icon { animation: wiggle 1.6s ease-in-out infinite; }
   @keyframes wiggle { 0%,100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg); } }
