@@ -3,9 +3,8 @@
 # Wgraj ten plik do /config/themes/ i dodaj do configuration.yaml:
 #   frontend:
 #     themes: !include_dir_merge_named themes
-# Własne zdjęcie w tle: zamień lovelace-background na np.
-#   lovelace-background: "center / cover no-repeat url('/local/tlo.jpg') fixed"
-# (plik w /config/www/tlo.jpg).
+# Tło: skopiuj tlo-jasne.jpg i tlo-ciemne.jpg (są obok w themes/) do /config/www/.
+# Bez nich zostaje gradient. Własne zdjęcie: podmień nazwę pliku w lovelace-background.
 # Potem zrestartuj HA i ustaw motyw: Profil → Motyw → „Ciepły dom”, tryb „Automatyczny”,
 # albo `theme: Ciepły dom` w widoku dashboardu.
 Ciepły dom:
@@ -31,7 +30,7 @@ Ciepły dom:
       home-accent-text: "#b86e00"
       primary-background-color: "#efe9e3"
       secondary-background-color: "#f6f2ee"
-      lovelace-background: "radial-gradient(60vw 50vh at 8% 6%, rgba(255, 196, 140, 0.55) 0%, transparent 70%), radial-gradient(55vw 55vh at 92% 12%, rgba(240, 168, 196, 0.42) 0%, transparent 70%), radial-gradient(60vw 60vh at 78% 92%, rgba(173, 160, 232, 0.38) 0%, transparent 70%), radial-gradient(50vw 50vh at 12% 88%, rgba(255, 214, 160, 0.45) 0%, transparent 70%), linear-gradient(160deg, #f6efe8 0%, #efe6ee 100%) fixed"
+      lovelace-background: "center / cover no-repeat url('/local/tlo-jasne.jpg') fixed, linear-gradient(160deg, #fff3ea 0%, #f6d2d6 60%, #c9b8ee 100%) fixed"
       primary-text-color: "#2a2320"
       secondary-text-color: "#8b8079"
       disabled-text-color: "#bdb4ad"
@@ -49,7 +48,7 @@ Ciepły dom:
       home-accent-text: "#ffc56b"
       primary-background-color: "#141210"
       secondary-background-color: "#1c1916"
-      lovelace-background: "radial-gradient(60vw 50vh at 8% 6%, rgba(214, 120, 52, 0.30) 0%, transparent 70%), radial-gradient(55vw 55vh at 92% 14%, rgba(150, 62, 120, 0.30) 0%, transparent 70%), radial-gradient(60vw 60vh at 80% 94%, rgba(84, 70, 170, 0.32) 0%, transparent 70%), radial-gradient(50vw 50vh at 10% 90%, rgba(170, 92, 40, 0.22) 0%, transparent 70%), linear-gradient(160deg, #15110f 0%, #120f17 100%) fixed"
+      lovelace-background: "center / cover no-repeat url('/local/tlo-ciemne.jpg') fixed, linear-gradient(160deg, #0c0a16 0%, #3a1638 55%, #26143c 100%) fixed"
       primary-text-color: "#f2ece6"
       secondary-text-color: "#a39a92"
       disabled-text-color: "#6b635c"

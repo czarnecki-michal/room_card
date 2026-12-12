@@ -181,7 +181,8 @@ Pokój w `home-room-card` (te same pola przyjmuje lista `rooms` w `home-rooms-ca
 ```
 
 **Motyw:** skopiuj [`themes/cieply-dom.yaml`](themes/cieply-dom.yaml) do
-`/config/themes/`, dodaj do `configuration.yaml`:
+`/config/themes/`, a obrazy tła [`tlo-jasne.jpg`](themes/tlo-jasne.jpg) i
+[`tlo-ciemne.jpg`](themes/tlo-ciemne.jpg) do `/config/www/`. Dodaj do `configuration.yaml`:
 
 ```yaml
 frontend:
