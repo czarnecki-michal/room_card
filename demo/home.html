@@ -5,20 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Home cards – demo</title>
   <style>
-    /* Values of themes/cieply-dom.yaml */
-    html { --primary-color:#f5a524; --home-accent:#f5a524; --home-accent-2:#ffc56b; --primary-text-color:#2a2320; --secondary-text-color:#8b8079;
-      --divider-color: rgba(80,60,40,.08); --card-background-color:#fbf8f5; --ha-card-background: rgba(255,252,249,.48);
-      --ha-card-border-radius: 26px; --ha-card-border-color: rgba(255,255,255,.75);
-      --ha-card-box-shadow: 0 10px 30px rgba(110,80,50,.08), 0 1px 2px rgba(110,80,50,.05); }
-    @media (prefers-color-scheme: dark) { html:not(.light) { --primary-text-color:#f2ece6; --secondary-text-color:#a39a92; --divider-color: rgba(255,240,225,.08);
-      --card-background-color:#211d1a; --ha-card-background: rgba(36,30,34,.45); --ha-card-border-color: rgba(255,240,225,.07);
-      --ha-card-box-shadow: 0 10px 30px rgba(0,0,0,.35); --home-accent-text:#ffc56b; }
-      html:not(.light) { background: radial-gradient(60vw 50vh at 8% 6%, rgba(214,120,52,.30) 0%, transparent 70%), radial-gradient(55vw 55vh at 92% 14%, rgba(150,62,120,.30) 0%, transparent 70%),
-        radial-gradient(60vw 60vh at 80% 94%, rgba(84,70,170,.32) 0%, transparent 70%), radial-gradient(50vw 50vh at 10% 90%, rgba(170,92,40,.22) 0%, transparent 70%),
-        linear-gradient(160deg, #15110f 0%, #120f17 100%) fixed !important; } }
-    html { min-height:100%; background: radial-gradient(60vw 50vh at 8% 6%, rgba(255,196,140,.55) 0%, transparent 70%), radial-gradient(55vw 55vh at 92% 12%, rgba(240,168,196,.42) 0%, transparent 70%),
-      radial-gradient(60vw 60vh at 78% 92%, rgba(173,160,232,.38) 0%, transparent 70%), radial-gradient(50vw 50vh at 12% 88%, rgba(255,214,160,.45) 0%, transparent 70%),
-      linear-gradient(160deg, #f6efe8 0%, #efe6ee 100%) fixed; }
+    /* Values of themes/mgla.yaml */
+    html { --primary-color:#5465e8; --home-accent:#5465e8; --home-accent-2:#8a98ff; --home-accent-text:#3443c2; --primary-text-color:#1d2233;
+      --secondary-text-color:#6b7390; --divider-color: rgba(40,50,90,.08); --card-background-color:#f8faff; --ha-card-background: rgba(255,255,255,.52);
+      --ha-card-border-radius: 24px; --ha-card-border-color: rgba(255,255,255,.7);
+      --ha-card-box-shadow: 0 10px 30px rgba(50,60,120,.08), 0 1px 2px rgba(50,60,120,.06); }
+    @media (prefers-color-scheme: dark) { html:not(.light) { --primary-color:#7f8fff; --home-accent:#7f8fff; --home-accent-2:#a9b4ff; --home-accent-text:#b8c2ff;
+      --primary-text-color:#e8ebf7; --secondary-text-color:#949bb8; --divider-color: rgba(200,210,255,.08); --card-background-color:#161c33;
+      --ha-card-background: rgba(22,28,52,.5); --ha-card-border-color: rgba(200,210,255,.08); --ha-card-box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+      html:not(.light) { background: center / cover no-repeat url('../themes/tlo-mgla-ciemne.jpg') fixed !important; } }
+    html { min-height:100%; background: center / cover no-repeat url('../themes/tlo-mgla-jasne.jpg') fixed; }
     body { margin:0; padding: 28px; font-family: Inter, system-ui, sans-serif; }
     .page { max-width: 1240px; margin: 0 auto; display:grid; gap: 16px; grid-template-columns: repeat(3, minmax(0,1fr)); }
     .span2 { grid-column: span 2; } .span3 { grid-column: 1 / -1; }
@@ -69,7 +65,7 @@
     add('home-weather-card', { entity: 'weather.dom', days: 0 });
     add('media-hub-card', { entities: [{ entity: 'media_player.salon', name: 'Salon' }, { entity: 'media_player.satellite1', name: 'Sypialnia' }],
       stations: [{ name: 'Radio Szczecin', script: 'script.radio_szczecin', icon: 'mdi:radio-tower' }, { name: 'TOK FM', url: 'https://radiostream.pl/tuba10-1.mp3', icon: 'mdi:microphone-variant' }] });
-    add('home-room-card', { name: 'Salon', icon: 'mdi:sofa', color: 'orange', temperature: 'sensor.salon_temperatura', humidity: 'sensor.salon_wilgotnosc',
+    add('home-room-card', { name: 'Salon', icon: 'mdi:sofa', color: 'teal', temperature: 'sensor.salon_temperatura', humidity: 'sensor.salon_wilgotnosc',
       lights: [{ entity: 'light.salon', name: 'Sufit' }, 'light.kanapa', 'light.wyspa', { entity: 'light.lampa', subtitle: 'Gniazdko' }, { entity: 'light.led_lustro', name: 'LEDy' }],
       media: ['media_player.salon'], climate: [{ entity: 'climate.salon', name: 'Grzejnik' }, { entity: 'climate.klima', name: 'Klimatyzacja', icon: 'mdi:air-conditioner' }],
       vacuum: 'vacuum.robot', devices: [{ entity: 'media_player.tv', name: 'TV', icon: 'mdi:television' }, { entity: 'sensor.zmywarka_operation_state', name: 'Zmywarka', icon: 'mdi:dishwasher' }] });

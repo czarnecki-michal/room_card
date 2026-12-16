@@ -20,8 +20,8 @@ export const CONDITIONS = {
 };
 export const condition = (c) => CONDITIONS[c] || [c || '', 'mdi:weather-cloudy', '#9aa4b2'];
 
-// Quiet icons: sun in the accent colour, everything else in the text colour.
-const iconColor = (c, colors) => (colors ? condition(c)[2] : ['sunny', 'partlycloudy'].includes(c) ? 'var(--h-accent)' : 'var(--h-muted)');
+// Quiet icons: the sun in its own colour, everything else in the text colour.
+const iconColor = (c, colors) => (colors ? condition(c)[2] : ['sunny', 'partlycloudy'].includes(c) ? 'var(--home-sun, #f2b544)' : 'var(--h-muted)');
 
 const DAYS = ['Nd', 'Pn', 'Wt', 'Śr', 'Cz', 'Pt', 'So'];
 

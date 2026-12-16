@@ -1,0 +1,83 @@
+# Motyw „Mgła”: chłodny, spokojny, z półprzezroczystymi kartami; jasny albo ciemny
+# zgodnie z ustawieniem systemu (telefonu, komputera).
+#
+# Instalacja:
+#   1. Ten plik do /config/themes/, obrazy tlo-mgla-jasne.jpg i tlo-mgla-ciemne.jpg do /config/www/.
+#   2. W configuration.yaml:
+#        frontend:
+#          themes: !include_dir_merge_named themes
+#   3. Restart HA (albo akcja frontend.reload_themes), potem Profil → Motyw → „Mgła”, tryb „Automatyczny”,
+#      albo `theme: Mgła` w widokach dashboardu.
+# Bez obrazów w /config/www/ zostaje gradient. Własne zdjęcie: podmień nazwę pliku w lovelace-background.
+Mgła:
+  # wspólne dla obu trybów
+  ha-card-border-radius: "24px"
+  ha-card-border-width: "1px"
+  ha-dialog-border-radius: "24px"
+  text-primary-color: "#ffffff"
+  home-sun: "#f2b544"
+  modes:
+    light:
+      # akcent: indygo
+      primary-color: "#5465e8"
+      accent-color: "#5465e8"
+      home-accent: "#5465e8"
+      home-accent-2: "#8a98ff"
+      home-accent-text: "#3443c2"
+      state-icon-active-color: "#5465e8"
+      state-light-on-color: "#5465e8"
+      switch-checked-color: "#5465e8"
+      mdc-theme-primary: "#5465e8"
+      app-header-selection-bar-color: "#5465e8"
+      sidebar-selected-icon-color: "#5465e8"
+      # tło
+      primary-background-color: "#eef2f9"
+      secondary-background-color: "#f5f7fc"
+      lovelace-background: "center / cover no-repeat url('/local/tlo-mgla-jasne.jpg') fixed, linear-gradient(165deg, #f4f7fc 0%, #dfe5f6 55%, #c9c4ef 100%) fixed"
+      # tekst
+      primary-text-color: "#1d2233"
+      secondary-text-color: "#6b7390"
+      disabled-text-color: "#b3b9cc"
+      divider-color: "rgba(40, 50, 90, 0.08)"
+      # karty
+      card-background-color: "#f8faff"
+      ha-card-background: "rgba(255, 255, 255, 0.52)"
+      ha-card-border-color: "rgba(255, 255, 255, 0.7)"
+      ha-card-box-shadow: "0 10px 30px rgba(50, 60, 120, 0.08), 0 1px 2px rgba(50, 60, 120, 0.06)"
+      app-header-background-color: "rgba(238, 242, 249, 0.85)"
+      app-header-text-color: "#1d2233"
+      sidebar-background-color: "#f1f4fb"
+      sidebar-selected-text-color: "#1d2233"
+      input-fill-color: "rgba(80, 90, 140, 0.07)"
+    dark:
+      # akcent: jasny błękit-indygo
+      primary-color: "#7f8fff"
+      accent-color: "#7f8fff"
+      home-accent: "#7f8fff"
+      home-accent-2: "#a9b4ff"
+      home-accent-text: "#b8c2ff"
+      state-icon-active-color: "#7f8fff"
+      state-light-on-color: "#7f8fff"
+      switch-checked-color: "#7f8fff"
+      mdc-theme-primary: "#7f8fff"
+      app-header-selection-bar-color: "#7f8fff"
+      sidebar-selected-icon-color: "#7f8fff"
+      # tło
+      primary-background-color: "#0b1020"
+      secondary-background-color: "#121831"
+      lovelace-background: "center / cover no-repeat url('/local/tlo-mgla-ciemne.jpg') fixed, linear-gradient(165deg, #070b16 0%, #141b3a 55%, #2a2160 100%) fixed"
+      # tekst
+      primary-text-color: "#e8ebf7"
+      secondary-text-color: "#949bb8"
+      disabled-text-color: "#555c78"
+      divider-color: "rgba(200, 210, 255, 0.08)"
+      # karty
+      card-background-color: "#161c33"
+      ha-card-background: "rgba(22, 28, 52, 0.5)"
+      ha-card-border-color: "rgba(200, 210, 255, 0.08)"
+      ha-card-box-shadow: "0 10px 30px rgba(0, 0, 0, 0.35)"
+      app-header-background-color: "rgba(11, 16, 32, 0.85)"
+      app-header-text-color: "#e8ebf7"
+      sidebar-background-color: "#0e1326"
+      sidebar-selected-text-color: "#e8ebf7"
+      input-fill-color: "rgba(255, 255, 255, 0.06)"

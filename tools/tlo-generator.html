@@ -8,17 +8,17 @@
 const mode = new URLSearchParams(location.search).get('mode') || 'light';
 const W = 2560, H = 1600;
 const P = mode === 'dark' ? {
-  sky: ['#0c0a16', '#1b1030', '#3a1638'],
-  sun: [[1880, 430, 520, 'rgba(255,150,70,'], [1880, 430, 1100, 'rgba(214,80,110,']],
-  layers: [['#2a1640', '#45204f'], ['#3a1a4a', '#6b2650'], ['#4d1d4c', '#9a3148'], ['#5a2148', '#c24a3c'], ['#3b1a4f', '#6a2f8a'],
-           ['#26143c', '#46206a'], ['#170e28', '#2a1544']],
-  shadow: 'rgba(0,0,0,0.55)', rim: 'rgba(255,190,140,0.18)', grain: 12,
+  sky: ['#070b16', '#0d1428', '#1a1f3d'],
+  sun: [[1880, 430, 500, 'rgba(140,170,255,'], [1880, 430, 1100, 'rgba(110,90,220,']],
+  layers: [['#141c3a', '#1d2650'], ['#18234a', '#2a3470'], ['#1c2a58', '#384aa0'], ['#1a3157', '#2f6e8f'], ['#231d4f', '#4b3b95'],
+           ['#141a38', '#25305f'], ['#0a0f22', '#151c3a']],
+  shadow: 'rgba(0,0,0,0.55)', rim: 'rgba(170,190,255,0.16)', grain: 12,
 } : {
-  sky: ['#fff6ee', '#ffe7dc', '#fbd9df'],
-  sun: [[1880, 430, 480, 'rgba(255,214,150,'], [1880, 430, 1100, 'rgba(255,170,160,']],
-  layers: [['#ffe5d4', '#ffd3c2'], ['#ffd4c0', '#fbb9b4'], ['#fbbfae', '#f59f9a'], ['#f7a99e', '#ee8f9e'], ['#eab0c8', '#d59bd0'],
-           ['#d9b4e4', '#bfa3e6'], ['#c9b8ee', '#a99be6']],
-  shadow: 'rgba(120,60,70,0.22)', rim: 'rgba(255,255,255,0.55)', grain: 8,
+  sky: ['#f4f7fc', '#e8eef9', '#e3e6f6'],
+  sun: [[1880, 430, 480, 'rgba(255,255,255,'], [1880, 430, 1100, 'rgba(196,210,255,']],
+  layers: [['#e4ecfa', '#d6e1f7'], ['#d4def6', '#c3d0f3'], ['#c3d2f2', '#aec0ee'], ['#b9d7e8', '#9fc6df'], ['#cfc9f1', '#b7aee9'],
+           ['#c0b9ec', '#a69ce3'], ['#aab4e6', '#8f9cdd']],
+  shadow: 'rgba(60,70,130,0.18)', rim: 'rgba(255,255,255,0.6)', grain: 7,
 };
 const c = document.getElementById('c'); const g = c.getContext('2d');
 

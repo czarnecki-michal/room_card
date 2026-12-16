@@ -409,7 +409,7 @@ var init_registry = __esm({
 var CARD_VERSION;
 var init_version = __esm({
   "www/floorplan/version.js"() {
-    CARD_VERSION = "0.19.0";
+    CARD_VERSION = "0.20.0";
   }
 });
 
@@ -3517,7 +3517,7 @@ async function maSearch(hass, entryId, name, limit = 8) {
 }
 var TAB_TYPE = { radio: "radio", playlists: "playlist", albums: "album", artists: "artist", tracks: "track" };
 var STYLE2 = `
-  :host { display:block; font-size: var(--media-hub-font-size, 16.5px); --mh-accent: var(--primary-color, #f59e0b); }
+  :host { display:block; font-size: var(--media-hub-font-size, 16.5px); --mh-accent: var(--primary-color, #5b6cf0); }
   ha-card { overflow:hidden; position:relative; }
   button { font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer; }
   ha-icon { --mdc-icon-size: 20px; display:inline-flex; }
@@ -4333,7 +4333,7 @@ var TILE = `
   -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
 `;
 var BASE = `
-  :host { display:block; min-width:0; font-size: var(--home-font-size, 17px); --h-accent: var(--home-accent, #f5a524); --h-accent-2: var(--home-accent-2, #ffc56b); --h-accent-text: var(--home-accent-text, #b86e00);
+  :host { display:block; min-width:0; font-size: var(--home-font-size, 17px); --h-accent: var(--home-accent, var(--primary-color, #5b6cf0)); --h-accent-2: var(--home-accent-2, #8a9bff); --h-accent-text: var(--home-accent-text, #3a4bc4);
           --h-text: var(--primary-text-color, #2b2420); --h-muted: var(--secondary-text-color, #8a7f76);
           color: var(--h-text); }
   button { font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer; }
@@ -4742,7 +4742,7 @@ var CONDITIONS = {
   "windy-variant": ["Wietrznie", "mdi:weather-windy-variant", "#9aa4b2"]
 };
 var condition = (c) => CONDITIONS[c] || [c || "", "mdi:weather-cloudy", "#9aa4b2"];
-var iconColor = (c, colors) => colors ? condition(c)[2] : ["sunny", "partlycloudy"].includes(c) ? "var(--h-accent)" : "var(--h-muted)";
+var iconColor = (c, colors) => colors ? condition(c)[2] : ["sunny", "partlycloudy"].includes(c) ? "var(--home-sun, #f2b544)" : "var(--h-muted)";
 var DAYS = ["Nd", "Pn", "Wt", "\u015Ar", "Cz", "Pt", "So"];
 function dailyRows(forecast, today = /* @__PURE__ */ new Date()) {
   const days = (forecast || []).filter((d) => typeof d.temperature === "number");
