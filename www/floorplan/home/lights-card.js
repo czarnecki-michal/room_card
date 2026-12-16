@@ -51,7 +51,7 @@ const STYLE = BASE + `
   .tile.unavailable { opacity:.45; }
   /* compact: small tiles inside another card (home-room-card) */
   :host([compact]) .grid { grid-template-columns: repeat(auto-fill, minmax(var(--tile-min, 112px), 1fr)); gap: 8px; }
-  :host([compact]) .tile { background: rgba(127,127,127,.07); border: 0; box-shadow: none; -webkit-backdrop-filter:none; backdrop-filter:none;
+  :host([compact]) .tile { background: var(--home-tile, rgba(127,127,127,.07)); border: 0; box-shadow: none; -webkit-backdrop-filter:none; backdrop-filter:none;
                            border-radius: 16px; padding: 10px; min-height: 0; gap: 0; }
   :host([compact]) .ic { width:30px; height:30px; }
   :host([compact]) .ic ha-icon { --mdc-icon-size:17px; }

@@ -73,7 +73,7 @@ const STYLE = BASE + `
   .facts { display:flex; gap:6px; flex-wrap:wrap; margin: 14px 0 12px; }
   .facts span { display:flex; align-items:center; gap:4px; font-size:.75em; padding: 4px 9px; border-radius: 999px; background: rgba(127,127,127,.1); }
   .facts ha-icon { --mdc-icon-size:14px; opacity:.7; }
-  .hours { display:grid; grid-template-columns: repeat(8, minmax(0,1fr)); gap: 2px; padding: 10px 6px; border-radius: 16px; background: rgba(127,127,127,.07); }
+  .hours { display:grid; grid-template-columns: repeat(8, minmax(0,1fr)); gap: 2px; padding: 10px 6px; border-radius: 16px; background: var(--home-tile, rgba(127,127,127,.07)); }
   .hour { display:flex; flex-direction:column; align-items:center; gap:4px; font-size:.72em; }
   .hour .h { color: var(--h-muted); }
   .hour ha-icon { --mdc-icon-size: 18px; }
