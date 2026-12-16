@@ -248,7 +248,7 @@ const TAB_TYPE = { radio: 'radio', playlists: 'playlist', albums: 'album', artis
 // --- element ------------------------------------------------------------------------------
 
 const STYLE = `
-  :host { display:block; font-size: var(--media-hub-font-size, 16.5px); --mh-accent: var(--primary-color, #f59e0b); }
+  :host { display:block; font-size: var(--media-hub-font-size, 16.5px); --mh-accent: var(--primary-color, #5b6cf0); }
   ha-card { overflow:hidden; position:relative; }
   button { font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer; }
   ha-icon { --mdc-icon-size: 20px; display:inline-flex; }

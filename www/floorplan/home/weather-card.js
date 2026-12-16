@@ -20,8 +20,8 @@ export const CONDITIONS = {
 };
 export const condition = (c) => CONDITIONS[c] || [c || '', 'mdi:weather-cloudy', '#9aa4b2'];
 
-// Quiet icons: sun in the accent colour, everything else in the text colour.
-const iconColor = (c, colors) => (colors ? condition(c)[2] : ['sunny', 'partlycloudy'].includes(c) ? 'var(--h-accent)' : 'var(--h-muted)');
+// Quiet icons: the sun in its own colour, everything else in the text colour.
+const iconColor = (c, colors) => (colors ? condition(c)[2] : ['sunny', 'partlycloudy'].includes(c) ? 'var(--home-sun, #f2b544)' : 'var(--h-muted)');
 
 const DAYS = ['Nd', 'Pn', 'Wt', 'Śr', 'Cz', 'Pt', 'So'];
 
@@ -73,7 +73,7 @@ const STYLE = BASE + `
   .facts { display:flex; gap:6px; flex-wrap:wrap; margin: 14px 0 12px; }
   .facts span { display:flex; align-items:center; gap:4px; font-size:.75em; padding: 4px 9px; border-radius: 999px; background: rgba(127,127,127,.1); }
   .facts ha-icon { --mdc-icon-size:14px; opacity:.7; }
-  .hours { display:grid; grid-template-columns: repeat(8, minmax(0,1fr)); gap: 2px; padding: 10px 6px; border-radius: 16px; background: rgba(127,127,127,.07); }
+  .hours { display:grid; grid-template-columns: repeat(8, minmax(0,1fr)); gap: 2px; padding: 10px 6px; border-radius: 16px; background: var(--home-tile, rgba(127,127,127,.07)); }
   .hour { display:flex; flex-direction:column; align-items:center; gap:4px; font-size:.72em; }
   .hour .h { color: var(--h-muted); }
   .hour ha-icon { --mdc-icon-size: 18px; }

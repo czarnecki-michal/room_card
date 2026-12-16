@@ -409,7 +409,7 @@ var init_registry = __esm({
 var CARD_VERSION;
 var init_version = __esm({
   "www/floorplan/version.js"() {
-    CARD_VERSION = "0.19.0";
+    CARD_VERSION = "0.20.1";
   }
 });
 
@@ -3517,7 +3517,7 @@ async function maSearch(hass, entryId, name, limit = 8) {
 }
 var TAB_TYPE = { radio: "radio", playlists: "playlist", albums: "album", artists: "artist", tracks: "track" };
 var STYLE2 = `
-  :host { display:block; font-size: var(--media-hub-font-size, 16.5px); --mh-accent: var(--primary-color, #f59e0b); }
+  :host { display:block; font-size: var(--media-hub-font-size, 16.5px); --mh-accent: var(--primary-color, #5b6cf0); }
   ha-card { overflow:hidden; position:relative; }
   button { font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer; }
   ha-icon { --mdc-icon-size: 20px; display:inline-flex; }
@@ -4333,7 +4333,7 @@ var TILE = `
   -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
 `;
 var BASE = `
-  :host { display:block; min-width:0; font-size: var(--home-font-size, 17px); --h-accent: var(--home-accent, #f5a524); --h-accent-2: var(--home-accent-2, #ffc56b); --h-accent-text: var(--home-accent-text, #b86e00);
+  :host { display:block; min-width:0; font-size: var(--home-font-size, 17px); --h-accent: var(--home-accent, var(--primary-color, #5b6cf0)); --h-accent-2: var(--home-accent-2, #8a9bff); --h-accent-text: var(--home-accent-text, #3a4bc4);
           --h-text: var(--primary-text-color, #2b2420); --h-muted: var(--secondary-text-color, #8a7f76);
           color: var(--h-text); }
   button { font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer; }
@@ -4742,7 +4742,7 @@ var CONDITIONS = {
   "windy-variant": ["Wietrznie", "mdi:weather-windy-variant", "#9aa4b2"]
 };
 var condition = (c) => CONDITIONS[c] || [c || "", "mdi:weather-cloudy", "#9aa4b2"];
-var iconColor = (c, colors) => colors ? condition(c)[2] : ["sunny", "partlycloudy"].includes(c) ? "var(--h-accent)" : "var(--h-muted)";
+var iconColor = (c, colors) => colors ? condition(c)[2] : ["sunny", "partlycloudy"].includes(c) ? "var(--home-sun, #f2b544)" : "var(--h-muted)";
 var DAYS = ["Nd", "Pn", "Wt", "\u015Ar", "Cz", "Pt", "So"];
 function dailyRows(forecast, today = /* @__PURE__ */ new Date()) {
   const days = (forecast || []).filter((d) => typeof d.temperature === "number");
@@ -4791,7 +4791,7 @@ var STYLE4 = BASE + `
   .facts { display:flex; gap:6px; flex-wrap:wrap; margin: 14px 0 12px; }
   .facts span { display:flex; align-items:center; gap:4px; font-size:.75em; padding: 4px 9px; border-radius: 999px; background: rgba(127,127,127,.1); }
   .facts ha-icon { --mdc-icon-size:14px; opacity:.7; }
-  .hours { display:grid; grid-template-columns: repeat(8, minmax(0,1fr)); gap: 2px; padding: 10px 6px; border-radius: 16px; background: rgba(127,127,127,.07); }
+  .hours { display:grid; grid-template-columns: repeat(8, minmax(0,1fr)); gap: 2px; padding: 10px 6px; border-radius: 16px; background: var(--home-tile, rgba(127,127,127,.07)); }
   .hour { display:flex; flex-direction:column; align-items:center; gap:4px; font-size:.72em; }
   .hour .h { color: var(--h-muted); }
   .hour ha-icon { --mdc-icon-size: 18px; }
@@ -4985,7 +4985,7 @@ function roomSegment(room, segments) {
 var STYLE6 = BASE + `
   .list { display:flex; flex-direction:column; gap:2px; margin: 0 -8px; }
   .room { display:flex; align-items:center; gap:12px; padding:8px; border-radius:16px; cursor:pointer; transition: background .15s; }
-  .room:hover { background: rgba(127,127,127,.07); }
+  .room:hover { background: var(--home-tile, rgba(127,127,127,.07)); }
   .room .dot { border-radius: 12px; width:38px; height:38px; }
   /* Active rooms: a soft tint, not a full colour block. */
   .room .dot.on { background: color-mix(in srgb, var(--h-accent) 16%, transparent); color: var(--h-accent-text, color-mix(in srgb, var(--h-accent) 85%, #000)); box-shadow:none; }
@@ -5170,7 +5170,7 @@ var STYLE7 = BASE + `
   .tile.unavailable { opacity:.45; }
   /* compact: small tiles inside another card (home-room-card) */
   :host([compact]) .grid { grid-template-columns: repeat(auto-fill, minmax(var(--tile-min, 112px), 1fr)); gap: 8px; }
-  :host([compact]) .tile { background: rgba(127,127,127,.07); border: 0; box-shadow: none; -webkit-backdrop-filter:none; backdrop-filter:none;
+  :host([compact]) .tile { background: var(--home-tile, rgba(127,127,127,.07)); border: 0; box-shadow: none; -webkit-backdrop-filter:none; backdrop-filter:none;
                            border-radius: 16px; padding: 10px; min-height: 0; gap: 0; }
   :host([compact]) .ic { width:30px; height:30px; }
   :host([compact]) .ic ha-icon { --mdc-icon-size:17px; }
@@ -5429,7 +5429,7 @@ var STYLE9 = BASE + `
   .graph .h { fill:none; stroke: var(--h-muted); stroke-width:1.2; stroke-dasharray: 3 3; opacity:.55; vector-effect: non-scaling-stroke; }
   .graph:empty { display:none; }
   .rows { display:flex; flex-direction:column; gap:6px; }
-  .row { display:flex; align-items:center; gap:10px; padding:8px 8px 8px 10px; border-radius:16px; background: rgba(127,127,127,.07); }
+  .row { display:flex; align-items:center; gap:10px; padding:8px 8px 8px 10px; border-radius:16px; background: var(--home-tile, rgba(127,127,127,.07)); }
   .row .dot { width:30px; height:30px; }
   .row .dot ha-icon { --mdc-icon-size:17px; }
   .row .nm { flex:1; min-width:0; cursor:pointer; }
@@ -5450,7 +5450,7 @@ var STYLE9 = BASE + `
   .act.confirm { background: var(--h-accent); color:#fff; }
   .act.busy { opacity:.6; pointer-events:none; }
   .chips { display:flex; flex-wrap:wrap; gap:6px; }
-  .chip { display:flex; align-items:center; gap:7px; height:34px; padding:0 12px 0 5px; border-radius:17px; background: rgba(127,127,127,.07);
+  .chip { display:flex; align-items:center; gap:7px; height:34px; padding:0 12px 0 5px; border-radius:17px; background: var(--home-tile, rgba(127,127,127,.07));
           font-size:.76em; cursor:pointer; user-select:none; -webkit-user-select:none; max-width:100%; }
   .chip .dot { width:26px; height:26px; }
   .chip .dot ha-icon { --mdc-icon-size:15px; }

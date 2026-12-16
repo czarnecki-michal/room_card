@@ -64,7 +64,7 @@ export function roomSegment(room, segments) {
 const STYLE = BASE + `
   .list { display:flex; flex-direction:column; gap:2px; margin: 0 -8px; }
   .room { display:flex; align-items:center; gap:12px; padding:8px; border-radius:16px; cursor:pointer; transition: background .15s; }
-  .room:hover { background: rgba(127,127,127,.07); }
+  .room:hover { background: var(--home-tile, rgba(127,127,127,.07)); }
   .room .dot { border-radius: 12px; width:38px; height:38px; }
   /* Active rooms: a soft tint, not a full colour block. */
   .room .dot.on { background: color-mix(in srgb, var(--h-accent) 16%, transparent); color: var(--h-accent-text, color-mix(in srgb, var(--h-accent) 85%, #000)); box-shadow:none; }

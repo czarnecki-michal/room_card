@@ -153,10 +153,10 @@ stations:
 
 Demo bez Home Assistanta: `demo/player.html`.
 
-## Karty „Home” i motyw „Ciepły dom”
+## Karty „Home” i motyw „Mgła”
 
-Do nowoczesnego dashboardu paczka zawiera też karty w jednym stylu: jasne,
-półprzezroczyste kafelki i jeden ciepły akcent dla tego, co działa.
+Do nowoczesnego dashboardu paczka zawiera też karty w jednym stylu:
+półprzezroczyste kafelki i jeden akcent (kolor motywu) dla tego, co działa.
 
 | Karta | Co pokazuje |
 |---|---|
@@ -172,7 +172,7 @@ Pokój w `home-room-card` (te same pola przyjmuje lista `rooms` w `home-rooms-ca
 ```yaml
 - name: Salon
   icon: mdi:sofa
-  color: orange                  # kolor pokoju: delikatny odcień karty i ikony
+  color: teal                    # kolor pokoju: delikatny odcień karty i ikony
   temperature: sensor.salon_temperatura
   humidity: sensor.salon_wilgotnosc
   lights: [light.salon, light.kanapa]
@@ -184,16 +184,16 @@ Pokój w `home-room-card` (te same pola przyjmuje lista `rooms` w `home-rooms-ca
   navigation_path: salon
 ```
 
-**Motyw:** skopiuj [`themes/cieply-dom.yaml`](themes/cieply-dom.yaml) do
-`/config/themes/`, a obrazy tła [`tlo-jasne.jpg`](themes/tlo-jasne.jpg) i
-[`tlo-ciemne.jpg`](themes/tlo-ciemne.jpg) do `/config/www/`. Dodaj do `configuration.yaml`:
+**Motyw:** skopiuj [`themes/mgla.yaml`](themes/mgla.yaml) do
+`/config/themes/`, a obrazy tła [`tlo-mgla-jasne.jpg`](themes/tlo-mgla-jasne.jpg) i
+[`tlo-mgla-ciemne.jpg`](themes/tlo-mgla-ciemne.jpg) do `/config/www/`. Dodaj do `configuration.yaml`:
 
 ```yaml
 frontend:
   themes: !include_dir_merge_named themes
 ```
 
-i zrestartuj HA. W widoku dashboardu ustaw `theme: Ciepły dom`. Motyw ma
+i zrestartuj HA. W widoku dashboardu ustaw `theme: Mgła`. Motyw ma
 wersję jasną i ciemną: HA wybiera ją sam według ustawienia systemu (w profilu
 ustaw tryb „Automatyczny”).
 
