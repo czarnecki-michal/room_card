@@ -77,7 +77,7 @@ const STYLE = BASE + `
          background: rgba(127,127,127,.1); color: var(--h-muted); transition: background .15s, color .15s, padding .15s; font-size:.74em; font-weight:600; }
   .btn:hover { background: rgba(127,127,127,.18); }
   .btn ha-icon { --mdc-icon-size:18px; }
-  .btn.on { background: linear-gradient(135deg, var(--h-accent-2), var(--h-accent)); color:#fff; box-shadow: 0 3px 10px color-mix(in srgb, var(--h-accent) 35%, transparent); }
+  .btn.on { background: color-mix(in srgb, var(--h-accent) 20%, transparent); color: var(--h-accent-text, var(--h-accent)); }
   .btn .n { font-variant-numeric: tabular-nums; }
   .btn.lights.on { padding: 0 10px 0 8px; }
   .btn.confirm { padding: 0 12px 0 10px; background: var(--h-accent); color: #fff; }

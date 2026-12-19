@@ -409,7 +409,7 @@ var init_registry = __esm({
 var CARD_VERSION;
 var init_version = __esm({
   "www/floorplan/version.js"() {
-    CARD_VERSION = "0.21.0";
+    CARD_VERSION = "0.21.1";
   }
 });
 
@@ -4385,8 +4385,7 @@ var BASE = `
   /* Round icons are quiet by default; only what is on gets the warm accent. */
   .dot { width:34px; height:34px; border-radius:50%; flex:none; display:flex; align-items:center; justify-content:center;
          color: var(--h-text); background: var(--dot, rgba(127,127,127,.12)); transition: background .2s, color .2s; }
-  .dot.on { color:#fff; background: var(--dot-on, linear-gradient(135deg, var(--h-accent-2), var(--h-accent)));
-            box-shadow: 0 3px 10px color-mix(in srgb, var(--h-accent) 35%, transparent); }
+  .dot.on { color: var(--h-accent-text, var(--h-accent)); background: var(--dot-on, color-mix(in srgb, var(--h-accent) 20%, transparent)); }
   .dot ha-icon { --mdc-icon-size:19px; }
   .card { ${TILE} padding:18px; }
   .card-head { display:flex; align-items:baseline; justify-content:space-between; gap:10px; margin-bottom:12px; }
@@ -5041,7 +5040,7 @@ var STYLE6 = BASE + `
          background: rgba(127,127,127,.1); color: var(--h-muted); transition: background .15s, color .15s, padding .15s; font-size:.74em; font-weight:600; }
   .btn:hover { background: rgba(127,127,127,.18); }
   .btn ha-icon { --mdc-icon-size:18px; }
-  .btn.on { background: linear-gradient(135deg, var(--h-accent-2), var(--h-accent)); color:#fff; box-shadow: 0 3px 10px color-mix(in srgb, var(--h-accent) 35%, transparent); }
+  .btn.on { background: color-mix(in srgb, var(--h-accent) 20%, transparent); color: var(--h-accent-text, var(--h-accent)); }
   .btn .n { font-variant-numeric: tabular-nums; }
   .btn.lights.on { padding: 0 10px 0 8px; }
   .btn.confirm { padding: 0 12px 0 10px; background: var(--h-accent); color: #fff; }
@@ -5194,20 +5193,21 @@ var STYLE7 = BASE + `
           user-select:none; -webkit-user-select:none; transition: transform .12s, box-shadow .2s; touch-action: manipulation; }
   .tile:active { transform: scale(.98); }
   .tile::before { content:''; position:absolute; inset:0; opacity:0; transition: opacity .25s; pointer-events:none;
-          background: linear-gradient(150deg, color-mix(in srgb, var(--lc) 24%, transparent), color-mix(in srgb, var(--lc) 4%, transparent) 70%); }
+          background: linear-gradient(150deg, color-mix(in srgb, var(--lc) 9%, transparent), transparent 65%); }
   .tile.on::before { opacity:1; }
   .tile > * { position:relative; }
   .top { display:flex; align-items:flex-start; justify-content:space-between; }
   .ic { width:36px; height:36px; border-radius:50%; display:flex; align-items:center; justify-content:center;
         background: rgba(127,127,127,.12); color: var(--h-muted); transition: all .2s; }
   .ic ha-icon { --mdc-icon-size:19px; }
-  .tile.on .ic { background: var(--lc); color:#fff; box-shadow: 0 4px 12px color-mix(in srgb, var(--lc) 45%, transparent); }
+  /* on: a soft tint, no glow */
+  .tile.on .ic { background: color-mix(in srgb, var(--lc) 22%, transparent); color: var(--lc); }
   .pct { font-size:.74em; font-weight:600; color: var(--h-muted); font-variant-numeric: tabular-nums; }
   .tile.on .pct { color: var(--h-text); }
   .name { margin-top:10px; font-size:.88em; font-weight:600; line-height:1.2; }
   .sub { font-size:.7em; color: var(--h-muted); margin-top:auto; padding-top:6px; }
   .bar { margin-top:auto; position:relative; height:22px; border-radius:11px; background: rgba(127,127,127,.12); overflow:hidden; touch-action:none; cursor: ew-resize; }
-  .bar .fill { position:absolute; left:0; top:0; bottom:0; width:0; border-radius:11px; background: var(--lc); transition: width .2s; }
+  .bar .fill { position:absolute; left:0; top:0; bottom:0; width:0; border-radius:11px; background: color-mix(in srgb, var(--lc) 70%, transparent); transition: width .2s; }
   .bar.drag .fill { transition:none; }
   .tile:not(.on) .bar .fill { width:0 !important; }
   .tile.unavailable { opacity:.45; }
