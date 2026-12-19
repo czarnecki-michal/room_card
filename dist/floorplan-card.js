@@ -409,7 +409,7 @@ var init_registry = __esm({
 var CARD_VERSION;
 var init_version = __esm({
   "www/floorplan/version.js"() {
-    CARD_VERSION = "0.21.1";
+    CARD_VERSION = "0.21.2";
   }
 });
 
@@ -3563,10 +3563,9 @@ var STYLE2 = `
   @keyframes breathe { 50% { transform: scale(1.08); opacity:1; } }
   :host([data-idle]) .controls .prev, :host([data-idle]) .controls .next, :host([data-idle]) .controls .toggle,
   :host([data-idle]) .controls .play, :host([data-idle]) .progress { display:none; }
-  .start { display:none; }
+  .controls .start { display:none; }
   :host([data-idle]) .controls .start { display:inline-flex; align-items:center; gap:8px; width:auto; height:44px; padding:0 20px 0 14px; border-radius:22px; font-weight:600; font-size:.92em;
-    color:#fff; background: radial-gradient(circle at 30% 25%, color-mix(in srgb, var(--mh-accent) 70%, #fff), var(--mh-accent) 65%);
-    box-shadow: 0 0 0 5px color-mix(in srgb, var(--mh-accent) 18%, transparent), 0 8px 24px color-mix(in srgb, var(--mh-accent) 45%, transparent);
+    color:#fff; background: color-mix(in srgb, var(--mh-accent) 80%, #000); box-shadow: 0 2px 8px rgba(0,0,0,.25);
     max-width:100%; overflow:hidden; }
   :host([data-idle]) .start span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   :host([data-idle]) .start ha-icon { --mdc-icon-size:22px; flex:none; }
@@ -3606,7 +3605,7 @@ var STYLE2 = `
   .bar .fill { position:absolute; left:0; top:0; bottom:0; border-radius:3px; width:0;
                background: linear-gradient(90deg, color-mix(in srgb, var(--mh-accent) 70%, #fff), var(--mh-accent)); }
   .bar .knob { position:absolute; top:50%; width:16px; height:16px; margin:-8px 0 0 -8px; border-radius:50%; background:#fff; left:0;
-               box-shadow: 0 0 0 4px color-mix(in srgb, var(--mh-accent) 35%, transparent), 0 2px 6px rgba(0,0,0,.4); }
+               box-shadow: 0 1px 4px rgba(0,0,0,.4); }
   .bar.static { cursor:default; }
   .bar.static .knob { display:none; }
   .progress.is-live .bar, .progress.is-live .times { display:none; }
@@ -3618,9 +3617,8 @@ var STYLE2 = `
   .controls button[hidden] { display:none; }
   .controls .prev ha-icon, .controls .next ha-icon { --mdc-icon-size:28px; }
   .controls .play { width:48px; height:48px; color:#fff;
-                    background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--mh-accent) 70%, #fff), var(--mh-accent) 60%);
-                    box-shadow: 0 0 0 6px color-mix(in srgb, var(--mh-accent) 18%, transparent), 0 10px 30px color-mix(in srgb, var(--mh-accent) 55%, transparent); }
-  .controls .play:hover { filter: brightness(1.08); background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--mh-accent) 70%, #fff), var(--mh-accent) 60%); }
+                    background: color-mix(in srgb, var(--mh-accent) 80%, #000); box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+  .controls .play:hover { filter: brightness(1.1); background: color-mix(in srgb, var(--mh-accent) 80%, #000); }
   .controls .play ha-icon { --mdc-icon-size:26px; }
 
   .volume { display:flex; align-items:center; gap:10px; margin: 2px auto 0; width: min(100%, 360px); }
@@ -3664,7 +3662,7 @@ var STYLE2 = `
             background: rgba(127,127,127,.14); color: var(--secondary-text-color, #9aa3ad); }
   .sp .ic ha-icon { --mdc-icon-size:18px; }
   .sp.playing .ic { color: var(--mh-accent); }
-  .sp.current .ic { background: var(--mh-accent); color:#fff; }
+  .sp.current .ic { background: color-mix(in srgb, var(--mh-accent) 25%, transparent); color: var(--mh-accent); }
   .sp .nm { grid-area:name; min-width:0; display:flex; align-items:baseline; gap:8px; }
   .sp .nm b { font-weight:500; font-size:.84em; white-space:nowrap; }
   .sp .nm small { font-size:.7em; color: var(--secondary-text-color, #9aa3ad); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -3715,7 +3713,7 @@ var STYLE2 = `
   .tile .ts { font-size:.7em; color: rgba(255,255,255,.55); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:1px; }
   .tile .badge { display:none; color:#fff; margin-left:6px; }
   .tile .badge ha-icon { --mdc-icon-size:18px; }
-  .tile.on, .tile.starting { background: linear-gradient(90deg, color-mix(in srgb, var(--mh-accent) 55%, transparent), color-mix(in srgb, var(--mh-accent) 22%, transparent));
+  .tile.on, .tile.starting { background: color-mix(in srgb, var(--mh-accent) 18%, rgba(20,18,28,.35));
           border-color: color-mix(in srgb, var(--mh-accent) 50%, transparent); }
   .tile.on .badge, .tile.starting .badge { display:inline-flex; }
   .tile.starting .cover { animation: pulse 1s ease-in-out infinite; }
