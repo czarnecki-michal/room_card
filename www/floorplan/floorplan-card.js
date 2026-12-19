@@ -8,7 +8,7 @@ import { CARD_VERSION } from './version.js';
 import { badgeLabelSide } from './labels.js';
 import { clusterPoints, ringPositions, ringRadius, springStep } from './cluster.js';
 import { placePopover } from './popover.js';
-import { roomAt, temperatureText, humidityText, linkObjectEntities } from './rooms.js';
+import { roomAt, temperatureText, humidityText, linkObjectEntities, fixPoint } from './rooms.js';
 import { loadModel, cachedModel, modelUrl, configModel, withRoomNames } from './model-loader.js';
 import { daylightFromSun } from './daylight.js';
 import { miniPlayerRows } from './mini-player.js';
@@ -287,8 +287,9 @@ class FloorplanCard extends HTMLElement {
 
   setConfig(config) {
     if (!config) throw new Error('floorplan-card: brak konfiguracji');
-    const entities = config.entities === undefined ? [] : config.entities;
-    if (!Array.isArray(entities)) throw new Error('floorplan-card: "entities" musi być listą');
+    if (!Array.isArray(config.entities === undefined ? [] : config.entities)) throw new Error('floorplan-card: "entities" musi być listą');
+    const entities = (config.entities || []).map(fixPoint);
+    if (Array.isArray(config.objects)) config = { ...config, objects: config.objects.map(fixPoint) };
     entities.forEach((e, i) => {
       if (!e || !e.entity || typeof e.x !== 'number' || typeof e.y !== 'number') {
         throw new Error(`floorplan-card: encja #${i + 1} wymaga pól "entity", "x" i "y"`);

@@ -409,7 +409,7 @@ var init_registry = __esm({
 var CARD_VERSION;
 var init_version = __esm({
   "www/floorplan/version.js"() {
-    CARD_VERSION = "0.20.1";
+    CARD_VERSION = "0.20.2";
   }
 });
 
@@ -459,6 +459,18 @@ function temperatureEntities(states) {
 }
 function humidityEntities(states) {
   return Object.values(states || {}).filter((s) => s.entity_id.startsWith("sensor.") && s.attributes && s.attributes.device_class === "humidity" || (s.entity_id.startsWith("humidifier.") || s.entity_id.startsWith("climate.")) && s.attributes && typeof s.attributes.current_humidity === "number").map((s) => s.entity_id).sort();
+}
+function fixPoint(p) {
+  if (!p || typeof p !== "object") return p;
+  const out = { ...p };
+  if (out.y === void 0 && out.true !== void 0) {
+    out.y = out.true;
+    delete out.true;
+  }
+  for (const k of ["x", "y", "z"]) {
+    if (typeof out[k] === "string" && out[k].trim() !== "" && Number.isFinite(Number(out[k]))) out[k] = Number(out[k]);
+  }
+  return out;
 }
 function linkObjectEntities(entities, objects) {
   const linked = (objects || []).filter((o) => o && o.entity && typeof o.x === "number" && typeof o.y === "number");
@@ -6926,8 +6938,9 @@ var FloorplanCard = class extends HTMLElement {
   }
   setConfig(config) {
     if (!config) throw new Error("floorplan-card: brak konfiguracji");
-    const entities = config.entities === void 0 ? [] : config.entities;
-    if (!Array.isArray(entities)) throw new Error('floorplan-card: "entities" musi by\u0107 list\u0105');
+    if (!Array.isArray(config.entities === void 0 ? [] : config.entities)) throw new Error('floorplan-card: "entities" musi by\u0107 list\u0105');
+    const entities = (config.entities || []).map(fixPoint);
+    if (Array.isArray(config.objects)) config = { ...config, objects: config.objects.map(fixPoint) };
     entities.forEach((e, i) => {
       if (!e || !e.entity || typeof e.x !== "number" || typeof e.y !== "number") {
         throw new Error(`floorplan-card: encja #${i + 1} wymaga p\xF3l "entity", "x" i "y"`);
