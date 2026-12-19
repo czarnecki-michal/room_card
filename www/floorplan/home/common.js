@@ -22,8 +22,7 @@ export const BASE = `
   /* Round icons are quiet by default; only what is on gets the warm accent. */
   .dot { width:34px; height:34px; border-radius:50%; flex:none; display:flex; align-items:center; justify-content:center;
          color: var(--h-text); background: var(--dot, rgba(127,127,127,.12)); transition: background .2s, color .2s; }
-  .dot.on { color:#fff; background: var(--dot-on, linear-gradient(135deg, var(--h-accent-2), var(--h-accent)));
-            box-shadow: 0 3px 10px color-mix(in srgb, var(--h-accent) 35%, transparent); }
+  .dot.on { color: var(--h-accent-text, var(--h-accent)); background: var(--dot-on, color-mix(in srgb, var(--h-accent) 20%, transparent)); }
   .dot ha-icon { --mdc-icon-size:19px; }
   .card { ${TILE} padding:18px; }
   .card-head { display:flex; align-items:baseline; justify-content:space-between; gap:10px; margin-bottom:12px; }
