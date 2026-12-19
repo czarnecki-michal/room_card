@@ -144,6 +144,7 @@ stations:
 | `stations` | stacje: `name` oraz `url`, `uri`, `search`, `script` albo `service` z `data`; opcjonalnie `icon`, `image`, `color`, `match` (tekst, po którym karta pozna, że stacja gra) |
 | `tabs` | kolejność zakładek: `radio`, `playlists`, `albums`, `artists`, `tracks` (ulubione utwory), `search` |
 | `default` | głośnik pokazywany na start, gdy nic nie gra |
+| `idle_title` | napis, gdy nic nie gra (domyślnie „Co gramy?”) |
 | `name` | podpis w rogu karty |
 | `limit`, `search_limit` | ile pozycji pobierać z biblioteki i wyszukiwarki |
 | `ma_radio` | `false` ukrywa stacje radiowe z Music Assistant |

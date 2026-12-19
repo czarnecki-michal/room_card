@@ -269,6 +269,30 @@ const STYLE = `
          mask-image: radial-gradient(135% 135% at 0 0, #000 38%, rgba(0,0,0,.55) 58%, transparent 78%);
          display:flex; align-items:center; justify-content:center; color: rgba(255,255,255,.9); }
   .art.empty { filter:none; background: radial-gradient(70% 70% at 40% 40%, color-mix(in srgb, var(--mh-accent) 55%, #14121c) 0%, color-mix(in srgb, var(--mh-accent) 15%, #14121c) 55%, transparent 85%); }
+  /* nothing plays: a slow, breathing glow in the theme colours, one clear start button */
+  :host([data-idle]) .art.empty { background:
+      radial-gradient(45% 45% at var(--gx, 35%) var(--gy, 38%), color-mix(in srgb, var(--mh-accent) 75%, transparent) 0%, transparent 70%),
+      radial-gradient(55% 55% at 62% 58%, color-mix(in srgb, #2dd4bf 45%, transparent) 0%, transparent 70%),
+      radial-gradient(80% 80% at 40% 40%, color-mix(in srgb, var(--mh-accent) 25%, #14121c) 0%, transparent 85%);
+    animation: drift 9s ease-in-out infinite alternate; }
+  @property --gx { syntax: '<percentage>'; inherits: false; initial-value: 35%; }
+  @property --gy { syntax: '<percentage>'; inherits: false; initial-value: 38%; }
+  @keyframes drift { 0% { --gx: 30%; --gy: 34%; } 50% { --gx: 48%; --gy: 44%; } 100% { --gx: 36%; --gy: 56%; } }
+  :host([data-idle]) .art ha-icon { opacity:.9; animation: breathe 4s ease-in-out infinite; }
+  @keyframes breathe { 50% { transform: scale(1.08); opacity:1; } }
+  :host([data-idle]) .controls .prev, :host([data-idle]) .controls .next, :host([data-idle]) .controls .toggle,
+  :host([data-idle]) .controls .play, :host([data-idle]) .progress { display:none; }
+  .start { display:none; }
+  :host([data-idle]) .controls .start { display:inline-flex; align-items:center; gap:8px; width:auto; height:44px; padding:0 20px 0 14px; border-radius:22px; font-weight:600; font-size:.92em;
+    color:#fff; background: radial-gradient(circle at 30% 25%, color-mix(in srgb, var(--mh-accent) 70%, #fff), var(--mh-accent) 65%);
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--mh-accent) 18%, transparent), 0 8px 24px color-mix(in srgb, var(--mh-accent) 45%, transparent);
+    max-width:100%; overflow:hidden; }
+  :host([data-idle]) .start span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  :host([data-idle]) .start ha-icon { --mdc-icon-size:22px; flex:none; }
+  :host([data-idle]) .start:hover { filter: brightness(1.08); }
+  :host([data-idle]) .start:active { transform: scale(.96); }
+  :host([data-idle]) .controls { margin-top:auto; padding-top:10px; }
+  :host([data-idle]) .volume { opacity:.6; }
   .art ha-icon { --mdc-icon-size: calc(var(--art) * .28); margin: 0 38% 34% 0; opacity:.85; filter: drop-shadow(0 6px 18px rgba(0,0,0,.45)); }
   .side { position:relative; margin-left:calc(var(--art) * .58); padding:12px 16px 8px 10px; display:flex; flex-direction:column; min-height:156px; box-sizing:border-box; }
   .top { display:flex; align-items:flex-start; gap:6px; }
@@ -566,6 +590,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
                 <button class="play" title="Odtwórz / pauza"><ha-icon icon="mdi:play"></ha-icon></button>
                 <button class="next" title="Następny"><ha-icon icon="mdi:skip-next"></ha-icon></button>
                 <button class="toggle repeat" title="Powtarzaj"><ha-icon icon="mdi:repeat"></ha-icon></button>
+                <button class="start"><ha-icon icon="mdi:play"></ha-icon><span></span></button>
               </div>
               <div class="volume">
                 <button class="mute" title="Wycisz"><ha-icon icon="mdi:volume-high"></ha-icon></button>
@@ -606,6 +631,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
         }
         return media(has(st, F.PAUSE) || st.state !== 'playing' ? 'media_play_pause' : 'media_stop');
       });
+      $('.start').addEventListener('click', () => $('.play').click());
       $('.prev').addEventListener('click', () => media('media_previous_track'));
       $('.more').addEventListener('click', () => this.dispatchEvent(new CustomEvent('hass-more-info', { detail: { entityId: this._entity }, bubbles: true, composed: true })));
       $('.next').addEventListener('click', () => media('media_next_track'));
@@ -679,13 +705,20 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
       const lead = this._hass.states[this._target] || self;
       const np = nowPlayingInfo(lead);
       this.toggleAttribute('data-playing', np.playing);
+      const idle = !!self && self.state !== 'unavailable' && !np.active;
+      this.toggleAttribute('data-idle', idle);
+      const who = speakerName(this._hass, this._speakers, entity);
 
-      $('.title').innerHTML = `<span class="eq"><i></i><i></i><i></i></span>${escapeHtml(np.title)}`;
+      $('.title').innerHTML = idle ? escapeHtml(this._config.idle_title || 'Co gramy?')
+        : `<span class="eq"><i></i><i></i><i></i></span>${escapeHtml(np.title)}`;
       $('.artist').textContent = np.artist;
       $('.album').textContent = np.album;
       $('.hint').textContent = !self ? 'Głośnik niedostępny'
         : self.state === 'unavailable' ? 'Głośnik niedostępny'
-          : np.active ? '' : 'Wybierz stację albo playlistę poniżej';
+          : np.active ? '' : `${who} czeka na muzykę`;
+      // Idle: one clear button instead of empty controls.
+      const queued = !!(lead && lead.attributes.media_title);
+      $('.start span').textContent = queued ? 'Graj dalej' : this._stations.length ? `Włącz: ${this._stations[0].name}` : 'Graj';
       const art = $('.art');
       if (art.dataset.pic !== String(np.picture)) {
         art.dataset.pic = String(np.picture);
@@ -696,7 +729,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
       }
       // No cover: a radio for live streams, a note otherwise.
       const live = np.active && !mediaProgress(lead).duration;
-      art.querySelector('ha-icon').setAttribute('icon', live ? 'mdi:radio' : np.active ? 'mdi:music-note' : 'mdi:music-note-off-outline');
+      art.querySelector('ha-icon').setAttribute('icon', live ? 'mdi:radio' : np.active ? 'mdi:music-note' : 'mdi:music-note-eighth');
 
       // Speaker button: name, and how many play together.
       const members = ((self && self.attributes.group_members) || []).filter((m) => this._hass.states[m]);
