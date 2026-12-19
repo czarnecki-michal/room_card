@@ -409,7 +409,7 @@ var init_registry = __esm({
 var CARD_VERSION;
 var init_version = __esm({
   "www/floorplan/version.js"() {
-    CARD_VERSION = "0.21.2";
+    CARD_VERSION = "0.21.3";
   }
 });
 
@@ -3549,18 +3549,9 @@ var STYLE2 = `
          -webkit-mask-image: radial-gradient(135% 135% at 0 0, #000 38%, rgba(0,0,0,.55) 58%, transparent 78%);
          mask-image: radial-gradient(135% 135% at 0 0, #000 38%, rgba(0,0,0,.55) 58%, transparent 78%);
          display:flex; align-items:center; justify-content:center; color: rgba(255,255,255,.9); }
-  .art.empty { filter:none; background: radial-gradient(70% 70% at 40% 40%, color-mix(in srgb, var(--mh-accent) 55%, #14121c) 0%, color-mix(in srgb, var(--mh-accent) 15%, #14121c) 55%, transparent 85%); }
-  /* nothing plays: a slow, breathing glow in the theme colours, one clear start button */
-  :host([data-idle]) .art.empty { background:
-      radial-gradient(45% 45% at var(--gx, 35%) var(--gy, 38%), color-mix(in srgb, var(--mh-accent) 75%, transparent) 0%, transparent 70%),
-      radial-gradient(55% 55% at 62% 58%, color-mix(in srgb, #2dd4bf 45%, transparent) 0%, transparent 70%),
-      radial-gradient(80% 80% at 40% 40%, color-mix(in srgb, var(--mh-accent) 25%, #14121c) 0%, transparent 85%);
-    animation: drift 9s ease-in-out infinite alternate; }
-  @property --gx { syntax: '<percentage>'; inherits: false; initial-value: 35%; }
-  @property --gy { syntax: '<percentage>'; inherits: false; initial-value: 38%; }
-  @keyframes drift { 0% { --gx: 30%; --gy: 34%; } 50% { --gx: 48%; --gy: 44%; } 100% { --gx: 36%; --gy: 56%; } }
-  :host([data-idle]) .art ha-icon { opacity:.9; animation: breathe 4s ease-in-out infinite; }
-  @keyframes breathe { 50% { transform: scale(1.08); opacity:1; } }
+  /* no cover: just the icon, muted, on the card itself */
+  .art.empty { filter:none; background:none; }
+  .art.empty ha-icon { color: rgba(255,255,255,.55); filter:none; }
   :host([data-idle]) .controls .prev, :host([data-idle]) .controls .next, :host([data-idle]) .controls .toggle,
   :host([data-idle]) .controls .play, :host([data-idle]) .progress { display:none; }
   .controls .start { display:none; }
