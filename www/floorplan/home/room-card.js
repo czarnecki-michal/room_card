@@ -13,18 +13,67 @@ export function historyPoints(list) {
     .filter(([t, v]) => Number.isFinite(t) && Number.isFinite(v));
 }
 
-// Points → an SVG path in a w × h box (time on x from `from` to `to`).
-export function sparkPath(points, w, h, from, to, pad = 3) {
+// Value of the step series at time t (the last reading before it).
+function valueAt(points, t) {
+  let v = points[0][1];
+  for (const [pt, pv] of points) { if (pt > t) break; v = pv; }
+  return v;
+}
+
+// Readings → `buckets` evenly spaced averages between `from` and `to`: no sensor jitter, no gaps.
+export function smoothSeries(points, from, to, buckets = 48, window = 1) {
+  if (points.length < 2 || to <= from) return points;
+  const step = (to - from) / buckets;
+  const out = [];
+  for (let i = 0; i < buckets; i++) {
+    let sum = 0;
+    for (let k = 0; k < 4; k++) sum += valueAt(points, from + step * (i + (k + 0.5) / 4));
+    out.push([from + step * (i + 0.5), sum / 4]);
+  }
+  // A moving average over `window` buckets takes the last of the jitter out.
+  const half = Math.floor(window / 2);
+  const avg = half ? out.map(([t], i) => {
+    const part = out.slice(Math.max(0, i - half), i + half + 1);
+    return [t, part.reduce((a, p) => a + p[1], 0) / part.length];
+  }) : out;
+  return [[from, avg[0][1]], ...avg, [to, avg[avg.length - 1][1]]];
+}
+
+// A smooth curve through pixel points that never overshoots (monotone cubic, Fritsch–Carlson).
+export function monotonePath(pts) {
+  const n = pts.length;
+  if (n < 2) return '';
+  const f = (v) => v.toFixed(1);
+  if (n === 2) return `M${f(pts[0][0])},${f(pts[0][1])} L${f(pts[1][0])},${f(pts[1][1])}`;
+  const dx = []; const m = [];
+  for (let i = 0; i < n - 1; i++) { dx.push(pts[i + 1][0] - pts[i][0]); m.push((pts[i + 1][1] - pts[i][1]) / (dx[i] || 1)); }
+  const t = [m[0]];
+  for (let i = 1; i < n - 1; i++) t.push(m[i - 1] * m[i] <= 0 ? 0 : (m[i - 1] + m[i]) / 2);
+  t.push(m[n - 2]);
+  for (let i = 0; i < n - 1; i++) {
+    if (m[i] === 0) { t[i] = 0; t[i + 1] = 0; continue; }
+    const a = t[i] / m[i]; const b = t[i + 1] / m[i]; const s = a * a + b * b;
+    if (s > 9) { const k = 3 / Math.sqrt(s); t[i] = k * a * m[i]; t[i + 1] = k * b * m[i]; }
+  }
+  let d = `M${f(pts[0][0])},${f(pts[0][1])}`;
+  for (let i = 0; i < n - 1; i++) {
+    const h = dx[i] / 3;
+    d += ` C${f(pts[i][0] + h)},${f(pts[i][1] + t[i] * h)} ${f(pts[i + 1][0] - h)},${f(pts[i + 1][1] - t[i + 1] * h)} ${f(pts[i + 1][0])},${f(pts[i + 1][1])}`;
+  }
+  return d;
+}
+
+// Points → a smooth SVG path in a w × h box (time on x from `from` to `to`).
+export function sparkPath(points, w, h, from, to, pad = 3, buckets = 24) {
   if (points.length < 2) return '';
-  const vals = points.map((p) => p[1]);
+  const series = buckets ? smoothSeries(points, from, to, buckets, 3) : [...points, [to, points[points.length - 1][1]]];
+  const vals = series.map((p) => p[1]);
   const min = Math.min(...vals);
   const max = Math.max(...vals);
   const span = max - min || 1;
   const x = (t) => ((Math.max(from, t) - from) / (to - from)) * w;
   const y = (v) => h - pad - ((v - min) / span) * (h - pad * 2);
-  // Steps hold the value until the next reading, then the line runs on to now.
-  const pts = [...points, [to, points[points.length - 1][1]]];
-  return pts.map((p, i) => `${i ? 'L' : 'M'}${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join(' ');
+  return monotonePath(series.map(([t, v]) => [x(t), y(v)]));
 }
 
 export function climateRow(hass, conf) {

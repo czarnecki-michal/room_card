@@ -409,7 +409,7 @@ var init_registry = __esm({
 var CARD_VERSION;
 var init_version = __esm({
   "www/floorplan/version.js"() {
-    CARD_VERSION = "0.20.2";
+    CARD_VERSION = "0.20.3";
   }
 });
 
@@ -5386,16 +5386,76 @@ init_vacuum();
 function historyPoints(list) {
   return (list || []).map((p) => [Math.round((p.lu || p.last_updated_ts || Date.parse(p.last_updated) / 1e3) * 1e3), Number(p.s ?? p.state)]).filter(([t, v]) => Number.isFinite(t) && Number.isFinite(v));
 }
-function sparkPath(points, w, h, from, to, pad = 3) {
+function valueAt(points, t) {
+  let v = points[0][1];
+  for (const [pt, pv] of points) {
+    if (pt > t) break;
+    v = pv;
+  }
+  return v;
+}
+function smoothSeries(points, from, to, buckets = 48, window2 = 1) {
+  if (points.length < 2 || to <= from) return points;
+  const step = (to - from) / buckets;
+  const out = [];
+  for (let i = 0; i < buckets; i++) {
+    let sum = 0;
+    for (let k = 0; k < 4; k++) sum += valueAt(points, from + step * (i + (k + 0.5) / 4));
+    out.push([from + step * (i + 0.5), sum / 4]);
+  }
+  const half = Math.floor(window2 / 2);
+  const avg = half ? out.map(([t], i) => {
+    const part = out.slice(Math.max(0, i - half), i + half + 1);
+    return [t, part.reduce((a, p) => a + p[1], 0) / part.length];
+  }) : out;
+  return [[from, avg[0][1]], ...avg, [to, avg[avg.length - 1][1]]];
+}
+function monotonePath(pts) {
+  const n3 = pts.length;
+  if (n3 < 2) return "";
+  const f = (v) => v.toFixed(1);
+  if (n3 === 2) return `M${f(pts[0][0])},${f(pts[0][1])} L${f(pts[1][0])},${f(pts[1][1])}`;
+  const dx = [];
+  const m = [];
+  for (let i = 0; i < n3 - 1; i++) {
+    dx.push(pts[i + 1][0] - pts[i][0]);
+    m.push((pts[i + 1][1] - pts[i][1]) / (dx[i] || 1));
+  }
+  const t = [m[0]];
+  for (let i = 1; i < n3 - 1; i++) t.push(m[i - 1] * m[i] <= 0 ? 0 : (m[i - 1] + m[i]) / 2);
+  t.push(m[n3 - 2]);
+  for (let i = 0; i < n3 - 1; i++) {
+    if (m[i] === 0) {
+      t[i] = 0;
+      t[i + 1] = 0;
+      continue;
+    }
+    const a = t[i] / m[i];
+    const b = t[i + 1] / m[i];
+    const s = a * a + b * b;
+    if (s > 9) {
+      const k = 3 / Math.sqrt(s);
+      t[i] = k * a * m[i];
+      t[i + 1] = k * b * m[i];
+    }
+  }
+  let d = `M${f(pts[0][0])},${f(pts[0][1])}`;
+  for (let i = 0; i < n3 - 1; i++) {
+    const h = dx[i] / 3;
+    d += ` C${f(pts[i][0] + h)},${f(pts[i][1] + t[i] * h)} ${f(pts[i + 1][0] - h)},${f(pts[i + 1][1] - t[i + 1] * h)} ${f(pts[i + 1][0])},${f(pts[i + 1][1])}`;
+  }
+  return d;
+}
+function sparkPath(points, w, h, from, to, pad = 3, buckets = 24) {
   if (points.length < 2) return "";
-  const vals = points.map((p) => p[1]);
+  const series = buckets ? smoothSeries(points, from, to, buckets, 3) : [...points, [to, points[points.length - 1][1]]];
+  const vals = series.map((p) => p[1]);
   const min = Math.min(...vals);
   const max = Math.max(...vals);
   const span = max - min || 1;
   const x = (t) => (Math.max(from, t) - from) / (to - from) * w;
   const y = (v) => h - pad - (v - min) / span * (h - pad * 2);
-  const pts = [...points, [to, points[points.length - 1][1]]];
-  return pts.map((p, i) => `${i ? "L" : "M"}${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join(" ");
+  return monotonePath(series.map(([t, v]) => [x(t), y(v)]));
 }
 function climateRow(hass, conf) {
   const id = typeof conf === "string" ? conf : conf.entity;

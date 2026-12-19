@@ -120,13 +120,19 @@ test('rooms: vacuum status and the Roborock segment of a room', () => {
   assert.equal(roomSegment({ name: 'X', vacuum_room: 'łazienka' }, segs), 18);
 });
 
-import { historyPoints, sparkPath, climateRow } from '../../www/floorplan/home/room-card.js';
+import { historyPoints, sparkPath, climateRow, smoothSeries } from '../../www/floorplan/home/room-card.js';
 
 test('room card: history points, sparkline and thermostat rows', () => {
   const pts = historyPoints([{ s: '20.5', lu: 1000 }, { s: 'unavailable', lu: 1100 }, { s: '21', lu: 1200 }]);
   assert.deepEqual(pts, [[1000000, 20.5], [1200000, 21]]);
+  // steps (no smoothing) still work
+  assert.equal(sparkPath(pts, 100, 20, 1000000, 1400000, 0, 0).startsWith('M0.0,20.0'), true);
+  // smoothed: a curve from the left edge to the right edge, inside the box
   const d = sparkPath(pts, 100, 20, 1000000, 1400000, 0);
-  assert.equal(d, 'M0.0,20.0 L50.0,0.0 L100.0,0.0');
+  assert.match(d, /^M0\.0,[\d.]+ C/);
+  assert.match(d, / 100\.0,[\d.]+$/);
+  const ys = [...d.matchAll(/,(-?[\d.]+)/g)].map((m) => Number(m[1]));
+  assert.ok(ys.every((v) => v >= -0.01 && v <= 20.01), 'monotone curve stays inside the box');
   assert.equal(sparkPath(pts.slice(0, 1), 100, 20, 0, 1), '');
   const hass = hassOf(st('climate.g', 'heat', { friendly_name: 'G', current_temperature: 20.4, temperature: 22, hvac_action: 'heating', target_temp_step: 0.5 }));
   const r = climateRow(hass, { entity: 'climate.g', name: 'Grzejnik' });
@@ -135,4 +141,12 @@ test('room card: history points, sparkline and thermostat rows', () => {
   assert.equal(r.active, true);
   assert.equal(r.step, 0.5);
   assert.equal(climateRow(hass, 'climate.none'), null);
+});
+
+test('smoothSeries averages readings into even steps', () => {
+  const pts = [[0, 10], [500, 20]];
+  const s = smoothSeries(pts, 0, 1000, 2);
+  assert.deepEqual(s.map((p) => p[1]), [10, 10, 20, 20]);
+  assert.equal(s[0][0], 0);
+  assert.equal(s[s.length - 1][0], 1000);
 });
