@@ -152,7 +152,9 @@ function makeHass() {
         msg.entity_ids.forEach((id, k) => {
           const base = Number((states[id] && states[id].state) || 20);
           out[id] = Array.from({ length: 72 }, (_, i) => ({ lu: (start + i * 1200000) / 1000,
-            s: String(Math.round((base + (k ? 6 : 1.2) * Math.sin(i / 9 + k) - (k ? 0 : 0.6) * Math.cos(i / 4)) * 10) / 10) }));
+            // a real sensor: a slow wave, plus jitter and 0.1° / 1% steps
+            s: String(Math.round((base + (k ? 6 : 1.2) * Math.sin(i / 9 + k) - (k ? 0 : 0.6) * Math.cos(i / 4)
+              + (k ? 2.5 : 0.35) * Math.sin(i * 7.3) * Math.cos(i * 3.1)) * 10) / 10) }));
         });
         return out;
       }
