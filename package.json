@@ -11,6 +11,7 @@
     "build:twin": "esbuild www/floorplan/floorplan-twin.js --bundle --format=esm --target=es2020 --minify --legal-comments=eof --outfile=dist/floorplan-twin.js"
   },
   "devDependencies": {
+    "@mdi/js": "^7.4.47",
     "esbuild": "^0.24.2",
     "three": "^0.170.0"
   }

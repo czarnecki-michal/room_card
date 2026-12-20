@@ -75,6 +75,18 @@ export function humidityEntities(states) {
 
 // Entities linked to objects added in the card (objects[].entity) stand where their object is:
 // an entity already on the card moves there, others are added. conf.object names the object.
+// Points from YAML: `y:` without quotes is the boolean `true` in YAML 1.1, so the key comes as
+// "true"; numbers may come as text. Both are read as coordinates.
+export function fixPoint(p) {
+  if (!p || typeof p !== 'object') return p;
+  const out = { ...p };
+  if (out.y === undefined && out.true !== undefined) { out.y = out.true; delete out.true; }
+  for (const k of ['x', 'y', 'z']) {
+    if (typeof out[k] === 'string' && out[k].trim() !== '' && Number.isFinite(Number(out[k]))) out[k] = Number(out[k]);
+  }
+  return out;
+}
+
 export function linkObjectEntities(entities, objects) {
   const linked = (objects || []).filter((o) => o && o.entity && typeof o.x === 'number' && typeof o.y === 'number');
   if (!linked.length) return entities;

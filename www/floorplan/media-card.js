@@ -1,0 +1,1108 @@
+// Media Hub Card: one player for the whole home. What is playing (cover, progress, controls,
+// volume), which speakers play it (pick, group, per-speaker volume) and what to play next:
+// radio stations from the config, Music Assistant playlists, albums, artists and search.
+import { escapeHtml } from './plan-render.js';
+import { safeImageUrl } from './image-url.js';
+import { findMaEntryId } from './ma-api.js';
+import { friendlyError, GROUPING } from './modules/speaker.js';
+
+// MediaPlayerEntityFeature bits.
+export const F = {
+  PAUSE: 1, SEEK: 2, VOLUME_SET: 4, VOLUME_MUTE: 8, PREVIOUS: 16, NEXT: 32,
+  PLAY_MEDIA: 512, STOP: 4096, PLAY: 16384, SHUFFLE: 32768, REPEAT: 262144, GROUPING,
+};
+
+export const has = (stateObj, bit) => !!stateObj && ((stateObj.attributes.supported_features || 0) & bit) !== 0;
+
+// --- config -------------------------------------------------------------------------------
+
+export function normalizeSpeakers(config) {
+  const list = config.entities || (config.entity ? [config.entity] : []);
+  return list
+    .map((e) => (typeof e === 'string' ? { entity: e } : { ...e }))
+    .filter((e) => e && typeof e.entity === 'string' && e.entity.startsWith('media_player.'));
+}
+
+// A station from the config, ready to play: { name, icon, image, colors, kind, ... }.
+//   url:     a stream address, played with media_player.play_media
+//   uri:     a Music Assistant item (library://radio/3, tunein://…), played with music_assistant.play_media
+//   script:  a script that starts the station itself
+//   service: any service, with data (and the speaker as target)
+export function normalizeStations(list = []) {
+  return (list || [])
+    .filter((s) => s && (s.url || s.uri || s.script || s.service || s.media_content_id || s.search))
+    .map((s, i) => {
+      const name = s.name || s.url || s.uri || s.script || `Stacja ${i + 1}`;
+      const base = { name, icon: s.icon || 'mdi:radio', image: s.image || null, match: s.match || null,
+        colors: s.color ? [s.color, s.color] : null };
+      if (s.search) return { ...base, kind: 'search', query: s.search === true ? name : String(s.search) };
+      if (s.script) return { ...base, kind: 'script', script: s.script };
+      if (s.service) return { ...base, kind: 'service', service: s.service, data: s.data || {} };
+      if (s.uri) return { ...base, kind: 'ma', uri: s.uri };
+      return { ...base, kind: 'url', url: s.url || s.media_content_id, type: s.media_content_type || 'music' };
+    });
+}
+
+// Service calls that start `station` on `entity`: [[domain, service, data, target], ...].
+export function stationCalls(station, entity) {
+  const me = { entity_id: entity };
+  switch (station.kind) {
+    case 'script':
+      return [['script', 'turn_on', { variables: { entity_id: entity } }, { entity_id: station.script }]];
+    case 'service': {
+      const [domain, service] = station.service.split('.');
+      return [[domain, service, station.data, me]];
+    }
+    case 'ma':
+      return [['music_assistant', 'play_media', { media_id: station.uri, media_type: 'radio', enqueue: 'replace' }, me]];
+    default:
+      return [['media_player', 'play_media', { media_content_id: station.url, media_content_type: station.type }, me]];
+  }
+}
+
+// Which station (index) the speaker is playing, or -1.
+export function activeStationIndex(stations, stateObj) {
+  if (!stateObj || !['playing', 'paused', 'buffering'].includes(stateObj.state)) return -1;
+  const a = stateObj.attributes;
+  const id = String(a.media_content_id || '');
+  const text = [a.media_title, a.media_artist, a.media_album_name, a.media_channel, a.app_name]
+    .filter(Boolean).join(' ').toLowerCase();
+  return stations.findIndex((s) => {
+    if (s.url && id && id === s.url) return true;
+    if (s.uri && id && id === s.uri) return true;
+    const needle = String(s.match || s.name).toLowerCase();
+    return needle.length > 2 && text.includes(needle);
+  });
+}
+
+// --- state --------------------------------------------------------------------------------
+
+const ACTIVE = ['playing', 'paused', 'buffering'];
+
+// The speaker the card shows: the one picked by hand while it exists, else the first one
+// playing, else the first paused, else the first speaker.
+// A player of the Music Assistant integration (the entity registry knows the platform).
+export const isMaPlayer = (hass, id) => !!(hass.entities && hass.entities[id] && hass.entities[id].platform === 'music_assistant');
+
+export function pickSpeaker(hass, speakers, picked) {
+  const ok = (id) => id && hass.states[id] && hass.states[id].state !== 'unavailable';
+  if (picked && hass.states[picked] && speakers.some((s) => s.entity === picked)) return picked;
+  const by = (states) => speakers.find((s) => ok(s.entity) && states.includes(hass.states[s.entity].state));
+  // Nothing playing: a Music Assistant player first, it can play playlists and group.
+  const found = by(['playing', 'buffering']) || by(['paused'])
+    || speakers.find((s) => ok(s.entity) && isMaPlayer(hass, s.entity)) || speakers.find((s) => ok(s.entity)) || speakers[0];
+  return found ? found.entity : null;
+}
+
+// The player that holds the queue: a grouped speaker follows its group leader.
+export function leaderOf(hass, entity) {
+  const st = hass.states[entity];
+  const members = (st && st.attributes.group_members) || [];
+  return members.length > 1 && hass.states[members[0]] ? members[0] : entity;
+}
+
+export function speakerName(hass, speakers, entity) {
+  const conf = speakers.find((s) => s.entity === entity);
+  const st = hass.states[entity];
+  return (conf && conf.name) || (st && st.attributes.friendly_name) || entity;
+}
+
+export function nowPlayingInfo(stateObj) {
+  const a = (stateObj && stateObj.attributes) || {};
+  const active = !!stateObj && ACTIVE.includes(stateObj.state);
+  return {
+    active,
+    playing: !!stateObj && stateObj.state === 'playing',
+    title: active ? a.media_title || a.media_channel || a.app_name || 'Bez tytułu' : 'Nic nie gra',
+    artist: active ? a.media_artist || a.media_album_artist || '' : '',
+    album: active ? a.media_album_name || '' : '',
+    picture: active ? safeImageUrl(a.entity_picture_local || a.entity_picture, stateObj) : null,
+    volume: typeof a.volume_level === 'number' ? a.volume_level : 0,
+    muted: !!a.is_volume_muted,
+    shuffle: !!a.shuffle,
+    repeat: a.repeat || 'off',
+  };
+}
+
+// Where playback is now: { position, duration, pct } in seconds; position runs on while playing.
+export function mediaProgress(stateObj, now = Date.now()) {
+  const a = (stateObj && stateObj.attributes) || {};
+  const duration = Number(a.media_duration) || 0;
+  let position = Number(a.media_position) || 0;
+  if (stateObj && stateObj.state === 'playing' && a.media_position_updated_at) {
+    const since = (now - new Date(a.media_position_updated_at).getTime()) / 1000;
+    if (since > 0) position += since;
+  }
+  if (duration) position = Math.min(position, duration);
+  return { position, duration, pct: duration ? Math.max(0, Math.min(100, (position / duration) * 100)) : 0 };
+}
+
+export function formatTime(sec) {
+  const s = Math.max(0, Math.floor(Number(sec) || 0));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const ss = String(s % 60).padStart(2, '0');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
+}
+
+export const nextRepeat = (r) => ({ off: 'all', all: 'one', one: 'off' }[r] || 'off');
+
+// --- Music Assistant library --------------------------------------------------------------
+
+function imageOf(item) {
+  const img = item.image || (item.metadata && item.metadata.images && item.metadata.images[0]);
+  if (!img) return null;
+  return typeof img === 'string' ? img : img.path || img.url || null;
+}
+
+function artistsOf(item) {
+  const list = item.artists || (item.artist ? [item.artist] : []);
+  return list.map((a) => (typeof a === 'string' ? a : a && a.name)).filter(Boolean).join(', ');
+}
+
+export function libraryItem(item) {
+  const type = item.media_type || 'track';
+  return {
+    uri: item.uri,
+    name: item.name || item.uri,
+    type,
+    image: imageOf(item),
+    subtitle: type === 'track' || type === 'album' ? artistsOf(item) : type === 'playlist' ? item.owner || '' : '',
+  };
+}
+
+// Search response → sections in display order, empty ones left out.
+const SEARCH_SECTIONS = [
+  ['tracks', 'Utwory'], ['albums', 'Albumy'], ['artists', 'Wykonawcy'], ['playlists', 'Playlisty'], ['radio', 'Radio'],
+];
+export function searchSections(response) {
+  const r = response || {};
+  return SEARCH_SECTIONS.map(([key, label]) => ({ key, label, items: (r[key] || []).map(libraryItem) }))
+    .filter((s) => s.items.length);
+}
+
+// How an item is queued when tapped: a track joins in now, everything else replaces the queue.
+export function playItemCall(item, entity) {
+  return ['music_assistant', 'play_media',
+    { media_id: item.uri, media_type: item.type, enqueue: item.type === 'track' ? 'play' : 'replace' },
+    { entity_id: entity }];
+}
+
+export const TABS = {
+  radio: { label: 'Radio', icon: 'mdi:radio' },
+  playlists: { label: 'Playlisty', icon: 'mdi:playlist-music' },
+  albums: { label: 'Albumy', icon: 'mdi:album' },
+  artists: { label: 'Wykonawcy', icon: 'mdi:account-music' },
+  tracks: { label: 'Ulubione', icon: 'mdi:heart' },
+  search: { label: 'Szukaj', icon: 'mdi:magnify' },
+};
+
+export function visibleTabs(config, { stations, ma }) {
+  const wanted = config.tabs || ['radio', 'playlists', 'albums', 'artists', 'search'];
+  return wanted.filter((t) => TABS[t] && (t === 'radio' ? stations > 0 || ma : ma));
+}
+
+async function maLibrary(hass, entryId, mediaType, limit) {
+  const res = await hass.callWS({
+    type: 'call_service', domain: 'music_assistant', service: 'get_library',
+    service_data: { config_entry_id: entryId, media_type: mediaType, limit,
+      ...(mediaType === 'track' ? { favorite: true } : {}),
+      order_by: mediaType === 'artist' ? 'name' : 'last_played_desc' },
+    return_response: true,
+  });
+  return ((res && res.response && res.response.items) || []).map(libraryItem);
+}
+
+// Players to stop before `target` starts: card speakers (and extra players) that play,
+// leaving out the target's own group.
+export function stopTargets(hass, target, speakers, extra = []) {
+  const st = hass.states[target];
+  const group = new Set([target, ...((st && st.attributes.group_members) || [])]);
+  const ids = [...speakers.map((s) => s.entity), ...(extra || [])];
+  return [...new Set(ids)].filter((id) => !group.has(id) && hass.states[id]
+    && ['playing', 'buffering'].includes(hass.states[id].state)
+    && !((hass.states[id].attributes.group_members || []).includes(target)));
+}
+
+async function maRadioUri(hass, entryId, query) {
+  const res = await hass.callWS({
+    type: 'call_service', domain: 'music_assistant', service: 'search',
+    service_data: { config_entry_id: entryId, name: query, media_type: ['radio'], limit: 5 }, return_response: true,
+  });
+  const list = (res && res.response && res.response.radio) || [];
+  const want = query.toLowerCase();
+  const hit = list.find((r) => String(r.name || '').toLowerCase() === want) || list[0];
+  return hit ? hit.uri : null;
+}
+
+async function maSearch(hass, entryId, name, limit = 8) {
+  const res = await hass.callWS({
+    type: 'call_service', domain: 'music_assistant', service: 'search',
+    service_data: { config_entry_id: entryId, name, limit }, return_response: true,
+  });
+  return searchSections(res && res.response);
+}
+
+const TAB_TYPE = { radio: 'radio', playlists: 'playlist', albums: 'album', artists: 'artist', tracks: 'track' };
+
+// --- element ------------------------------------------------------------------------------
+
+const STYLE = `
+  :host { display:block; font-size: var(--media-hub-font-size, 16.5px); --mh-accent: var(--primary-color, #5b6cf0); }
+  ha-card { overflow:hidden; position:relative; }
+  button { font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer; }
+  ha-icon { --mdc-icon-size: 20px; display:inline-flex; }
+
+  /* The whole card is dark, like a music app: the cover fills the left half and fades into it. */
+  ha-card { background: radial-gradient(120% 140% at 85% 110%, color-mix(in srgb, var(--mh-accent) 14%, rgba(20,18,28,.72)) 0%, rgba(20,18,28,.78) 55%) !important;
+            -webkit-backdrop-filter: blur(22px) saturate(1.4); backdrop-filter: blur(22px) saturate(1.4);
+            container-type: inline-size; isolation:isolate; color:#fff; --primary-text-color:#fff; --secondary-text-color: rgba(255,255,255,.6); --divider-color: rgba(255,255,255,.08); }
+  .hero, .speakers, .alert-host, .browse { position:relative; z-index:1; }
+  .hero { min-height:156px; }
+  /* the cover's colours, blurred, under the whole card */
+  .bg { position:absolute; inset:-60px; z-index:0; background: center/cover no-repeat; filter: blur(60px) saturate(1.6); opacity:.2; pointer-events:none; }
+  /* the cover: a dimmed square in the top-left corner, fading out to the right and to the bottom */
+  ha-card { --art: min(54cqw, 240px); }
+  .art { position:absolute; left:0; top:0; width:var(--art); height:var(--art); z-index:0; background: center/cover no-repeat; pointer-events:none;
+         filter: brightness(.72) saturate(1.1);
+         -webkit-mask-image: radial-gradient(135% 135% at 0 0, #000 38%, rgba(0,0,0,.55) 58%, transparent 78%);
+         mask-image: radial-gradient(135% 135% at 0 0, #000 38%, rgba(0,0,0,.55) 58%, transparent 78%);
+         display:flex; align-items:center; justify-content:center; color: rgba(255,255,255,.9); }
+  /* no cover: just the icon, muted, on the card itself */
+  .art.empty { filter:none; background:none; }
+  .art.empty ha-icon { color: rgba(255,255,255,.55); filter:none; }
+  :host([data-idle]) .controls .prev, :host([data-idle]) .controls .next, :host([data-idle]) .controls .toggle,
+  :host([data-idle]) .controls .play, :host([data-idle]) .progress { display:none; }
+  .controls .start { display:none; }
+  :host([data-idle]) .controls .start { display:inline-flex; align-items:center; gap:8px; width:auto; height:44px; padding:0 20px 0 14px; border-radius:22px; font-weight:600; font-size:.92em;
+    color:#fff; background: color-mix(in srgb, var(--mh-accent) 80%, #000); box-shadow: 0 2px 8px rgba(0,0,0,.25);
+    max-width:100%; overflow:hidden; }
+  :host([data-idle]) .start span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  :host([data-idle]) .start ha-icon { --mdc-icon-size:22px; flex:none; }
+  :host([data-idle]) .start:hover { filter: brightness(1.08); }
+  :host([data-idle]) .start:active { transform: scale(.96); }
+  :host([data-idle]) .controls { margin-top:auto; padding-top:10px; }
+  :host([data-idle]) .volume { opacity:.6; }
+  .art ha-icon { --mdc-icon-size: calc(var(--art) * .28); margin: 0 38% 34% 0; opacity:.85; filter: drop-shadow(0 6px 18px rgba(0,0,0,.45)); }
+  .side { position:relative; margin-left:calc(var(--art) * .58); padding:12px 16px 8px 10px; display:flex; flex-direction:column; min-height:156px; box-sizing:border-box; }
+  .top { display:flex; align-items:flex-start; gap:6px; }
+  .meta { flex:1; min-width:0; }
+  .title { font-size:1.4em; font-weight:700; letter-spacing:-.025em; line-height:1.1; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .sub { font-size:1.02em; color: rgba(255,255,255,.6); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:5px; }
+  .album:not(:empty)::before { content:' · '; }
+  .hint { font-size:.88em; color: rgba(255,255,255,.55); margin-top:5px; }
+  .hint:empty { display:none; }
+  .icons { display:flex; gap:2px; flex:none; margin-top:-4px; }
+  .icons button { width:34px; height:34px; border-radius:50%; display:flex; align-items:center; justify-content:center; color: rgba(255,255,255,.85); position:relative; }
+  .icons button:hover { background: rgba(255,255,255,.1); }
+  .icons ha-icon { --mdc-icon-size:21px; }
+  .speaker-btn .count { min-width:16px; height:16px; border-radius:8px; background: var(--mh-accent); color:#fff;
+                        font-size:.6em; font-weight:700; display:flex; align-items:center; justify-content:center; padding:0 3px; box-sizing:border-box; }
+  .speaker-btn .count:empty { display:none; }
+  .icons .speaker-btn { width:auto; padding:0 10px 0 8px; gap:5px; border-radius:17px; background: rgba(255,255,255,.1); font-size:.8em; }
+  .icons .speaker-btn:hover, .icons .speaker-btn.open { background: rgba(255,255,255,.2); }
+  .speaker-btn .sn { max-width:110px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .speaker-btn .count { position:static; margin-left:-1px; }
+  .speaker-btn .chev { display:none; }
+  .eq { display:none; }
+
+
+  .progress { display:flex; flex-wrap:wrap; align-items:center; margin-top:auto; padding-top:8px; font-size:.82em; font-variant-numeric: tabular-nums; }
+  .progress .bar { flex: 1 0 100%; order:0; }
+  .progress .times { display:flex; justify-content:space-between; flex: 1 0 100%; order:1; margin-top:4px; color: rgba(255,255,255,.75); }
+  .bar { position:relative; height:5px; border-radius:3px; background: rgba(255,255,255,.18); cursor:pointer; touch-action:none; }
+  .bar::before { content:''; position:absolute; inset:-9px 0; }
+  .bar .fill { position:absolute; left:0; top:0; bottom:0; border-radius:3px; width:0;
+               background: linear-gradient(90deg, color-mix(in srgb, var(--mh-accent) 70%, #fff), var(--mh-accent)); }
+  .bar .knob { position:absolute; top:50%; width:16px; height:16px; margin:-8px 0 0 -8px; border-radius:50%; background:#fff; left:0;
+               box-shadow: 0 1px 4px rgba(0,0,0,.4); }
+  .bar.static { cursor:default; }
+  .bar.static .knob { display:none; }
+  .progress.is-live .bar, .progress.is-live .times { display:none; }
+
+  .controls { display:flex; align-items:center; justify-content:center; gap:clamp(4px, 3cqw, 20px); margin-top:4px; }
+  .controls button { flex:none; width:36px; height:36px; border-radius:50%; display:flex; align-items:center; justify-content:center; transition: background .15s, transform .1s; }
+  .controls button:hover { background: rgba(255,255,255,.1); }
+  .controls button:active { transform: scale(.92); }
+  .controls button[hidden] { display:none; }
+  .controls .prev ha-icon, .controls .next ha-icon { --mdc-icon-size:28px; }
+  .controls .play { width:48px; height:48px; color:#fff;
+                    background: color-mix(in srgb, var(--mh-accent) 80%, #000); box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+  .controls .play:hover { filter: brightness(1.1); background: color-mix(in srgb, var(--mh-accent) 80%, #000); }
+  .controls .play ha-icon { --mdc-icon-size:26px; }
+
+  .volume { display:flex; align-items:center; gap:10px; margin: 2px auto 0; width: min(100%, 360px); }
+  .volume button { width:32px; height:32px; border-radius:50%; display:flex; align-items:center; justify-content:center; flex:none; }
+  .volume button:hover { background: rgba(255,255,255,.1); }
+  .volume ha-icon { --mdc-icon-size:22px; }
+  .volume .pct { display:none; }
+  .toggle { opacity:.8; position:relative; }
+  .toggle.on { opacity:1; color: var(--mh-accent); }
+  .toggle.on::after { content:''; position:absolute; bottom:4px; left:50%; width:4px; height:4px; margin-left:-2px; border-radius:50%; background: currentColor; }
+  .toggle ha-icon { --mdc-icon-size:24px; }
+  input[type=range] { -webkit-appearance:none; appearance:none; flex:1; min-width:0; height:5px; border-radius:3px; margin:0; cursor:pointer;
+        background: linear-gradient(to right, var(--fill, var(--mh-accent)) var(--v, 0%), var(--rest, rgba(255,255,255,.18)) var(--v, 0%)); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:18px; height:18px; border-radius:50%; background:#fff; box-shadow: 0 2px 6px rgba(0,0,0,.45); }
+  input[type=range]::-moz-range-thumb { width:18px; height:18px; border:0; border-radius:50%; background:#fff; }
+
+  /* narrow cards: same layout, smaller controls */
+  @container (max-width: 460px) {
+    .side { margin-left:calc(var(--art) * .46); padding:12px 12px 8px 6px; }
+    .title { font-size:1.3em; }
+    .sub { font-size:.9em; }
+    .controls { gap:2px; }
+    .controls button { width:32px; height:32px; }
+    .controls .prev ha-icon, .controls .next ha-icon { --mdc-icon-size:24px; }
+    .controls .play { width:44px; height:44px; margin:0 4px; }
+    .controls .play ha-icon { --mdc-icon-size:24px; }
+    .toggle ha-icon { --mdc-icon-size:20px; }
+    .icons button { width:30px; height:30px; }
+    .speaker-btn .sn { max-width:64px; }
+  }
+
+
+  /* speakers */
+  .speakers { display:none; padding:4px 8px 6px; margin: 0 10px; border-radius:16px; background: rgba(20,18,28,.55); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+  :host([data-speakers]) .speakers { display:block; }
+  .sp { display:grid; grid-template-columns: 32px 1fr auto; grid-template-areas: "ic name act" "ic vol vol"; column-gap:10px; row-gap:0;
+        align-items:center; padding:6px; border-radius:12px; cursor:pointer; }
+  .sp:hover { background: rgba(127,127,127,.08); }
+  .sp.current { background: color-mix(in srgb, var(--mh-accent) 14%, transparent); }
+  .sp .ic { grid-area:ic; width:32px; height:32px; border-radius:10px; display:flex; align-items:center; justify-content:center;
+            background: rgba(127,127,127,.14); color: var(--secondary-text-color, #9aa3ad); }
+  .sp .ic ha-icon { --mdc-icon-size:18px; }
+  .sp.playing .ic { color: var(--mh-accent); }
+  .sp.current .ic { background: color-mix(in srgb, var(--mh-accent) 25%, transparent); color: var(--mh-accent); }
+  .sp .nm { grid-area:name; min-width:0; display:flex; align-items:baseline; gap:8px; }
+  .sp .nm b { font-weight:500; font-size:.84em; white-space:nowrap; }
+  .sp .nm small { font-size:.7em; color: var(--secondary-text-color, #9aa3ad); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .sp .link { grid-area:act; display:flex; align-items:center; gap:4px; font-size:.7em; padding:3px 8px; border-radius:999px;
+              border:1px solid var(--divider-color, rgba(127,127,127,.3)); color: var(--secondary-text-color, #9aa3ad); }
+  .sp .link ha-icon { --mdc-icon-size:14px; }
+  .sp .link.on { background: var(--mh-accent); border-color: var(--mh-accent); color:#fff; }
+  .sp .link[disabled] { opacity:.35; cursor:not-allowed; }
+  .sp .link.busy { opacity:.5; pointer-events:none; }
+  .sp .vol { grid-area:vol; display:flex; align-items:center; gap:8px; height:18px; }
+  .sp .vol input { --fill: var(--mh-accent); --rest: rgba(127,127,127,.25); height:3px; }
+  .sp .vol span { width:30px; text-align:right; font-size:.66em; color: var(--secondary-text-color, #9aa3ad); font-variant-numeric: tabular-nums; }
+  .sp.unavailable { opacity:.45; pointer-events:none; }
+
+  /* alert */
+  .alert { margin:8px 10px 0; padding:8px 10px; border-radius:12px; font-size:.78em; line-height:1.35;
+           background: rgba(229,57,53,.12); border:1px solid rgba(229,57,53,.35); display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+  .alert span { flex:1 1 200px; }
+  .alert button { font-size:.74em; padding:4px 9px; border-radius:12px; background: rgba(127,127,127,.18); }
+  .alert button.primary { background: var(--mh-accent); color:#fff; }
+
+  /* browse: tabs as quiet text, covers as large pills */
+  .browse { padding:2px 14px 12px; }
+  .tabbar { display:flex; gap:2px; align-items:center; margin-bottom:6px; }
+  .tabs { display:flex; gap:2px; overflow-x:auto; scrollbar-width:none; flex:1; min-width:0;
+          -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent); padding-right:16px; }
+  .tabs::-webkit-scrollbar { display:none; }
+  .tab { display:flex; align-items:center; gap:5px; flex:none; height:30px; padding:0 11px; border-radius:999px; font-size:.82em;
+         color: rgba(255,255,255,.55); transition: background .15s, color .15s; }
+  .tab ha-icon { --mdc-icon-size:16px; }
+  .tab:hover { color:#fff; background: rgba(255,255,255,.06); }
+  .tab.on { color:#fff; background: rgba(255,255,255,.1); }
+  .tab.icon { padding:0; width:30px; justify-content:center; }
+  .pane { min-height:64px; }
+  .grid { display:flex; gap:8px; overflow-x:auto; scrollbar-width:none; padding: 2px 0 4px; scroll-snap-type:x proximity; }
+  .grid::-webkit-scrollbar { display:none; }
+  .tile { flex:none; display:flex; align-items:center; gap:10px; height:44px; max-width:220px; padding:4px 14px 4px 4px; border-radius:12px;
+          background: rgba(20,18,28,.35); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+          color:#fff; text-align:left; scroll-snap-align:start; transition: background .15s; border:1px solid rgba(255,255,255,.06); }
+  .tile:hover { background: rgba(255,255,255,.1); }
+  .tile .cover { position:relative; width:36px; height:36px; flex:none; border-radius:9px; background:#2a2635 center/cover no-repeat;
+         display:flex; align-items:center; justify-content:center; color:#fff; box-shadow: 0 4px 12px rgba(0,0,0,.35); }
+  .tile .cover ha-icon { --mdc-icon-size:19px; }
+  .tile.round .cover { border-radius:50%; }
+  .tile .cover.plain { background: linear-gradient(135deg, color-mix(in srgb, var(--mh-accent) 35%, #2a2635), #221f2c); }
+  .tile .txt { min-width:0; }
+  .tile .tn { font-size:.88em; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tile .ts { font-size:.7em; color: rgba(255,255,255,.55); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:1px; }
+  .tile .badge { display:none; color:#fff; margin-left:6px; }
+  .tile .badge ha-icon { --mdc-icon-size:18px; }
+  .tile.on, .tile.starting { background: color-mix(in srgb, var(--mh-accent) 18%, rgba(20,18,28,.35));
+          border-color: color-mix(in srgb, var(--mh-accent) 50%, transparent); }
+  .tile.on .badge, .tile.starting .badge { display:inline-flex; }
+  .tile.starting .cover { animation: pulse 1s ease-in-out infinite; }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 3px var(--mh-accent); } }
+  .skeleton { width:170px; }
+  .skeleton .cover { background: linear-gradient(90deg, rgba(255,255,255,.06), rgba(255,255,255,.12), rgba(255,255,255,.06)); background-size:200% 100%;
+         animation: shimmer 1.2s linear infinite; box-shadow:none; }
+  .skeleton .tn { height:9px; width:80px; border-radius:4px; background: rgba(255,255,255,.1); }
+  .rows { display:flex; flex-direction:column; }
+  .row { display:flex; align-items:center; gap:10px; padding:4px; border-radius:8px; text-align:left; color: var(--primary-text-color); }
+  .row:hover { background: rgba(127,127,127,.1); }
+  .row .rc { width:34px; height:34px; border-radius:6px; flex:none; background:#2b333e center/cover no-repeat; display:flex; align-items:center; justify-content:center; color:rgba(255,255,255,.6); }
+  .row .rm { flex:1; min-width:0; }
+  .row .rm b { display:block; font-weight:500; font-size:.8em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .row .rm small { display:block; font-size:.7em; color: var(--secondary-text-color, #9aa3ad); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .row > ha-icon { opacity:.5; --mdc-icon-size:18px; }
+  .row.starting { background: color-mix(in srgb, var(--mh-accent) 16%, transparent); }
+  .section-label { font-size:.64em; letter-spacing:.08em; text-transform:uppercase; color: var(--secondary-text-color, #9aa3ad); margin:8px 2px 5px; }
+  .section-label:first-child { margin-top:0; }
+  .search { display:flex; align-items:center; gap:6px; padding:0 10px; height:32px; border-radius:10px; background: rgba(127,127,127,.1); margin-bottom:6px; }
+  .search input { flex:1; min-width:0; border:0; outline:0; background:none; color: var(--primary-text-color); font:inherit; font-size:.82em; }
+  .search ha-icon { opacity:.6; --mdc-icon-size:17px; }
+  .results { max-height:260px; overflow-y:auto; }
+  .msg { color: var(--secondary-text-color, #9aa3ad); font-size:.78em; padding:10px 4px; text-align:center; }
+  @keyframes shimmer { to { background-position: -200% 0; } }
+  @media (prefers-reduced-motion: reduce) { * { animation:none !important; transition:none !important; } }
+`;
+
+const css = (v) => String(v).replace(/["\\]/g, '\\$&');
+// For element.style.cssText …
+const bgCss = (url) => (url ? `background-image:url("${css(url)}")` : '');
+// … and for a style="" attribute in markup.
+const bgImage = (url) => escapeHtml(bgCss(url));
+
+if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card')) {
+  class MediaHubCard extends HTMLElement {
+    static getStubConfig(hass) {
+      const players = Object.keys((hass && hass.states) || {}).filter((id) => id.startsWith('media_player.'));
+      return {
+        entities: players.slice(0, 3),
+        stations: [{ name: 'Radio', url: 'https://example.com/stream.mp3' }],
+      };
+    }
+
+    constructor() {
+      super();
+      this.attachShadow({ mode: 'open' });
+      this._picked = null;
+      this._tab = null;
+      this._lists = {};
+      this._search = { query: '', loading: false, sections: [], error: null };
+      this._dragging = null;
+    }
+
+    setConfig(config) {
+      if (!config) throw new Error('Brak konfiguracji');
+      const speakers = normalizeSpeakers(config);
+      if (!speakers.length) throw new Error('Podaj co najmniej jeden media_player w `entities`');
+      this._config = config;
+      this._speakers = speakers;
+      this._stations = normalizeStations(config.stations);
+      this._picked = config.default || null;
+      this._lists = {};
+      this._tab = null;
+      this.shadowRoot.innerHTML = '';
+      if (this._hass) this._render();
+    }
+
+    set hass(hass) {
+      const first = !this._hass;
+      this._hass = hass;
+      if (!this._config) return;
+      if (!this.shadowRoot.firstChild) this._render();
+      else this._update();
+      if (first) this._detectMa();
+    }
+
+    get hass() {
+      return this._hass;
+    }
+
+    getCardSize() {
+      return 4;
+    }
+
+    getGridOptions() {
+      return { columns: 12, min_columns: 6, rows: 'auto' };
+    }
+
+    connectedCallback() {
+      clearInterval(this._timer);
+      this._timer = setInterval(() => this._tick(), 1000);
+    }
+
+    disconnectedCallback() {
+      clearInterval(this._timer);
+    }
+
+    get _entity() {
+      return pickSpeaker(this._hass, this._speakers, this._picked);
+    }
+
+    get _stateObj() {
+      return this._hass.states[this._entity];
+    }
+
+    // The queue's owner: playback controls go to the group leader.
+    get _target() {
+      return leaderOf(this._hass, this._entity);
+    }
+
+    async _detectMa() {
+      if (this._config.music_assistant === false) {
+        this._ma = null;
+        return this._renderTabs();
+      }
+      try {
+        this._ma = this._config.ma_config_entry_id || (await findMaEntryId(this._hass));
+      } catch (err) {
+        this._ma = null;
+      }
+      this._renderTabs();
+    }
+
+    // --- render ---
+
+    _render() {
+      this.shadowRoot.innerHTML = `
+        <style>${STYLE}</style>
+        <ha-card>
+          <div class="bg"></div>
+          <div class="art empty"><ha-icon icon="mdi:music-note"></ha-icon></div>
+          <div class="hero">
+            <div class="side">
+              <div class="top">
+                <div class="meta">
+                  <div class="title"></div>
+                  <div class="sub"><span class="artist"></span><span class="album"></span></div>
+                  <div class="hint"></div>
+                </div>
+                <div class="icons">
+                  <button class="speaker-btn" aria-expanded="false" title="Głośniki"><ha-icon icon="mdi:speaker-multiple"></ha-icon><span class="sn"></span><span class="count"></span></button>
+                  <button class="more" title="Więcej"><ha-icon icon="mdi:dots-vertical"></ha-icon></button>
+                </div>
+              </div>
+              <div class="progress">
+                <div class="bar"><div class="fill"></div><div class="knob"></div></div>
+                <span class="times"><span class="pos">0:00</span><span class="dur"></span></span>
+              </div>
+              <div class="controls">
+                <button class="toggle shuffle" title="Losowo"><ha-icon icon="mdi:shuffle-variant"></ha-icon></button>
+                <button class="prev" title="Poprzedni"><ha-icon icon="mdi:skip-previous"></ha-icon></button>
+                <button class="play" title="Odtwórz / pauza"><ha-icon icon="mdi:play"></ha-icon></button>
+                <button class="next" title="Następny"><ha-icon icon="mdi:skip-next"></ha-icon></button>
+                <button class="toggle repeat" title="Powtarzaj"><ha-icon icon="mdi:repeat"></ha-icon></button>
+                <button class="start"><ha-icon icon="mdi:play"></ha-icon><span></span></button>
+              </div>
+              <div class="volume">
+                <button class="mute" title="Wycisz"><ha-icon icon="mdi:volume-high"></ha-icon></button>
+                <input class="vol" type="range" min="0" max="1" step="0.01" aria-label="Głośność">
+                <span class="pct"></span>
+              </div>
+            </div>
+          </div>
+          <div class="speakers"></div>
+          <div class="alert-host"></div>
+          <div class="browse"${this._config.browse === false ? ' hidden' : ''}>
+            <div class="tabbar"><div class="tabs"></div><div class="tab-end"></div></div>
+            <div class="pane"></div>
+          </div>
+        </ha-card>`;
+      this._bind();
+      this._update();
+      this._renderTabs();
+    }
+
+    _bind() {
+      const $ = (s) => this.shadowRoot.querySelector(s);
+      $('.speaker-btn').addEventListener('click', () => {
+        const open = !this.hasAttribute('data-speakers');
+        this.toggleAttribute('data-speakers', open);
+        $('.speaker-btn').setAttribute('aria-expanded', String(open));
+        $('.speaker-btn').classList.toggle('open', open);
+        this._speakersKey = null;
+        this._renderSpeakers();
+      });
+      const media = (service, data = {}) => this._call('media_player', service, data, { entity_id: this._target });
+      $('.play').addEventListener('click', () => {
+        const st = this._hass.states[this._target];
+        if (!st || !ACTIVE.includes(st.state)) {
+          // Nothing queued: start the first station, if there is one.
+          if (this._stations.length && (!st || !st.attributes.media_title)) return this._playStation(0);
+          return media('media_play');
+        }
+        return media(has(st, F.PAUSE) || st.state !== 'playing' ? 'media_play_pause' : 'media_stop');
+      });
+      $('.start').addEventListener('click', () => $('.play').click());
+      $('.prev').addEventListener('click', () => media('media_previous_track'));
+      $('.more').addEventListener('click', () => this.dispatchEvent(new CustomEvent('hass-more-info', { detail: { entityId: this._entity }, bubbles: true, composed: true })));
+      $('.next').addEventListener('click', () => media('media_next_track'));
+      $('.shuffle').addEventListener('click', () => media('shuffle_set', { shuffle: !nowPlayingInfo(this._hass.states[this._target]).shuffle }));
+      $('.repeat').addEventListener('click', () => media('repeat_set', { repeat: nextRepeat(nowPlayingInfo(this._hass.states[this._target]).repeat) }));
+      $('.mute').addEventListener('click', () => {
+        const st = this._stateObj;
+        if (has(st, F.VOLUME_MUTE)) this._call('media_player', 'volume_mute', { is_volume_muted: !st.attributes.is_volume_muted }, { entity_id: this._entity });
+        else this._call('media_player', 'volume_set', { volume_level: 0 }, { entity_id: this._entity });
+      });
+      this._bindRange($('.vol'), (v) => this._call('media_player', 'volume_set', { volume_level: v }, { entity_id: this._entity }), $('.pct'));
+      this._bindSeek($('.bar'));
+    }
+
+    _bindRange(input, commit, label) {
+      const paint = () => {
+        input.style.setProperty('--v', `${input.value * 100}%`);
+        if (label) label.textContent = `${Math.round(input.value * 100)}%`;
+      };
+      input.addEventListener('pointerdown', (e) => { e.stopPropagation(); this._dragging = input; });
+      input.addEventListener('click', (e) => e.stopPropagation());
+      input.addEventListener('input', paint);
+      input.addEventListener('change', () => {
+        this._dragging = null;
+        commit(Number(input.value));
+      });
+    }
+
+    _bindSeek(bar) {
+      const at = (e) => {
+        const r = bar.getBoundingClientRect();
+        return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+      };
+      const show = (f) => {
+        bar.querySelector('.fill').style.width = `${f * 100}%`;
+        bar.querySelector('.knob').style.left = `${f * 100}%`;
+        const { duration } = mediaProgress(this._hass.states[this._target]);
+        this.shadowRoot.querySelector('.pos').textContent = formatTime(f * duration);
+      };
+      bar.addEventListener('pointerdown', (e) => {
+        const st = this._hass.states[this._target];
+        if (!has(st, F.SEEK) || !mediaProgress(st).duration) return;
+        bar.setPointerCapture(e.pointerId);
+        bar.classList.add('drag');
+        this._seeking = at(e);
+        show(this._seeking);
+      });
+      bar.addEventListener('pointermove', (e) => {
+        if (this._seeking == null) return;
+        this._seeking = at(e);
+        show(this._seeking);
+      });
+      const end = () => {
+        if (this._seeking == null) return;
+        const { duration } = mediaProgress(this._hass.states[this._target]);
+        const pos = Math.round(this._seeking * duration);
+        this._seeking = null;
+        bar.classList.remove('drag');
+        this._call('media_player', 'media_seek', { seek_position: pos }, { entity_id: this._target });
+      };
+      bar.addEventListener('pointerup', end);
+      bar.addEventListener('pointercancel', end);
+    }
+
+    _update() {
+      const root = this.shadowRoot;
+      if (!root.querySelector('.hero')) return;
+      const $ = (s) => root.querySelector(s);
+      const entity = this._entity;
+      const self = this._hass.states[entity];
+      const lead = this._hass.states[this._target] || self;
+      const np = nowPlayingInfo(lead);
+      this.toggleAttribute('data-playing', np.playing);
+      const idle = !!self && self.state !== 'unavailable' && !np.active;
+      this.toggleAttribute('data-idle', idle);
+      const who = speakerName(this._hass, this._speakers, entity);
+
+      $('.title').innerHTML = idle ? escapeHtml(this._config.idle_title || 'Co gramy?')
+        : `<span class="eq"><i></i><i></i><i></i></span>${escapeHtml(np.title)}`;
+      $('.artist').textContent = np.artist;
+      $('.album').textContent = np.album;
+      $('.hint').textContent = !self ? 'Głośnik niedostępny'
+        : self.state === 'unavailable' ? 'Głośnik niedostępny'
+          : np.active ? '' : `${who} czeka na muzykę`;
+      // Idle: one clear button instead of empty controls.
+      const queued = !!(lead && lead.attributes.media_title);
+      $('.start span').textContent = queued ? 'Graj dalej' : this._stations.length ? `Włącz: ${this._stations[0].name}` : 'Graj';
+      const art = $('.art');
+      if (art.dataset.pic !== String(np.picture)) {
+        art.dataset.pic = String(np.picture);
+        art.style.cssText = bgCss(np.picture);
+        art.classList.toggle('empty', !np.picture);
+        art.querySelector('ha-icon').style.display = np.picture ? 'none' : '';
+        $('.bg').style.cssText = np.picture ? bgCss(np.picture) : 'display:none';
+      }
+      // No cover: a radio for live streams, a note otherwise.
+      const live = np.active && !mediaProgress(lead).duration;
+      art.querySelector('ha-icon').setAttribute('icon', live ? 'mdi:radio' : np.active ? 'mdi:music-note' : 'mdi:music-note-eighth');
+
+      // Speaker button: name, and how many play together.
+      const members = ((self && self.attributes.group_members) || []).filter((m) => this._hass.states[m]);
+      $('.sn').textContent = speakerName(this._hass, this._speakers, entity);
+      $('.count').textContent = members.length > 1 ? `+${members.length - 1}` : '';
+      $('.speaker-btn').style.display = this._speakers.length > 1 || members.length > 1 ? '' : 'none';
+
+      // Controls follow what the player can do; unknown features (0) show everything.
+      const feats = lead && lead.attributes.supported_features;
+      const can = (bit) => !feats || has(lead, bit);
+      $('.prev').hidden = !can(F.PREVIOUS);
+      $('.next').hidden = !can(F.NEXT);
+      $('.shuffle').hidden = !feats || !has(lead, F.SHUFFLE);
+      $('.repeat').hidden = !feats || !has(lead, F.REPEAT);
+      $('.shuffle').classList.toggle('on', np.shuffle);
+      $('.repeat').classList.toggle('on', np.repeat !== 'off');
+      $('.repeat ha-icon').setAttribute('icon', np.repeat === 'one' ? 'mdi:repeat-once' : 'mdi:repeat');
+      const pauseIcon = lead && has(lead, F.PAUSE) ? 'mdi:pause' : 'mdi:stop';
+      $('.play ha-icon').setAttribute('icon', np.playing ? (feats ? pauseIcon : 'mdi:pause') : 'mdi:play');
+
+      // Volume: this speaker.
+      const selfNp = nowPlayingInfo(self);
+      const vol = $('.vol');
+      if (this._dragging !== vol) {
+        vol.value = String(selfNp.volume);
+        vol.style.setProperty('--v', `${selfNp.volume * 100}%`);
+        $('.pct').textContent = `${Math.round(selfNp.volume * 100)}%`;
+      }
+      $('.mute ha-icon').setAttribute('icon', selfNp.muted || selfNp.volume === 0 ? 'mdi:volume-off'
+        : selfNp.volume < 0.34 ? 'mdi:volume-low' : selfNp.volume < 0.67 ? 'mdi:volume-medium' : 'mdi:volume-high');
+      vol.disabled = !!feats && self && !has(self, F.VOLUME_SET);
+
+      this._tick();
+      this._renderSpeakers();
+      this._markActive();
+    }
+
+    _tick() {
+      if (!this._hass || !this._config) return;
+      const root = this.shadowRoot;
+      const bar = root.querySelector('.bar');
+      if (!bar || this._seeking != null) return;
+      const lead = this._hass.states[this._target];
+      const np = nowPlayingInfo(lead);
+      const p = mediaProgress(lead);
+      const progress = root.querySelector('.progress');
+      progress.classList.toggle('is-live', np.active && !p.duration);
+      progress.style.display = np.active ? '' : 'none';
+      bar.classList.toggle('static', !has(lead, F.SEEK));
+      bar.querySelector('.fill').style.width = `${p.pct}%`;
+      bar.querySelector('.knob').style.left = `${p.pct}%`;
+      root.querySelector('.pos').textContent = formatTime(p.position);
+      root.querySelector('.dur').textContent = p.duration ? formatTime(p.duration) : '';
+    }
+
+    _renderSpeakers() {
+      const host = this.shadowRoot.querySelector('.speakers');
+      if (!host || !this.hasAttribute('data-speakers')) return;
+      const hass = this._hass;
+      const current = this._entity;
+      const cur = hass.states[current];
+      const curMembers = (cur && cur.attributes.group_members) || [current];
+      const canGroupCur = has(cur, F.GROUPING);
+      const rows = this._speakers.map((s) => {
+        const st = hass.states[s.entity];
+        const np = nowPlayingInfo(st);
+        const joined = s.entity !== current && (curMembers.includes(s.entity) || ((st && st.attributes.group_members) || []).includes(current));
+        return {
+          entity: s.entity,
+          name: speakerName(hass, this._speakers, s.entity),
+          icon: s.icon || 'mdi:speaker',
+          state: st ? st.state : 'unavailable',
+          sub: !st || st.state === 'unavailable' ? 'Niedostępny'
+            : np.active ? `${np.playing ? 'Gra' : 'Pauza'} · ${np.title}${np.artist ? ' – ' + np.artist : ''}`
+              : st.state === 'off' ? 'Wyłączony' : 'Wolny',
+          volume: np.volume,
+          current: s.entity === current,
+          playing: np.playing,
+          joined,
+          canGroup: canGroupCur && has(st, F.GROUPING) && s.entity !== current,
+        };
+      });
+      const key = JSON.stringify(rows.map(({ volume, ...r }) => r));
+      if (key === this._speakersKey) {
+        rows.forEach((r) => {
+          const input = host.querySelector(`.sp[data-entity="${CSS.escape(r.entity)}"] input`);
+          if (input && this._dragging !== input) {
+            input.value = String(r.volume);
+            input.style.setProperty('--v', `${r.volume * 100}%`);
+            input.nextElementSibling.textContent = `${Math.round(r.volume * 100)}%`;
+          }
+        });
+        return;
+      }
+      this._speakersKey = key;
+      host.innerHTML = rows.map((r) => `
+        <div class="sp ${r.current ? 'current' : ''} ${r.playing ? 'playing' : ''} ${r.state === 'unavailable' ? 'unavailable' : ''}"
+             data-entity="${escapeHtml(r.entity)}" role="button" tabindex="0" aria-pressed="${r.current}">
+          <div class="ic"><ha-icon icon="${escapeHtml(r.icon)}"></ha-icon></div>
+          <div class="nm"><b>${escapeHtml(r.name)}</b><small>${escapeHtml(r.sub)}</small></div>
+          ${r.current ? '' : `<button class="link ${r.joined ? 'on' : ''}" ${r.canGroup ? '' : 'disabled title="Grupowanie niedostępne"'}
+              aria-pressed="${r.joined}" title="${r.joined ? 'Odłącz od grupy' : 'Graj razem'}">
+              <ha-icon icon="${r.joined ? 'mdi:link-variant' : 'mdi:plus'}"></ha-icon>${r.joined ? 'Razem' : 'Dołącz'}</button>`}
+          <div class="vol"><input type="range" min="0" max="1" step="0.01" value="${r.volume}" style="--v:${r.volume * 100}%" aria-label="Głośność ${escapeHtml(r.name)}"><span>${Math.round(r.volume * 100)}%</span></div>
+        </div>`).join('');
+      host.querySelectorAll('.sp').forEach((el) => {
+        const entity = el.dataset.entity;
+        const pick = () => {
+          this._picked = entity;
+          this._speakersKey = null;
+          this._update();
+        };
+        el.addEventListener('click', pick);
+        el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } });
+        const input = el.querySelector('input');
+        this._bindRange(input, (v) => this._call('media_player', 'volume_set', { volume_level: v }, { entity_id: entity }), input.nextElementSibling);
+        const link = el.querySelector('.link');
+        if (link) {
+          link.addEventListener('click', async (e) => {
+            e.stopPropagation();
+            link.classList.add('busy');
+            const ok = link.classList.contains('on')
+              ? await this._call('media_player', 'unjoin', {}, { entity_id: entity })
+              : await this._call('media_player', 'join', { group_members: [entity] }, { entity_id: this._target });
+            link.classList.remove('busy');
+            if (!ok) { this._speakersKey = null; this._renderSpeakers(); }
+          });
+        }
+      });
+    }
+
+    _renderTabs() {
+      const host = this.shadowRoot.querySelector('.tabs');
+      if (!host) return;
+      const tabs = visibleTabs(this._config, { stations: this._stations.length, ma: !!this._ma });
+      const browse = this.shadowRoot.querySelector('.browse');
+      browse.style.display = tabs.length && this._config.browse !== false ? '' : 'none';
+      if (!tabs.includes(this._tab)) this._tab = tabs[0] || null;
+      const bar = this.shadowRoot.querySelector('.tabbar');
+      bar.style.display = tabs.length > 1 ? '' : 'none';
+      // Search is a round button on the right; the other tabs scroll next to it.
+      const btn = (t) => (t === 'search'
+        ? `<button class="tab icon ${t === this._tab ? 'on' : ''}" data-tab="${t}" title="${TABS[t].label}" aria-label="${TABS[t].label}"><ha-icon icon="${TABS[t].icon}"></ha-icon></button>`
+        : `<button class="tab ${t === this._tab ? 'on' : ''}" data-tab="${t}"><ha-icon icon="${TABS[t].icon}"></ha-icon>${TABS[t].label}</button>`);
+      host.innerHTML = tabs.filter((t) => t !== 'search').map(btn).join('');
+      bar.querySelector('.tab-end').innerHTML = tabs.includes('search') ? btn('search') : '';
+      bar.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => {
+        this._tab = b.dataset.tab;
+        bar.querySelectorAll('.tab').forEach((x) => x.classList.toggle('on', x === b));
+        this._renderPane();
+      }));
+      this._renderPane();
+    }
+
+    async _load(tab) {
+      if (this._lists[tab]) return;
+      this._lists[tab] = { loading: true, items: [], error: null };
+      this._renderPane();
+      try {
+        const limit = this._config.limit || 24;
+        this._lists[tab] = { loading: false, items: await maLibrary(this._hass, this._ma, TAB_TYPE[tab], limit), error: null };
+      } catch (err) {
+        console.warn('media-hub-card: get_library failed', err);
+        this._lists[tab] = { loading: false, items: [], error: err };
+      }
+      if (this._tab === tab) this._renderPane();
+    }
+
+    _renderPane() {
+      const pane = this.shadowRoot.querySelector('.pane');
+      if (!pane || !this._tab) return;
+      const tab = this._tab;
+      if (tab === 'search') return this._renderSearch(pane);
+      if (tab === 'radio') return this._renderRadio(pane);
+      if (!this._ma) { pane.innerHTML = ''; return; }
+      if (!this._lists[tab]) { this._load(tab); return; }
+      const list = this._lists[tab];
+      if (list.loading) pane.innerHTML = this._skeleton();
+      else if (list.error) pane.innerHTML = '<div class="msg">Nie udało się pobrać biblioteki Music Assistant.</div>';
+      else if (!list.items.length) pane.innerHTML = '<div class="msg">Pusto – nic tu jeszcze nie ma.</div>';
+      else {
+        pane.innerHTML = tab === 'tracks' ? this._rowsHtml(list.items) : this._tilesHtml(list.items);
+        this._bindItems(pane, list.items);
+      }
+      this._markActive();
+    }
+
+    _skeleton() {
+      return `<div class="grid">${'<div class="tile skeleton"><div class="cover"></div><div class="tn"></div></div>'.repeat(4)}</div>`;
+    }
+
+    _renderRadio(pane) {
+      const ma = this._ma && this._config.ma_radio !== false;
+      if (ma && !this._lists.radio) this._load('radio');
+      const fromMa = (ma && this._lists.radio && this._lists.radio.items) || [];
+      const stationTiles = this._stations.map((s, i) => `
+        <button class="tile station" data-station="${i}" title="${escapeHtml(s.name)}">
+          <div class="cover ${s.image || s.colors ? '' : 'plain'}" style="${s.image ? bgImage(safeImageUrl(s.image)) : s.colors ? `background:${escapeHtml(s.colors[0])}` : ''}">
+            ${s.image ? '' : `<ha-icon icon="${escapeHtml(s.icon)}"></ha-icon>`}
+          </div>
+          <div class="txt"><div class="tn">${escapeHtml(s.name)}</div></div>
+          <span class="badge"><ha-icon icon="mdi:play"></ha-icon></span>
+        </button>`).join('');
+      // One row: own stations first, then the ones from Music Assistant.
+      let html = stationTiles || fromMa.length ? `<div class="grid">${stationTiles}${this._tilesHtml(fromMa, 0, false)}</div>` : '';
+      if (!html) html = this._lists.radio && this._lists.radio.loading ? this._skeleton() : '<div class="msg">Dodaj stacje w konfiguracji karty (`stations`).</div>';
+      pane.innerHTML = html;
+      pane.querySelectorAll('.station').forEach((b) => b.addEventListener('click', () => {
+        this._starting(b);
+        this._playStation(Number(b.dataset.station));
+      }));
+      this._bindItems(pane, fromMa);
+      this._markActive();
+    }
+
+    _tilesHtml(items, offset = 0, wrap = true) {
+      const tiles = items.map((it, i) => `
+        <button class="tile ${it.type === 'artist' ? 'round' : ''}" data-item="${i + offset}" title="${escapeHtml(it.name)}">
+          <div class="cover" style="${bgImage(safeImageUrl(it.image))}">
+            ${it.image ? '' : `<ha-icon icon="${{ playlist: 'mdi:playlist-music', album: 'mdi:album', artist: 'mdi:account-music', radio: 'mdi:radio', track: 'mdi:music-note' }[it.type] || 'mdi:music'}"></ha-icon>`}
+          </div>
+          <div class="txt"><div class="tn">${escapeHtml(it.name)}</div>${it.subtitle ? `<div class="ts">${escapeHtml(it.subtitle)}</div>` : ''}</div>
+          <span class="badge"><ha-icon icon="mdi:equalizer"></ha-icon></span>
+        </button>`).join('');
+      return wrap ? `<div class="grid">${tiles}</div>` : tiles;
+    }
+
+    _rowsHtml(items, offset = 0) {
+      return `<div class="rows">${items.map((it, i) => `
+        <button class="row" data-item="${i + offset}">
+          <div class="rc" style="${bgImage(safeImageUrl(it.image))}">${it.image ? '' : '<ha-icon icon="mdi:music-note"></ha-icon>'}</div>
+          <div class="rm"><b>${escapeHtml(it.name)}</b>${it.subtitle ? `<small>${escapeHtml(it.subtitle)}</small>` : ''}</div>
+          <ha-icon icon="mdi:play-circle-outline"></ha-icon>
+        </button>`).join('')}</div>`;
+    }
+
+    _bindItems(root, items) {
+      root.querySelectorAll('[data-item]').forEach((b) => b.addEventListener('click', () => {
+        const item = items[Number(b.dataset.item)];
+        if (!item) return;
+        this._starting(b);
+        const [d, s, data, target] = playItemCall(item, this._target);
+        this._stopOthers().then(() => this._call(d, s, data, target)).then((ok) => { if (!ok) b.classList.remove('starting'); });
+      }));
+    }
+
+    _starting(el) {
+      this.shadowRoot.querySelectorAll('.starting').forEach((x) => x.classList.remove('starting'));
+      el.classList.add('starting');
+      clearTimeout(this._startTimer);
+      this._startTimer = setTimeout(() => el.classList.remove('starting'), 6000);
+    }
+
+    // Highlight the station that is on air.
+    _markActive() {
+      const idx = activeStationIndex(this._stations, this._hass.states[this._target]);
+      this.shadowRoot.querySelectorAll('.station').forEach((b) => {
+        const on = Number(b.dataset.station) === idx;
+        b.classList.toggle('on', on);
+        if (on) b.classList.remove('starting');
+        const icon = b.querySelector('.badge ha-icon');
+        if (icon) icon.setAttribute('icon', on && nowPlayingInfo(this._hass.states[this._target]).playing ? 'mdi:equalizer' : 'mdi:play');
+      });
+    }
+
+    // One thing at a time: stop the other speakers (and `stop_also` players) that play
+    // something else, so a station here does not run next to Spotify there.
+    async _stopOthers() {
+      if (this._config.single_stream === false) return;
+      const ids = stopTargets(this._hass, this._target, this._speakers, this._config.stop_also);
+      for (const id of ids) await this._call('media_player', 'media_stop', {}, { entity_id: id });
+    }
+
+    async _playStation(i) {
+      const station = this._stations[i];
+      if (!station) return false;
+      await this._stopOthers();
+      if (station.kind === 'search') {
+        // Music Assistant finds the station by name (TuneIn, Radio Browser…) and plays it here.
+        try {
+          const uri = await maRadioUri(this._hass, this._ma, station.query);
+          if (!uri) throw new Error(`Music Assistant nie znalazł stacji „${station.query}”`);
+          return this._call('music_assistant', 'play_media', { media_id: uri, media_type: 'radio', enqueue: 'replace' }, { entity_id: this._target });
+        } catch (err) {
+          this._setAlert({ kind: 'generic', text: (err && err.message) || String(err), retry: () => this._playStation(i) });
+          return false;
+        }
+      }
+      for (const [d, s, data, target] of stationCalls(station, this._target)) {
+        if (!(await this._call(d, s, data, target))) return false;
+      }
+      return true;
+    }
+
+    _renderSearch(pane) {
+      if (!pane.querySelector('.search')) {
+        pane.innerHTML = `<label class="search"><ha-icon icon="mdi:magnify"></ha-icon>
+            <input type="search" placeholder="Utwór, album, wykonawca, stacja…" aria-label="Szukaj"></label>
+          <div class="results"></div>`;
+        const input = pane.querySelector('input');
+        input.value = this._search.query;
+        input.addEventListener('input', () => {
+          clearTimeout(this._searchTimer);
+          this._searchTimer = setTimeout(() => this._runSearch(input.value.trim()), 400);
+        });
+        input.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') { clearTimeout(this._searchTimer); this._runSearch(input.value.trim()); }
+        });
+      }
+      this._renderResults();
+    }
+
+    async _runSearch(query) {
+      if (query === this._search.query && !this._search.error) return;
+      this._search = { query, loading: query.length >= 2, sections: [], error: null };
+      this._renderResults();
+      if (query.length < 2) return;
+      try {
+        const sections = await maSearch(this._hass, this._ma, query, this._config.search_limit || 8);
+        if (this._search.query !== query) return;
+        this._search = { query, loading: false, sections, error: null };
+      } catch (err) {
+        console.warn('media-hub-card: search failed', err);
+        if (this._search.query !== query) return;
+        this._search = { query, loading: false, sections: [], error: err };
+      }
+      this._renderResults();
+    }
+
+    _renderResults() {
+      const host = this.shadowRoot.querySelector('.results');
+      if (!host) return;
+      const s = this._search;
+      if (s.query.length < 2) { host.innerHTML = '<div class="msg">Wpisz co najmniej 2 znaki.</div>'; return; }
+      if (s.loading) { host.innerHTML = this._skeleton(); return; }
+      if (s.error) { host.innerHTML = '<div class="msg">Wyszukiwanie nie powiodło się.</div>'; return; }
+      if (!s.sections.length) { host.innerHTML = `<div class="msg">Nic nie znaleziono dla „${escapeHtml(s.query)}”.</div>`; return; }
+      const all = [];
+      host.innerHTML = s.sections.map((sec) => {
+        const offset = all.length;
+        all.push(...sec.items);
+        return `<div class="section-label">${escapeHtml(sec.label)}</div>${sec.key === 'tracks' ? this._rowsHtml(sec.items, offset) : this._tilesHtml(sec.items, offset)}`;
+      }).join('');
+      this._bindItems(host, all);
+    }
+
+    // --- service calls and errors ---
+
+    async _call(domain, service, data = {}, target) {
+      try {
+        await this._hass.callService(domain, service, data, target, false);
+        this._setAlert(null);
+        return true;
+      } catch (err) {
+        console.warn(`media-hub-card: ${domain}.${service} failed`, err);
+        this._setAlert({ ...friendlyError(err), retry: () => this._call(domain, service, data, target) });
+        return false;
+      }
+    }
+
+    _setAlert(alert) {
+      const host = this.shadowRoot.querySelector('.alert-host');
+      if (!host) return;
+      if (!alert) { host.innerHTML = ''; return; }
+      const others = alert.kind === 'stream_limit'
+        ? this._speakers.filter((s) => s.entity !== this._entity && !((this._stateObj && this._stateObj.attributes.group_members) || []).includes(s.entity)
+          && this._hass.states[s.entity] && this._hass.states[s.entity].state === 'playing')
+        : [];
+      host.innerHTML = `<div class="alert" role="alert"><span>${escapeHtml(alert.text)}</span>
+        ${others.map((o) => `<button class="primary" data-stop="${escapeHtml(o.entity)}">Zatrzymaj: ${escapeHtml(speakerName(this._hass, this._speakers, o.entity))}</button>`).join('')}
+        <button class="x" aria-label="Zamknij">✕</button></div>`;
+      host.querySelector('.x').addEventListener('click', () => this._setAlert(null));
+      host.querySelectorAll('[data-stop]').forEach((b) => b.addEventListener('click', async () => {
+        if (await this._call('media_player', 'media_stop', {}, { entity_id: b.dataset.stop })) alert.retry();
+      }));
+    }
+  }
+
+  customElements.define('media-hub-card', MediaHubCard);
+  window.customCards = window.customCards || [];
+  window.customCards.push({
+    type: 'media-hub-card',
+    name: 'Media Hub – odtwarzacz',
+    description: 'Teraz gra, sterowanie, głośność, wybór i grupowanie głośników, radio, playlisty i wyszukiwarka Music Assistant',
+    preview: true,
+  });
+}

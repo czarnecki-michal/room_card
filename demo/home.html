@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Home cards – demo</title>
+  <style>
+    /* Values of themes/mgla.yaml */
+    html { --primary-color:#5465e8; --home-accent:#5465e8; --home-accent-2:#8a98ff; --home-accent-text:#3443c2; --primary-text-color:#1d2233;
+      --secondary-text-color:#6b7390; --divider-color: rgba(40,50,90,.08); --card-background-color:#f8faff; --ha-card-background: rgba(255,255,255,.52);
+      --ha-card-border-radius: 24px; --ha-card-border-color: rgba(255,255,255,.7);
+      --ha-card-box-shadow: 0 10px 30px rgba(50,60,120,.08), 0 1px 2px rgba(50,60,120,.06); }
+    @media (prefers-color-scheme: dark) { html:not(.light) { --primary-color:#8c9bff; --home-accent:#8c9bff; --home-accent-2:#b3bcff; --home-accent-text:#c6cdff;
+      --primary-text-color:#f3f5fc; --secondary-text-color:#adb4d1; --divider-color: rgba(200,210,255,.12); --card-background-color:#141a30;
+      --ha-card-background: rgba(20,26,48,.8); --ha-card-border-color: rgba(170,185,255,.16); --home-tile: rgba(255,255,255,.07);
+      --ha-card-box-shadow: 0 12px 34px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.05); }
+      html:not(.light) { background: center / cover no-repeat url('../themes/tlo-mgla-ciemne.jpg') fixed !important; } }
+    html { min-height:100%; background: center / cover no-repeat url('../themes/tlo-mgla-jasne.jpg') fixed; }
+    body { margin:0; padding: 28px; font-family: Inter, system-ui, sans-serif; }
+    .page { max-width: 1240px; margin: 0 auto; display:grid; gap: 16px; grid-template-columns: repeat(3, minmax(0,1fr)); }
+    .span2 { grid-column: span 2; } .span3 { grid-column: 1 / -1; }
+    .page > * { min-width:0; }
+    .col { display:flex; flex-direction:column; gap:16px; }
+    @media (max-width: 900px) { .page { grid-template-columns: 1fr; } .span2, .span3 { grid-column: auto; } body { padding: 12px; } }
+  </style>
+  <script type="module">
+    import * as mdi from '../node_modules/@mdi/js/mdi.js';
+    const camel = (name) => 'mdi' + name.replace(/^mdi:/, '').split('-').map((p) => (p[0] || '').toUpperCase() + p.slice(1)).join('');
+    customElements.define('ha-card', class extends HTMLElement {
+      constructor() { super(); this.attachShadow({ mode: 'open' }).innerHTML = `<style>:host { display:block; background: var(--ha-card-background);
+        border: 1px solid var(--ha-card-border-color); border-radius: var(--ha-card-border-radius); box-shadow: var(--ha-card-box-shadow);
+        color: var(--primary-text-color); backdrop-filter: blur(18px); }</style><slot></slot>`; }
+    });
+    customElements.define('ha-icon', class extends HTMLElement {
+      static get observedAttributes() { return ['icon']; }
+      connectedCallback() { this.render(); }
+      attributeChangedCallback() { this.render(); }
+      render() {
+        const path = mdi[camel(this.getAttribute('icon') || '')] || mdi.mdiHelpCircleOutline;
+        this.innerHTML = `<svg viewBox="0 0 24 24" style="width:var(--mdc-icon-size,24px);height:var(--mdc-icon-size,24px);display:block" fill="currentColor"><path d="${path}"/></svg>`;
+        if (this.style.display !== 'none') this.style.display = 'inline-flex';
+      }
+    });
+  </script>
+  <script src="fake-hass.js"></script>
+  <script type="importmap">{ "imports": { "three": "../node_modules/three/build/three.module.js", "three/addons/": "../node_modules/three/examples/jsm/" } }</script>
+  <script type="module" src="../www/floorplan/floorplan-card.js"></script>
+</head>
+<body>
+  <div class="page" id="page"></div>
+  <script type="module">
+    await customElements.whenDefined('home-header-card');
+    const page = document.getElementById('page');
+    const add = (type, config, cls = '', parent = page) => {
+      const el = document.createElement(type);
+      el.setAttribute('data-hass', '');
+      el.setConfig(config);
+      if (cls) el.className = cls;
+      parent.appendChild(el);
+      el.hass = window.fakeHass();
+      return el;
+    };
+    const col = (cls = '') => { const d = document.createElement('div'); d.className = 'col ' + cls; page.appendChild(d); return d; };
+    // The dashboard's home page: weather, player and one section per room.
+    page.style.gridTemplateColumns = window.innerWidth > 900 ? 'repeat(3, minmax(0,1fr))' : '1fr';
+    add('home-weather-card', { entity: 'weather.dom', days: 0 });
+    add('media-hub-card', { entities: [{ entity: 'media_player.salon', name: 'Salon' }, { entity: 'media_player.satellite1', name: 'Sypialnia' }],
+      stations: [{ name: 'Radio Szczecin', script: 'script.radio_szczecin', icon: 'mdi:radio-tower' }, { name: 'TOK FM', url: 'https://radiostream.pl/tuba10-1.mp3', icon: 'mdi:microphone-variant' }] });
+    add('home-room-card', { name: 'Salon', icon: 'mdi:sofa', color: 'teal', temperature: 'sensor.salon_temperatura', humidity: 'sensor.salon_wilgotnosc',
+      lights: [{ entity: 'light.salon', name: 'Sufit' }, 'light.kanapa', 'light.wyspa', { entity: 'light.lampa', subtitle: 'Gniazdko' }, { entity: 'light.led_lustro', name: 'LEDy' }],
+      media: ['media_player.salon'], climate: [{ entity: 'climate.salon', name: 'Grzejnik' }, { entity: 'climate.klima', name: 'Klimatyzacja', icon: 'mdi:air-conditioner' }],
+      vacuum: 'vacuum.robot', devices: [{ entity: 'media_player.tv', name: 'TV', icon: 'mdi:television' }, { entity: 'sensor.zmywarka_operation_state', name: 'Zmywarka', icon: 'mdi:dishwasher' }] });
+    add('home-room-card', { name: 'Sypialnia', icon: 'mdi:bed', color: 'purple', temperature: 'sensor.smartmi_temperature', humidity: 'sensor.smartmi_humidity',
+      lights: [{ entity: 'light.sypialnia', name: 'Lampka' }], climate: [{ entity: 'climate.sypialnia', name: 'Grzejnik' }],
+      devices: [{ entity: 'humidifier.smartmi', name: 'Nawilżacz', icon: 'mdi:air-humidifier' }, { entity: 'fan.klarta', name: 'Oczyszczacz', icon: 'mdi:air-purifier' }] });
+    add('home-room-card', { name: 'Łazienka', icon: 'mdi:shower', color: 'blue', temperature: 'sensor.smartmi_temperature',
+      lights: [{ entity: 'light.sypialnia_typo', name: 'LEDy' }, { entity: 'switch.klarta_light', name: 'Wiatrak', icon: 'mdi:fan', subtitle: 'Wentylacja' }] });
+    // ?all=1: the other home cards (room pages use them).
+    if (new URLSearchParams(location.search).get('all')) {
+      add('home-header-card', { chips: [{ type: 'lights' }, { type: 'media' }, { entity: 'media_player.tv', name: 'TV', icon: 'mdi:television' },
+        { entity: 'sensor.zmywarka_program_finish_time', name: 'Zmywarka', icon: 'mdi:dishwasher' }] }, 'span3');
+      add('home-rooms-card', { rooms: [{ name: 'Salon', icon: 'mdi:sofa', lights: ['light.salon'], vacuum: 'vacuum.robot' }] });
+      add('home-lights-card', { title: 'Światła', entities: ['light.salon', 'light.kanapa', { entity: 'light.sypialnia', name: 'Lampka' }, 'light.wyspa',
+        { entity: 'light.lampa', subtitle: 'Gniazdko' }, 'light.led_lustro'] }, 'span3');
+      add('home-device-card', { entity: 'vacuum.robot', name: 'Odkurzacz' });
+      add('home-device-card', { entity: 'sensor.zmywarka_operation_state', name: 'Zmywarka' });
+    }
+  </script>
+</body>
+</html>

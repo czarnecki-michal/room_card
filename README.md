@@ -103,6 +103,105 @@ entities:
 | `mini_player` | `false` ukrywa mini player |
 | `debug` | pokazuje współrzędne kliknięcia |
 
+## Media Hub – karta odtwarzacza
+
+Ta sama paczka zawiera też osobną kartę `custom:media-hub-card`: odtwarzacz
+dla całego domu. Nie trzeba dodawać nowego zasobu, karta jest w
+`floorplan-card.js`.
+
+- **Teraz gra:** okładka, rozmyte tło w kolorach okładki, tytuł, wykonawca,
+  album, pasek postępu z przewijaniem (albo „NA ŻYWO” dla radia).
+- **Sterowanie:** losowo, wstecz, pauza, dalej, powtarzanie, głośność i
+  wyciszenie. Przyciski, których odtwarzacz nie obsługuje, znikają.
+- **Głośniki:** przycisk z nazwą głośnika rozwija listę. Klik wybiera
+  głośnik, „Dołącz” gra razem z nim (grupa), każdy ma własny suwak głośności.
+- **Co zagrać:** zakładki Radio, Playlisty, Albumy, Wykonawcy i wyszukiwarka.
+  Stacje radiowe podajesz w konfiguracji. Reszta pochodzi z Music Assistant;
+  bez niego zostaje samo radio.
+
+```yaml
+type: custom:media-hub-card
+name: Muzyka
+entities:
+  - entity: media_player.salon
+    name: Salon
+    icon: mdi:sofa
+  - media_player.kuchnia
+stations:
+  - name: TOK FM
+    url: https://radiostream.pl/tuba10-1.mp3   # media_player.play_media
+    icon: mdi:microphone-variant
+  - name: Radio Szczecin
+    search: true                               # Music Assistant szuka stacji po nazwie
+  - name: Moje radio
+    script: script.moje_radio                  # skrypt dostaje zmienną entity_id
+  - name: Radio Paradise
+    uri: library://radio/1                     # pozycja z Music Assistant
+    image: /local/radio/paradise.png
+```
+
+| Opcja | Opis |
+|---|---|
+| `entities` | głośniki (`media_player`): tekst albo `entity`, `name`, `icon` |
+| `stations` | stacje: `name` oraz `url`, `uri`, `search`, `script` albo `service` z `data`; opcjonalnie `icon`, `image`, `color`, `match` (tekst, po którym karta pozna, że stacja gra) |
+| `tabs` | kolejność zakładek: `radio`, `playlists`, `albums`, `artists`, `tracks` (ulubione utwory), `search` |
+| `default` | głośnik pokazywany na start, gdy nic nie gra |
+| `idle_title` | napis, gdy nic nie gra (domyślnie „Co gramy?”) |
+| `name` | podpis w rogu karty |
+| `limit`, `search_limit` | ile pozycji pobierać z biblioteki i wyszukiwarki |
+| `ma_radio` | `false` ukrywa stacje radiowe z Music Assistant |
+| `single_stream` | domyślnie start na jednym głośniku zatrzymuje inne grające; `false` wyłącza |
+| `stop_also` | dodatkowe odtwarzacze do zatrzymania przy starcie (np. ten sam głośnik spoza Music Assistant) |
+| `music_assistant` | `false`: karta nie szuka Music Assistant |
+
+Demo bez Home Assistanta: `demo/player.html`.
+
+## Karty „Home” i motyw „Mgła”
+
+Do nowoczesnego dashboardu paczka zawiera też karty w jednym stylu:
+półprzezroczyste kafelki i jeden akcent (kolor motywu) dla tego, co działa.
+
+| Karta | Co pokazuje |
+|---|---|
+| `custom:home-weather-card` | pogoda teraz, najbliższe godziny i dni z paskami temperatur (`entity: weather.*`; `days: 0` = tylko dziś) |
+| `custom:home-room-card` | cały pokój w jednej karcie: temperatura z wykresem 24 h, kafelki świateł, grzejniki z +/−, urządzenia, odkurzacz |
+| `custom:home-rooms-card` | lista pokoi: co działa, temperatura, przycisk świateł, odkurzacz; klik otwiera stronę pokoju |
+| `custom:home-lights-card` | kafelki świateł: klik włącza, przeciągnięcie paska ściemnia, przytrzymanie otwiera szczegóły |
+| `custom:home-device-card` | pełne sterowanie urządzeniem (zmywarka, odkurzacz, grzejnik, klima, oczyszczacz, nawilżacz) |
+| `custom:home-header-card` | powitanie, zegar i chipy wszystkiego, co teraz działa |
+
+Pokój w `home-room-card` (te same pola przyjmuje lista `rooms` w `home-rooms-card`):
+
+```yaml
+- name: Salon
+  icon: mdi:sofa
+  color: teal                    # kolor pokoju: delikatny odcień karty i ikony
+  temperature: sensor.salon_temperatura
+  humidity: sensor.salon_wilgotnosc
+  lights: [light.salon, light.kanapa]
+  media: [media_player.salon]
+  climate: [climate.grzejnik_salon]   # wiersz z +/−; klik w ikonę włącza/wyłącza
+  devices: [fan.oczyszczacz]          # chipy: klik włącza, przytrzymanie = szczegóły
+  vacuum: vacuum.roborock        # 1. klik pyta, 2. sprząta tylko ten pokój
+  vacuum_segment: 16             # opcjonalnie, gdy nazwy pokoi w Roborock są inne
+  navigation_path: salon
+```
+
+**Motyw:** skopiuj [`themes/mgla.yaml`](themes/mgla.yaml) do
+`/config/themes/`, a obrazy tła [`tlo-mgla-jasne.jpg`](themes/tlo-mgla-jasne.jpg) i
+[`tlo-mgla-ciemne.jpg`](themes/tlo-mgla-ciemne.jpg) do `/config/www/`. Dodaj do `configuration.yaml`:
+
+```yaml
+frontend:
+  themes: !include_dir_merge_named themes
+```
+
+i zrestartuj HA. W widoku dashboardu ustaw `theme: Mgła`. Motyw ma
+wersję jasną i ciemną: HA wybiera ją sam według ustawienia systemu (w profilu
+ustaw tryb „Automatyczny”).
+
+Demo: `demo/home.html` (strona główna), `demo/home.html?all=1` (wszystkie karty).
+
 ## Wskazówki
 
 **Głośnik, który ma milczeć w nocy.** Ustaw przy głośniku `power_entity`, czyli

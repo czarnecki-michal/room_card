@@ -12,6 +12,14 @@ const cover = (a, b) =>
     `<stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient></defs>` +
     `<rect width="100" height="100" fill="url(#g)"/><circle cx="70" cy="34" r="18" fill="rgba(255,255,255,.18)"/></svg>`);
 
+const scene = 'data:image/svg+xml,' + encodeURIComponent(
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1">` +
+  `<stop offset="0" stop-color="#3b2a6b"/><stop offset=".55" stop-color="#e2557a"/><stop offset="1" stop-color="#ffb36b"/></linearGradient></defs>` +
+  `<rect width="100" height="100" fill="url(#s)"/><circle cx="62" cy="58" r="12" fill="#ffd9a0" opacity=".9"/>` +
+  `<path d="M0 78 L22 48 L34 62 L50 36 L68 64 L80 52 L100 74 L100 100 L0 100Z" fill="#2a1f45"/>` +
+  `<path d="M50 36 L44 46 L50 44 L56 47Z M22 48 L18 54 L23 53Z" fill="#f3e8ff" opacity=".85"/>` +
+  `<path d="M0 88 L30 72 L55 84 L78 70 L100 82 L100 100 L0 100Z" fill="#160f28"/></svg>`);
+
 const PLAYLISTS = [
   ['Poranna kawa', cover('#f6a85b', '#c2410c')],
   ['Deep Focus', cover('#38bdf8', '#1e3a8a')],
@@ -25,7 +33,7 @@ let states = {
   'media_player.salon': {
     entity_id: 'media_player.salon', state: 'playing',
     attributes: { friendly_name: 'Głośnik salon', supported_features: 524288 | 4096, group_members: ['media_player.salon'], media_title: 'Strawberry Swing', media_artist: 'Coldplay',
-      entity_picture: cover('#a78bfa', '#be185d'), volume_level: 0.35 },
+      entity_picture: scene, volume_level: 0.35 },
   },
   'media_player.satellite1': {
     entity_id: 'media_player.satellite1', state: 'idle',
@@ -87,6 +95,27 @@ let states = {
     current_temperature: 19.8, temperature: 19, hvac_action: 'idle', hvac_modes: ['off', 'heat'], target_temp_step: 0.5 } },
 };
 
+// Weather and a few more lights for the home dashboard demo (demo/home.html).
+const day = (i) => new Date(Date.now() + i * 86400000).toISOString();
+const hour = (i) => new Date(Date.now() + i * 3600000).toISOString();
+const FORECAST = {
+  daily: [['partlycloudy', 11, 9, 0], ['rainy', 15, 12, 6], ['cloudy', 12, 8, 1], ['pouring', 10, 5, 14], ['sunny', 8, 2, 0], ['partlycloudy', 9, 4, 0]]
+    .map(([condition, temperature, templow, precipitation], i) => ({ datetime: day(i), condition, temperature, templow, precipitation })),
+  hourly: [['sunny', 10], ['sunny', 10], ['partlycloudy', 9], ['partlycloudy', 9], ['partlycloudy', 9], ['rainy', 8, 0.8], ['rainy', 8, 0.8], ['rainy', 8, 0.8], ['cloudy', 7], ['clear-night', 6], ['clear-night', 5], ['clear-night', 5]]
+    .map(([condition, temperature, precipitation = 0], i) => ({ datetime: hour(i), condition, temperature, precipitation })),
+};
+Object.assign(states, {
+  'weather.dom': { entity_id: 'weather.dom', state: 'partlycloudy', attributes: { friendly_name: 'Dom', temperature: 9, humidity: 83,
+    wind_speed: 21, wind_speed_unit: 'km/h', uv_index: 1, pressure: 1012, temperature_unit: '°C' } },
+  'light.kanapa': { entity_id: 'light.kanapa', state: 'on', attributes: { friendly_name: 'Kanapa', supported_color_modes: ['brightness'], color_mode: 'brightness', brightness: 150 } },
+  'light.wyspa': { entity_id: 'light.wyspa', state: 'off', attributes: { friendly_name: 'Wyspa', supported_color_modes: ['brightness'] } },
+  'light.lampa': { entity_id: 'light.lampa', state: 'off', attributes: { friendly_name: 'Lampa', supported_color_modes: ['onoff'], color_mode: 'onoff' } },
+  'light.led_lustro': { entity_id: 'light.led_lustro', state: 'off', attributes: { friendly_name: 'LED lustro', supported_color_modes: ['brightness'] } },
+  'media_player.tv': { entity_id: 'media_player.tv', state: 'on', attributes: { friendly_name: 'TV salon', app_name: 'Netflix' } },
+  'sensor.salon_temperatura': { entity_id: 'sensor.salon_temperatura', state: '21.4', attributes: { unit_of_measurement: '°C', device_class: 'temperature' } },
+  'sensor.salon_wilgotnosc': { entity_id: 'sensor.salon_wilgotnosc', state: '44', attributes: { unit_of_measurement: '%', device_class: 'humidity' } },
+});
+
 const reg = (device, ids, extra = {}) => Object.fromEntries(ids.map((id) => [id, { entity_id: id, device_id: device, ...(extra[id] || {}) }]));
 const ENTITIES = {
   ...reg('dev_klarta', ['fan.klarta', 'sensor.klarta_pm2_5', 'sensor.klarta_filter_life', 'switch.klarta_child_lock', 'switch.klarta_light'],
@@ -104,11 +133,31 @@ const DEVICES = { dev_klarta: { id: 'dev_klarta', name: 'Klarta' }, dev_smartmi:
 function makeHass() {
   return {
     states,
+    user: { name: 'Michał Czarnecki' },
+    connection: {
+      subscribeMessage(cb, msg) {
+        if (msg.type === 'weather/subscribe_forecast') setTimeout(() => cb({ type: msg.forecast_type, forecast: FORECAST[msg.forecast_type] }), 50);
+        return Promise.resolve(() => {});
+      },
+    },
     entities: ENTITIES,
     devices: DEVICES,
     async callWS(msg) {
       window.__wsCalls.push(msg);
       await new Promise((r) => setTimeout(r, 150));
+      if (msg.type === 'history/history_during_period') {
+        // A smooth day of temperature and humidity readings, every 20 minutes.
+        const start = Date.parse(msg.start_time);
+        const out = {};
+        msg.entity_ids.forEach((id, k) => {
+          const base = Number((states[id] && states[id].state) || 20);
+          out[id] = Array.from({ length: 72 }, (_, i) => ({ lu: (start + i * 1200000) / 1000,
+            // a real sensor: a slow wave, plus jitter and 0.1° / 1% steps
+            s: String(Math.round((base + (k ? 6 : 1.2) * Math.sin(i / 9 + k) - (k ? 0 : 0.6) * Math.cos(i / 4)
+              + (k ? 2.5 : 0.35) * Math.sin(i * 7.3) * Math.cos(i * 3.1)) * 10) / 10) }));
+        });
+        return out;
+      }
       if (msg.type === 'config_entries/get') return [{ entry_id: 'ma1', state: 'loaded' }];
       if (msg.type === 'call_service' && msg.service === 'get_library') {
         if (broken === 'ma') throw new Error('Service not found');
@@ -216,7 +265,7 @@ function makeHass() {
 }
 
 function publish() {
-  document.querySelectorAll('floorplan-card').forEach((c) => (c.hass = makeHass()));
+  document.querySelectorAll('floorplan-card, [data-hass]').forEach((c) => (c.hass = makeHass()));
 }
 
 // Simulates periodic state pushes from Home Assistant.
