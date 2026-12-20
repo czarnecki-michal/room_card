@@ -409,7 +409,7 @@ var init_registry = __esm({
 var CARD_VERSION;
 var init_version = __esm({
   "www/floorplan/version.js"() {
-    CARD_VERSION = "0.21.4";
+    CARD_VERSION = "0.22.0";
   }
 });
 
@@ -2288,7 +2288,9 @@ var init_floorplan_card_editor = __esm({
           ${model ? `<label class="opt"><input type="checkbox" class="opt-daylight" ${cfg.daylight === false ? "" : "checked"}>
             \u015Awiat\u0142o wed\u0142ug s\u0142o\u0144ca w 3D (noc: ciemno, \u015Bwiec\u0105 lampy)</label>
           <label class="opt"><input type="checkbox" class="opt-shadows" ${cfg.twin_shadows === false ? "" : "checked"}>
-            Cienie w 3D (wy\u0142\u0105cz na s\u0142abym tablecie)</label>` : ""}
+            Cienie w 3D (wy\u0142\u0105cz na s\u0142abym tablecie)</label>
+          <label class="opt"><input type="checkbox" class="opt-intro" ${cfg.intro === false ? "" : "checked"}>
+            Przelot kamery przy wczytaniu 3D</label>` : ""}
           <label class="opt">Meble na planie 2D <select class="opt-furniture">
             <option value="" ${!cfg.furniture && cfg.furniture !== false ? "selected" : ""}>kszta\u0142ty z modeli</option>
             <option value="boxes" ${cfg.furniture === "boxes" ? "selected" : ""}>proste prostok\u0105ty</option>
@@ -2338,6 +2340,7 @@ var init_floorplan_card_editor = __esm({
           };
           flag(".opt-daylight", "daylight", true);
           flag(".opt-shadows", "twin_shadows", true);
+          flag(".opt-intro", "intro", true);
           const furn = root.querySelector(".opt-furniture");
           if (furn) furn.addEventListener("change", () => {
             const next = { ...this._config };
@@ -6815,6 +6818,9 @@ var CARD_STYLE = `
   /* Rooms you are not in (all of them on the whole flat): only devices that are on, as small icons
      without labels. The room you flew into shows every device at full size. */
   .stage.istwin .gplate { display:none; }
+  /* While the 3D home is being built and the camera flies in, the icons and readings wait, then fade in. */
+  .stage.istwin .scene > .badge { transition: opacity .5s ease, background .2s ease, color .2s ease, transform .15s ease; }
+  .stage.istwin.twin-wait .scene > .badge, .stage.istwin.twin-wait .rlabel { opacity:0; pointer-events:none; }
   .stage.istwin:not(.focused) .scene > .badge:not(.active), .stage.istwin.focused .scene > .badge.out:not(.active) { display:none; }
   .stage.istwin:not(.focused) .scene > .badge, .stage.istwin.focused .scene > .badge.out { transform: translate(-50%,-50%) scale(.6); }
   .stage.istwin:not(.focused) .scene > .badge:hover, .stage.istwin.focused .scene > .badge.out:hover { transform: translate(-50%,-50%) scale(.7); }
@@ -7345,6 +7351,8 @@ var FloorplanCard = class extends HTMLElement {
     const v = this._viewState();
     const is3d = v.mode === "3d";
     stage.classList.toggle("istwin", is3d);
+    const t = this._twin;
+    stage.classList.toggle("twin-wait", is3d && !(t && t.api && t.api.shown && t.api.shown()));
     stage.classList.toggle("focused", !!this._focus && is3d);
     for (const { btn } of this._badges.values()) btn.classList.toggle("out", btn.dataset.room !== (this._focus || ""));
     const ctl = stage.querySelector(".view-ctl");
@@ -7425,6 +7433,7 @@ var FloorplanCard = class extends HTMLElement {
           buffer: this._model.buffer || void 0,
           level: this._viewState().level,
           shadows: this._config.twin_shadows !== false,
+          intro: this._config.intro !== false,
           onFrame: () => t.owner && t.owner._placeTwinBadges(),
           onPick: (pt) => t.owner && t.owner._focusRoom(pt ? roomAt(t.owner._plan.rooms, pt.x, pt.y, 0) : null),
           onStatus: (s) => {
@@ -7474,6 +7483,8 @@ var FloorplanCard = class extends HTMLElement {
   _placeTwinBadges() {
     const t = this._twin;
     if (!this._twinShown || !t || !t.api) return;
+    const stage = this.shadowRoot.querySelector(".stage");
+    if (stage) stage.classList.toggle("twin-wait", !!(t.api.shown && !t.api.shown()));
     for (const { btn, conf } of this._badges.values()) {
       const top = conf.object && t.api.objectTop ? t.api.objectTop(conf.object) : null;
       const z = top !== null ? top + 25 : typeof conf.z === "number" ? conf.z : 110;

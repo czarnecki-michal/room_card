@@ -71,6 +71,9 @@ const CARD_STYLE = `
   /* Rooms you are not in (all of them on the whole flat): only devices that are on, as small icons
      without labels. The room you flew into shows every device at full size. */
   .stage.istwin .gplate { display:none; }
+  /* While the 3D home is being built and the camera flies in, the icons and readings wait, then fade in. */
+  .stage.istwin .scene > .badge { transition: opacity .5s ease, background .2s ease, color .2s ease, transform .15s ease; }
+  .stage.istwin.twin-wait .scene > .badge, .stage.istwin.twin-wait .rlabel { opacity:0; pointer-events:none; }
   .stage.istwin:not(.focused) .scene > .badge:not(.active), .stage.istwin.focused .scene > .badge.out:not(.active) { display:none; }
   .stage.istwin:not(.focused) .scene > .badge, .stage.istwin.focused .scene > .badge.out { transform: translate(-50%,-50%) scale(.6); }
   .stage.istwin:not(.focused) .scene > .badge:hover, .stage.istwin.focused .scene > .badge.out:hover { transform: translate(-50%,-50%) scale(.7); }
@@ -631,6 +634,9 @@ class FloorplanCard extends HTMLElement {
     const v = this._viewState();
     const is3d = v.mode === '3d';
     stage.classList.toggle('istwin', is3d);
+    // Icons wait until the home stands and the camera has flown in.
+    const t = this._twin;
+    stage.classList.toggle('twin-wait', is3d && !(t && t.api && t.api.shown && t.api.shown()));
     stage.classList.toggle('focused', !!this._focus && is3d);
     for (const { btn } of this._badges.values()) btn.classList.toggle('out', btn.dataset.room !== (this._focus || ''));
     const ctl = stage.querySelector('.view-ctl');
@@ -715,6 +721,7 @@ class FloorplanCard extends HTMLElement {
           buffer: this._model.buffer || undefined,
           level: this._viewState().level,
           shadows: this._config.twin_shadows !== false,
+          intro: this._config.intro !== false,
           onFrame: () => t.owner && t.owner._placeTwinBadges(),
           onPick: (pt) => t.owner && t.owner._focusRoom(pt ? roomAt(t.owner._plan.rooms, pt.x, pt.y, 0) : null),
           onStatus: (s) => {
@@ -769,6 +776,8 @@ class FloorplanCard extends HTMLElement {
   _placeTwinBadges() {
     const t = this._twin;
     if (!this._twinShown || !t || !t.api) return;
+    const stage = this.shadowRoot.querySelector('.stage');
+    if (stage) stage.classList.toggle('twin-wait', !!(t.api.shown && !t.api.shown()));
     for (const { btn, conf } of this._badges.values()) {
       // On a 3D object: a little above its top; otherwise at conf.z (110 cm by default).
       const top = conf.object && t.api.objectTop ? t.api.objectTop(conf.object) : null;

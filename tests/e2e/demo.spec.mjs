@@ -679,6 +679,21 @@ try {
       const t = c._twin && c._twin.api;
       return t && !c.shadowRoot.querySelector('.twin-status').textContent && t.info().pieces > 0;
     }, null, { timeout: 30000 });
+    // The first look: the camera flies in from far away and settles on the whole home.
+    const intro = await twin.evaluate(async () => {
+      const api = document.querySelector('floorplan-card')._twin.api;
+      const seen = [];
+      while (api.info().intro) {
+        seen.push(api.cameraState().distance);
+        await new Promise((r) => setTimeout(r, 120));
+      }
+      return seen;
+    });
+    assert.ok(intro.length >= 3, `an intro was playing (${intro.length} samples)`);
+    assert.ok(intro.every((d, i) => i === 0 || d <= intro[i - 1] + 0.01), 'the camera only comes closer');
+    const settled = await twin.evaluate(() => document.querySelector('floorplan-card')._twin.api.cameraState().distance);
+    assert.ok(intro[0] > settled * 1.3, `it started far away (${Math.round(intro[0])} vs ${Math.round(settled)})`);
+    assert.equal(await card(twin, '.stage.twin-wait').count(), 0, 'icons show once the camera is in');
     const info = await twin.evaluate(() => document.querySelector('floorplan-card')._twin.api.info());
     assert.equal(info.floors, 2);
     assert.equal(info.pieces, 6, 'sofa, chest, table, lamp, door, window');

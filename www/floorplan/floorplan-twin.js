@@ -127,7 +127,11 @@ async function loadModel(archive, name) {
 
 const SHADOW_SIZE = 2048;
 
-export function createTwin(host, { url, buffer: given, level = 'medium', shadows = true, onFrame, onStatus, onPick } = {}) {
+// The camera's first approach: how long it takes and how far round it turns.
+const INTRO_MS = 2600;
+const INTRO_TURN = -1.1;
+
+export function createTwin(host, { url, buffer: given, level = 'medium', shadows = true, intro = true, onFrame, onStatus, onPick } = {}) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: false });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -188,6 +192,31 @@ export function createTwin(host, { url, buffer: given, level = 'medium', shadows
     raf = 0;
     if (disposed) return;
     let more = controls.update();
+    if (introTween && homeView) {
+      // The first look: the camera comes in from far and high on an arc, turning, and settles on the home view.
+      // The clock starts on the third frame: the first ones compile shaders and can take a second.
+      if (++introTween.frames <= 2) introTween.start = performance.now();
+      const x = Math.min(1, (performance.now() - introTween.start) / INTRO_MS);
+      const e = 1 - Math.pow(1 - x, 3);
+      const off = homeView.pos.clone().sub(homeView.target);
+      const len = off.length();
+      const flat = Math.hypot(off.x, off.z) || 1;
+      const elev = Math.atan2(off.y, flat);
+      const yaw = Math.atan2(off.x, off.z) + INTRO_TURN * (1 - e);
+      const pitch = elev + (Math.PI / 2 - 0.12 - elev) * 0.55 * (1 - e);
+      const dist = len * (1 + 1.6 * (1 - e));
+      controls.target.copy(homeView.target);
+      camera.position.set(
+        homeView.target.x + dist * Math.cos(pitch) * Math.sin(yaw),
+        homeView.target.y + dist * Math.sin(pitch),
+        homeView.target.z + dist * Math.cos(pitch) * Math.cos(yaw));
+      camera.lookAt(controls.target);
+      if (x >= 1) {
+        introTween = null;
+        shown = true;
+      }
+      more = true;
+    }
     if (camTween) {
       const x = Math.min(1, (performance.now() - camTween.start) / 750);
       const e = x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
@@ -224,8 +253,12 @@ export function createTwin(host, { url, buffer: given, level = 'medium', shadows
 
   let userMoved = false;
   let camTween = null;
+  let introTween = null;
+  let shown = false; // the home is built and the intro is over: icons may show
   function flyTo(pos, target) {
     rotTween = null;
+    if (introTween) shown = true;
+    introTween = null;
     camTween = { fromPos: camera.position.clone(), fromTarget: controls.target.clone(), toPos: pos, toTarget: target, start: performance.now() };
     request();
   }
@@ -278,6 +311,8 @@ export function createTwin(host, { url, buffer: given, level = 'medium', shadows
   controls.addEventListener('change', request);
   controls.addEventListener('start', () => {
     userMoved = true;
+    if (introTween) shown = true;
+    introTween = null;
   });
 
   function resize() {
@@ -717,6 +752,11 @@ export function createTwin(host, { url, buffer: given, level = 'medium', shadows
     await buildFloors();
     buildWalls();
     refreshShadows();
+    const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (intro && !still && !userMoved && !focused) {
+      introTween = { start: performance.now(), frames: 0 };
+    } else shown = true;
+    request();
     await buildPieces();
     status({ phase: 'done' });
     refreshShadows();
@@ -751,6 +791,7 @@ export function createTwin(host, { url, buffer: given, level = 'medium', shadows
         objects: extraGroup.children.length,
         objectErrors,
         lights: lampLights.filter((l) => l.visible).length,
+        intro: !!introTween,
         daylight: daylight.level,
         sun: sun.visible ? sun.intensity : 0,
       };
@@ -787,6 +828,10 @@ export function createTwin(host, { url, buffer: given, level = 'medium', shadows
       focused = { pos, target };
       flyTo(pos.clone(), target.clone());
     },
+    // Built and done flying in: the card shows its icons then.
+    shown() {
+      return shown;
+    },
     cameraState() {
       return { distance: camera.position.distanceTo(controls.target), target: controls.target.toArray() };
     },
@@ -796,6 +841,8 @@ export function createTwin(host, { url, buffer: given, level = 'medium', shadows
       if (homeView) flyTo(homeView.pos.clone(), homeView.target.clone());
     },
     rotate(deg) {
+      if (introTween) shown = true;
+      introTween = null;
       const offset = camera.position.clone().sub(controls.target);
       const cur = rotTween ? rotTween : null;
       rotTween = { start: performance.now(), from: 0, to: (deg * Math.PI) / 180, offset: cur ? cur.offset.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), cur.to) : offset };
