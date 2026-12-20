@@ -1371,6 +1371,11 @@ class FloorplanCard extends HTMLElement {
       held = false;
       timer = setTimeout(() => {
         held = true;
+        if (navigator.vibrate) navigator.vibrate(15);
+        // A module may have its own hold (lights: the popup); otherwise the Home Assistant dialog.
+        const mod = moduleFor(conf);
+        const stateObj = this._hass && this._hass.states[conf.entity];
+        if (mod.hold && stateObj && mod.hold({ hass: this._hass, conf, stateObj, card: this, anchor: btn }) !== false) return;
         this.fireMoreInfo(conf.entity);
       }, HOLD_MS);
     });

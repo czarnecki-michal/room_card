@@ -25,6 +25,15 @@ const server = spawn('python3', ['-m', 'http.server', String(PORT), '--bind', '1
 const base = `http://127.0.0.1:${PORT}/demo/index.html`;
 const card = (page, sel) => page.locator(`floorplan-card ${sel}`);
 const popup = (page, sel) => page.locator(`.fp-popup-host ${sel}`);
+// Press and hold a badge (lights: opens their popup).
+const hold = async (loc) => {
+  const page = loc.page();
+  const b = await loc.boundingBox();
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(650);
+  await page.mouse.up();
+};
 
 async function waitServer() {
   for (let i = 0; i < 50; i++) {
@@ -286,10 +295,25 @@ try {
     if (shots) await page.screenshot({ path: `${shots}/speaker-popup.png` });
     await page.keyboard.press('Escape');
   });
+  await check('a light: tap turns it on and off, holding opens its popup', async () => {
+    const badge = card(page, 'button.badge[data-entity="light.salon"]');
+    await badge.click();
+    let calls = await page.evaluate(() => window.__calls);
+    assert.deepEqual(calls.at(-1).slice(0, 3), ['homeassistant', 'toggle', { entity_id: 'light.salon' }]);
+    assert.equal(await badge.evaluate((b) => b.classList.contains('active')), false);
+    assert.equal(await page.locator('.fp-popup-host').count(), 0, 'a tap opens nothing');
+    await badge.click();
+    assert.equal(await badge.evaluate((b) => b.classList.contains('active')), true);
+    await hold(badge);
+    await popup(page, '.power').waitFor();
+    calls = await page.evaluate(() => window.__calls);
+    assert.equal(calls.filter((c) => c[1] === 'toggle').length, 2, 'holding does not toggle');
+    await page.keyboard.press('Escape');
+  });
   await check('light popup: power, brightness, color, glow follows', async () => {
     const badge = card(page, 'button.badge[data-entity="light.salon"]');
     const glow = card(page, 'circle.glow[data-entity="light.salon"]');
-    await badge.click();
+    await hold(badge);
     await popup(page, '.power').waitFor();
     assert.equal(await popup(page, '.temp').count(), 1);
     assert.equal(await popup(page, '.sw[data-rgb]').count() > 5, true);
@@ -827,7 +851,7 @@ try {
     const svg = await card(twin, 'svg.plan').boundingBox();
     assert.ok(svg.height <= st.height + 1 && svg.width <= st.width + 1, JSON.stringify({ svg, st }));
     // Popups open on top of the full-screen card; Esc closes the popup first, then full screen.
-    await card(twin, 'button.badge[data-entity="light.salon"]').click();
+    await hold(card(twin, 'button.badge[data-entity="light.salon"]'));
     const pop = card(twin, '.fs-dialog .fp-popup-host');
     await pop.waitFor({ state: 'attached' });
     const r = await pop.evaluate((h) => h.shadowRoot.querySelector('.fp-pop').getBoundingClientRect().toJSON());
@@ -908,7 +932,7 @@ try {
     await card(pg, 'svg.plan').waitFor();
     const badge = card(pg, 'button.badge[data-entity="light.salon"]');
     assert.ok(await badge.evaluate((b) => b.classList.contains('active')));
-    await badge.click();
+    await hold(badge);
     const power = pg.locator('.fp-popup-host').locator('.power');
     await power.waitFor();
     const t0 = Date.now();

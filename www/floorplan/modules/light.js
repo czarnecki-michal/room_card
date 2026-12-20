@@ -69,12 +69,14 @@ export const lightModule = {
       color: on ? lightGlow(stateObj).color : null,
     };
   },
+  // Tap: on / off. Hold: the popup with brightness and colours (a plain on/off light has none:
+  // then the Home Assistant dialog).
   tap(ctx) {
-    if (!lightCaps(ctx.stateObj).brightness) {
-      if (ctx.card.setOptimistic && ctx.stateObj) ctx.card.setOptimistic(ctx.conf.entity, ctx.stateObj.state === 'on' ? 'off' : 'on');
-      ctx.hass.callService('homeassistant', 'toggle', { entity_id: ctx.conf.entity });
-      return;
-    }
+    if (ctx.card.setOptimistic && ctx.stateObj) ctx.card.setOptimistic(ctx.conf.entity, ctx.stateObj.state === 'on' ? 'off' : 'on');
+    ctx.hass.callService('homeassistant', 'toggle', { entity_id: ctx.conf.entity });
+  },
+  hold(ctx) {
+    if (!lightCaps(ctx.stateObj).brightness) return false;
     const el = document.createElement('floorplan-light-popup');
     el.card = ctx.card;
     el.conf = ctx.conf;

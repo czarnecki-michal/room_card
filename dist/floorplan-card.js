@@ -409,7 +409,7 @@ var init_registry = __esm({
 var CARD_VERSION;
 var init_version = __esm({
   "www/floorplan/version.js"() {
-    CARD_VERSION = "0.13.0";
+    CARD_VERSION = "0.14.0";
   }
 });
 
@@ -3371,12 +3371,14 @@ var lightModule = {
       color: on ? lightGlow(stateObj).color : null
     };
   },
+  // Tap: on / off. Hold: the popup with brightness and colours (a plain on/off light has none:
+  // then the Home Assistant dialog).
   tap(ctx) {
-    if (!lightCaps(ctx.stateObj).brightness) {
-      if (ctx.card.setOptimistic && ctx.stateObj) ctx.card.setOptimistic(ctx.conf.entity, ctx.stateObj.state === "on" ? "off" : "on");
-      ctx.hass.callService("homeassistant", "toggle", { entity_id: ctx.conf.entity });
-      return;
-    }
+    if (ctx.card.setOptimistic && ctx.stateObj) ctx.card.setOptimistic(ctx.conf.entity, ctx.stateObj.state === "on" ? "off" : "on");
+    ctx.hass.callService("homeassistant", "toggle", { entity_id: ctx.conf.entity });
+  },
+  hold(ctx) {
+    if (!lightCaps(ctx.stateObj).brightness) return false;
     const el = document.createElement("floorplan-light-popup");
     el.card = ctx.card;
     el.conf = ctx.conf;
@@ -5571,6 +5573,10 @@ var FloorplanCard = class extends HTMLElement {
       held = false;
       timer = setTimeout(() => {
         held = true;
+        if (navigator.vibrate) navigator.vibrate(15);
+        const mod = moduleFor(conf);
+        const stateObj = this._hass && this._hass.states[conf.entity];
+        if (mod.hold && stateObj && mod.hold({ hass: this._hass, conf, stateObj, card: this, anchor: btn }) !== false) return;
         this.fireMoreInfo(conf.entity);
       }, HOLD_MS);
     });

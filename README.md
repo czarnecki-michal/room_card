@@ -2,7 +2,8 @@
 
 Interaktywny plan mieszkania z pliku Sweet Home 3D, w 2D albo jako model 3D.
 Urządzenia z Home Assistanta są ikonami w miejscach, gdzie naprawdę stoją.
-Klik w ikonę otwiera popup dopasowany do rodzaju urządzenia.
+Klik w ikonę otwiera popup dopasowany do rodzaju urządzenia. Światła są
+wyjątkiem: klik je włącza i wyłącza, a przytrzymanie otwiera popup.
 
 ## Co potrafi
 
@@ -13,7 +14,8 @@ Klik w ikonę otwiera popup dopasowany do rodzaju urządzenia.
   urządzenia. W pozostałych miejscach widać tylko włączone urządzenia, jako
   małe ikony. Nad pokojami wiszą odczyty temperatury i wilgotności.
 - **Popupy urządzeń:**
-  - światła: jasność, barwa i kolor, sterowanie kilkoma naraz;
+  - światła (po przytrzymaniu): jasność, barwa i kolor, sterowanie kilkoma
+    naraz;
   - głośniki (Music Assistant): teraz gra, głośność, playlisty, grupowanie;
     do tego mini player pod planem;
   - odkurzacz (Roborock): sterowanie i sprzątanie wybranych pokoi;
