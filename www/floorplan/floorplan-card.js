@@ -186,6 +186,7 @@ const CARD_STYLE = `
   .view-ctl .v3d button { border:0; background:none; padding:5px 8px; border-radius:9px; }
   .view-ctl .v3d button.on { background: var(--primary-color, #4fa3ff); color:#fff; }
   .view-ctl .v-mode { min-width:40px; }
+  .view-ctl .pv-note { font:500 11px system-ui, sans-serif; color:#aab4c0; padding:4px 8px; border-radius:8px; background:rgba(20,24,30,.7); }
   .v-light { display:none; align-items:center; gap:4px; padding:0 4px; color:#cfd6de; font:600 12px system-ui, sans-serif; }
   .stage.istwin .v-light { display:inline-flex; }
   .v-light input { width:80px; accent-color: var(--primary-color, #4fa3ff); }
@@ -540,8 +541,27 @@ class FloorplanCard extends HTMLElement {
     }
     const kind = this._cardMode();
     if (kind !== 'both') this._view.mode = kind; // a 2D card or a 3D card
-    if (this._view.mode === '3d' && !this._model) this._view.mode = '2d';
+    if (this._view.mode === '3d' && (!this._model || this._inPreview())) this._view.mode = '2d';
     return this._view;
+  }
+
+  // The card's preview in Home Assistant's card editor. It shows the 2D plan only: the dashboard card
+  // behind the dialog keeps its 3D scene, and a phone runs out of graphics memory with two of them
+  // (each move of an icon in the editor would also rebuild the preview's lights and shadows).
+  _inPreview() {
+    if (this.preview === true) return true;
+    if (this._previewChecked !== undefined && this.isConnected) return this._previewChecked;
+    let n = this;
+    let found = false;
+    for (let i = 0; i < 60 && n; i++) {
+      if (/^hui-(dialog-edit-card|card-preview|section-preview|dialog-create-card|card-picker)$/.test(n.localName || '')) {
+        found = true;
+        break;
+      }
+      n = n.parentNode || n.host;
+    }
+    if (this.isConnected) this._previewChecked = found;
+    return found;
   }
 
   // What this card shows: '2d', '3d', or 'both' (older configs: a 2D/3D switch).
@@ -573,7 +593,7 @@ class FloorplanCard extends HTMLElement {
     ctl.className = 'view-ctl';
     // 3D is the twin built from the Sweet Home file; without the file there is only the plan.
     const kind = this._cardMode();
-    const has3d = !!this._model && kind !== '2d';
+    const has3d = !!this._model && kind !== '2d' && !this._inPreview();
     const bars = { high: '▇', medium: '▅', low: '▂' };
     ctl.innerHTML = has3d ? `${kind === 'both' ? '<button class="v-mode" title="Widok 2D / 3D"></button>' : ''}
       <span class="v3d">${Object.keys(WALL_LEVELS)
@@ -582,7 +602,8 @@ class FloorplanCard extends HTMLElement {
         <button class="v-rot" data-dir="-1" title="Obróć w lewo">⟲</button><button class="v-rot" data-dir="1" title="Obróć w prawo">⟳</button>
         <span class="v-light" title="Jasność dzienna (Auto: według słońca)">☀<input type="range" class="v-light-range" min="0" max="100" step="1">
           <button class="v-light-auto">Auto</button></span></span>
-        <button class="v-back" title="Pokaż całe mieszkanie">←<span class="lg"> Mieszkanie</span></button>` : '';
+        <button class="v-back" title="Pokaż całe mieszkanie">←<span class="lg"> Mieszkanie</span></button>`
+      : this._model && kind !== '2d' ? '<span class="pv-note">Podgląd 2D · model 3D zobaczysz na pulpicie</span>' : '';
     topbar.append(ctl, right);
     stage.appendChild(topbar);
     this._syncFullscreenButton();
@@ -1600,6 +1621,7 @@ class FloorplanCard extends HTMLElement {
   }
 
   disconnectedCallback() {
+    this._previewChecked = undefined;
     if (this._fs) this._setFullscreen(false);
     if (this._ro) this._ro.disconnect();
     this._releaseTwin();

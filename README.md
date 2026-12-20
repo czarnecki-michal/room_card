@@ -216,6 +216,11 @@ Karta łączy je z pokojami planu po nazwie. Inne połączysz w edytorze: przy
 odkurzaczu rozwiń „Pokoje do sprzątania”. Listę numerów pokoi pokazuje akcja
 `roborock.get_maps`.
 
+**Edycja karty.** Podgląd w oknie edycji pokazuje sam plan 2D, a model 3D
+zostaje na pulpicie: dwie sceny 3D naraz to za dużo dla telefonu. Dotknięcie
+ikony na planie w edytorze przewija do jej ustawień, a przeciąganie ją
+przesuwa.
+
 **Music Assistant** jest potrzebny do playlist i grupowania głośników.
 
 ## Rozwój

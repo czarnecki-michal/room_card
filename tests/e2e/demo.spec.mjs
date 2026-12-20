@@ -701,6 +701,22 @@ try {
     assert.ok(info.lights >= 1, 'a light that is on in HA lights the twin');
     assert.ok(await card(twin, '.stage.istwin').count() === 1);
     assert.equal(twinFetches, fetchesBefore, 'the twin reuses the bytes the plan was read from');
+    // The preview in Home Assistant's card editor shows the plan only: no second 3D scene.
+    const pv = await twin.evaluate(async () => {
+      const src = document.querySelector('floorplan-card');
+      const el = document.createElement('floorplan-card');
+      el.preview = true;
+      el.setConfig({ ...src._config, mode: '3d' });
+      el.hass = window.fakeHass();
+      document.body.appendChild(el);
+      await new Promise((r) => setTimeout(r, 1500));
+      const out = { svg: !!el.shadowRoot.querySelector('svg.plan'), canvas: el.shadowRoot.querySelectorAll('canvas').length,
+        note: (el.shadowRoot.querySelector('.pv-note') || {}).textContent || '', mainKept: !!src.shadowRoot.querySelector('canvas') };
+      el.remove();
+      return out;
+    });
+    assert.deepEqual([pv.svg, pv.canvas, pv.mainKept], [true, 0, true], JSON.stringify(pv));
+    assert.match(pv.note, /model 3D zobaczysz na pulpicie/);
     assert.equal(await card(twin, '.view-ctl .v-mode').innerText(), '2D');
     // The whole flat: no room names, only each room's readings, and a hint to tap a room.
     const tags = () => card(twin, '.rlabel').evaluateAll((els) => els.filter((e) => e.getClientRects().length).map((e) => e.innerText.trim()));
