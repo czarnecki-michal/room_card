@@ -687,28 +687,56 @@ export function createTwin(host, { url, buffer: given, level = 'medium', shadows
       const d = new THREE.Vector3(data.camera.x - center.x, Math.max(200, data.camera.z), data.camera.y - center.z);
       if (d.lengthSq() > 1) dir = d.normalize();
     }
-    // Closest distance at which the whole home (walls up to their height) fits the frame.
-    const corners = [];
-    for (const x of [b.minX, b.maxX]) for (const z of [b.minY, b.maxY]) for (const y of [0, data.wallHeight * (WALL_LEVELS[state.level] || 1)]) corners.push(new THREE.Vector3(x, y, z));
-    camera.far = 1e6; // set for real below; the search must not hit the old far plane
-    const fits = (dist) => {
-      camera.position.copy(center).addScaledVector(dir, dist);
-      camera.lookAt(center);
-      camera.updateMatrixWorld(true);
-      camera.updateProjectionMatrix();
-      return corners.every((c) => {
-        const v = c.clone().project(camera);
-        return v.z < 1 && Math.abs(v.x) < 0.94 && Math.abs(v.y) < 0.9;
-      });
+    // Closest distance at which the whole home fits the frame: its real outline (room floors and wall
+    // ends, at the floor and at the walls' cut height), not the box around it, which on a turned or
+    // L-shaped home has empty corners.
+    const cut = data.wallHeight * (WALL_LEVELS[state.level] || 1);
+    const flat = [];
+    for (const r of data.rooms) for (const [x, y] of r.points) flat.push([x, y]);
+    for (const w of data.walls) flat.push([w.x1, w.y1], [w.x2, w.y2]);
+    if (!flat.length) for (const x of [b.minX, b.maxX]) for (const y of [b.minY, b.maxY]) flat.push([x, y]);
+    const pts = [];
+    for (const [x, y] of flat) pts.push(new THREE.Vector3(x - center.x, 0, y - center.z), new THREE.Vector3(x - center.x, cut, y - center.z));
+    camera.far = 1e6; // set for real below
+    camera.updateProjectionMatrix();
+    const tanV = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    const tanH = tanV * camera.aspect;
+    const up = new THREE.Vector3(0, 1, 0);
+    // A point q (from the centre) is in frame when |q·right| <= m·tanH·depth and |q·up| <= m·tanV·depth,
+    // depth = dist + q·forward: the smallest dist that holds for every point.
+    const distFor = (d) => {
+      const f = d.clone().negate();
+      const r = new THREE.Vector3().crossVectors(f, up).normalize();
+      const u = new THREE.Vector3().crossVectors(r, f);
+      let need = radius * 0.3;
+      for (const q of pts) {
+        const qf = q.dot(f);
+        need = Math.max(need, Math.abs(q.dot(r)) / (0.94 * tanH) - qf, Math.abs(q.dot(u)) / (0.9 * tanV) - qf);
+      }
+      return need;
     };
-    let lo = radius * 0.3;
-    let hi = radius * 12;
-    for (let i = 0; i < 30; i++) {
-      const m = (lo + hi) / 2;
-      if (fits(m)) hi = m;
-      else lo = m;
+    // The view that shows the home biggest: turned so its long side runs along the screen's long side
+    // (on a phone held upright: up the screen), and a little steeper if that helps. The Sweet Home view
+    // stays unless another one is clearly bigger.
+    let dist = distFor(dir);
+    const yaw0 = Math.atan2(dir.x, dir.z);
+    const pitch0 = Math.asin(Math.min(1, Math.max(-1, dir.y)));
+    let best = { dist: dist * 0.88, dir: null };
+    for (let k = 0; k < 24; k++) {
+      for (const dp of [0, 0.17, 0.33]) {
+        const pitch = Math.min(1.25, pitch0 + dp);
+        const yaw = yaw0 + (k * Math.PI) / 12;
+        const d = new THREE.Vector3(Math.cos(pitch) * Math.sin(yaw), Math.sin(pitch), Math.cos(pitch) * Math.cos(yaw));
+        // Each step away from the original view must earn its place: a small handicap per step.
+        const turn = Math.min(k, 24 - k);
+        const cost = distFor(d) * (1 + 0.004 * turn + 0.05 * (dp > 0 ? dp / 0.17 : 0));
+        if (cost < best.dist) best = { dist: cost, dir: d };
+      }
     }
-    const dist = hi;
+    if (best.dir) {
+      dir = best.dir;
+      dist = distFor(dir);
+    }
     if (keep) focused = keep;
     homeView = { pos: center.clone().addScaledVector(dir, dist), target: center.clone() };
     if (focused) {

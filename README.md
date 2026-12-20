@@ -10,7 +10,9 @@ wyjątkiem: klik je włącza i wyłącza, a przytrzymanie otwiera popup.
 - **Plan 2D i model 3D z jednego pliku `.sh3d`.** Plan pokazuje pokoje i
   meble z góry. Model 3D ma tekstury, meble, cienie i światło dzienne według
   słońca: po zmroku pokoje ciemnieją, a włączone lampy je oświetlają.
-- **Nawigacja w 3D.** Przy wczytaniu kamera nadlatuje nad mieszkanie po łuku.
+- **Nawigacja w 3D.** Przy wczytaniu kamera nadlatuje nad mieszkanie po łuku i
+  ustawia się tak, żeby mieszkanie było jak największe. Na telefonie karta 3D
+  zajmuje całą wysokość ekranu.
   Klik w pokój przybliża kamerę i pokazuje wszystkie jego
   urządzenia. W pozostałych miejscach widać tylko włączone urządzenia, jako
   małe ikony. Nad pokojami wiszą odczyty temperatury i wilgotności.
@@ -98,6 +100,7 @@ entities:
 | `objects` | własne obiekty 3D (ustawia je edytor) |
 | `walls` | domyślna wysokość ścian w 3D: `high`, `medium`, `low` |
 | `daylight` | `false`: 3D zawsze w świetle dziennym |
+| `full_height` | `false`: na telefonie karta 3D nie zajmuje całej wysokości ekranu |
 | `intro` | `false`: bez przelotu kamery przy pierwszym wczytaniu 3D |
 | `twin_shadows` | `false`: bez cieni (słabsze tablety) |
 | `furniture` | plan 2D: `false` ukrywa meble, `boxes` rysuje prostokąty |

@@ -274,6 +274,10 @@ sys.stdout.buffer.write(b.getvalue())
     assert.equal((await last()).intro, false);
     await ed('.opt-intro').check();
     assert.equal('intro' in (await last()), false);
+    await ed('.opt-full').uncheck();
+    assert.equal((await last()).full_height, false);
+    await ed('.opt-full').check();
+    assert.equal('full_height' in (await last()), false);
     await ed('.opt-furniture').selectOption('boxes');
     assert.equal((await last()).furniture, 'boxes');
     await ed('.opt-furniture').selectOption('');

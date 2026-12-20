@@ -935,6 +935,13 @@ try {
     }
     await pg.goto(`${base}?model=twin-test.sh3d&mode=3d`);
     await card(pg, '.stage.istwin').waitFor({ timeout: 10000 });
+    // Not in full screen: on a phone the 3D card already takes the screen's height under the header.
+    const tall = await pg.evaluate(() => {
+      const c = document.querySelector('floorplan-card').shadowRoot;
+      return { card: c.querySelector('ha-card').getBoundingClientRect().height, stage: c.querySelector('.stage').getBoundingClientRect().height, vh: innerHeight };
+    });
+    assert.ok(Math.abs(tall.card - (tall.vh - 56 - 16)) < 3, JSON.stringify(tall));
+    assert.ok(tall.stage > tall.vh * 0.6, JSON.stringify(tall));
     await card(pg, '.fs-btn').tap();
     await card(pg, 'ha-card.fs').waitFor();
     const top = await card(pg, '.topbar').evaluate((t) => t.getBoundingClientRect().top);

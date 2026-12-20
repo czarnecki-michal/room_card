@@ -461,6 +461,8 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-card-ed
             Światło według słońca w 3D (noc: ciemno, świecą lampy)</label>
           <label class="opt"><input type="checkbox" class="opt-shadows" ${cfg.twin_shadows === false ? '' : 'checked'}>
             Cienie w 3D (wyłącz na słabym tablecie)</label>
+          <label class="opt"><input type="checkbox" class="opt-full" ${cfg.full_height === false ? '' : 'checked'}>
+            Na telefonie model 3D na całą wysokość ekranu</label>
           <label class="opt"><input type="checkbox" class="opt-intro" ${cfg.intro === false ? '' : 'checked'}>
             Przelot kamery przy wczytaniu 3D</label>` : ''}
           <label class="opt">Meble na planie 2D <select class="opt-furniture">
@@ -519,6 +521,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-card-ed
       flag('.opt-daylight', 'daylight', true);
       flag('.opt-shadows', 'twin_shadows', true);
       flag('.opt-intro', 'intro', true);
+      flag('.opt-full', 'full_height', true);
       const furn = root.querySelector('.opt-furniture');
       if (furn) furn.addEventListener('change', () => {
         const next = { ...this._config };

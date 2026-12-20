@@ -210,6 +210,13 @@ const CARD_STYLE = `
   @media (pointer: coarse) {
     .fs-dialog { padding-top: max(28px, env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px)); }
   }
+  /* A phone: the 3D card takes the screen's height under Home Assistant's header (mini player included). */
+  @media (max-width: 600px) {
+    ha-card.tall:not(.fs) { display:flex; flex-direction:column;
+      height: calc(100vh - var(--header-height, 56px) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 16px);
+      height: calc(100dvh - var(--header-height, 56px) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 16px); }
+    ha-card.tall:not(.fs) .stage.istwin { flex:1; min-height:0; aspect-ratio:auto; }
+  }
   ha-card.fs { height:100%; border-radius:0; display:flex; flex-direction:column; margin:0; }
   ha-card.fs .stage { flex:1; min-height:0; aspect-ratio:auto; overflow:hidden; container-type:size; }
   ha-card.fs .stage:not(.istwin) .scene { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
@@ -655,6 +662,8 @@ class FloorplanCard extends HTMLElement {
     const v = this._viewState();
     const is3d = v.mode === '3d';
     stage.classList.toggle('istwin', is3d);
+    const haCard = this.shadowRoot.querySelector('ha-card');
+    if (haCard) haCard.classList.toggle('tall', is3d && this._config.full_height !== false && !this._inPreview());
     // Icons wait until the home stands and the camera has flown in.
     const t = this._twin;
     stage.classList.toggle('twin-wait', is3d && !(t && t.api && t.api.shown && t.api.shown()));

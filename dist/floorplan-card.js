@@ -409,7 +409,7 @@ var init_registry = __esm({
 var CARD_VERSION;
 var init_version = __esm({
   "www/floorplan/version.js"() {
-    CARD_VERSION = "0.22.1";
+    CARD_VERSION = "0.23.0";
   }
 });
 
@@ -2292,6 +2292,8 @@ var init_floorplan_card_editor = __esm({
             \u015Awiat\u0142o wed\u0142ug s\u0142o\u0144ca w 3D (noc: ciemno, \u015Bwiec\u0105 lampy)</label>
           <label class="opt"><input type="checkbox" class="opt-shadows" ${cfg.twin_shadows === false ? "" : "checked"}>
             Cienie w 3D (wy\u0142\u0105cz na s\u0142abym tablecie)</label>
+          <label class="opt"><input type="checkbox" class="opt-full" ${cfg.full_height === false ? "" : "checked"}>
+            Na telefonie model 3D na ca\u0142\u0105 wysoko\u015B\u0107 ekranu</label>
           <label class="opt"><input type="checkbox" class="opt-intro" ${cfg.intro === false ? "" : "checked"}>
             Przelot kamery przy wczytaniu 3D</label>` : ""}
           <label class="opt">Meble na planie 2D <select class="opt-furniture">
@@ -2344,6 +2346,7 @@ var init_floorplan_card_editor = __esm({
           flag(".opt-daylight", "daylight", true);
           flag(".opt-shadows", "twin_shadows", true);
           flag(".opt-intro", "intro", true);
+          flag(".opt-full", "full_height", true);
           const furn = root.querySelector(".opt-furniture");
           if (furn) furn.addEventListener("change", () => {
             const next = { ...this._config };
@@ -7003,6 +7006,13 @@ var CARD_STYLE = `
   @media (pointer: coarse) {
     .fs-dialog { padding-top: max(28px, env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px)); }
   }
+  /* A phone: the 3D card takes the screen's height under Home Assistant's header (mini player included). */
+  @media (max-width: 600px) {
+    ha-card.tall:not(.fs) { display:flex; flex-direction:column;
+      height: calc(100vh - var(--header-height, 56px) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 16px);
+      height: calc(100dvh - var(--header-height, 56px) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 16px); }
+    ha-card.tall:not(.fs) .stage.istwin { flex:1; min-height:0; aspect-ratio:auto; }
+  }
   ha-card.fs { height:100%; border-radius:0; display:flex; flex-direction:column; margin:0; }
   ha-card.fs .stage { flex:1; min-height:0; aspect-ratio:auto; overflow:hidden; container-type:size; }
   ha-card.fs .stage:not(.istwin) .scene { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
@@ -7416,6 +7426,8 @@ var FloorplanCard = class extends HTMLElement {
     const v = this._viewState();
     const is3d = v.mode === "3d";
     stage.classList.toggle("istwin", is3d);
+    const haCard = this.shadowRoot.querySelector("ha-card");
+    if (haCard) haCard.classList.toggle("tall", is3d && this._config.full_height !== false && !this._inPreview());
     const t = this._twin;
     stage.classList.toggle("twin-wait", is3d && !(t && t.api && t.api.shown && t.api.shown()));
     stage.classList.toggle("focused", !!this._focus && is3d);
