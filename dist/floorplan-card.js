@@ -409,7 +409,7 @@ var init_registry = __esm({
 var CARD_VERSION;
 var init_version = __esm({
   "www/floorplan/version.js"() {
-    CARD_VERSION = "0.25.0";
+    CARD_VERSION = "0.26.0";
   }
 });
 
@@ -2025,7 +2025,7 @@ function plural2(n3, [one, few, many]) {
   const dd = n3 % 100;
   return `${n3} ${d >= 2 && d <= 4 && (dd < 12 || dd > 14) ? few : many}`;
 }
-var clone, setRoomTemperature, setRoomHumidity, DRAG_SLOP, STYLE14;
+var clone, setRoomTemperature, setRoomHumidity, DRAG_SLOP, STYLE16;
 var init_floorplan_card_editor = __esm({
   "www/floorplan/floorplan-card-editor.js"() {
     init_plan_render();
@@ -2039,7 +2039,7 @@ var init_floorplan_card_editor = __esm({
     setRoomTemperature = (config, roomId, entityId) => setRoomSensor(config, "room_temperatures", roomId, entityId);
     setRoomHumidity = (config, roomId, entityId) => setRoomSensor(config, "room_humidities", roomId, entityId);
     DRAG_SLOP = 6;
-    STYLE14 = `
+    STYLE16 = `
   :host { display:block; color: var(--primary-text-color, #e6e9ee); --line: rgba(255,255,255,.12); --soft: rgba(255,255,255,.04); }
   .sec { border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:12px; background: var(--soft); }
   .sec > summary { list-style:none; cursor:pointer; display:flex; align-items:center; gap:10px; }
@@ -2214,7 +2214,7 @@ var init_floorplan_card_editor = __esm({
           const sec = (key, n3, title, what, body, open = true) => `<details class="sec" data-sec="${key}" ${this._secOpen[key] ?? open ? "open" : ""}>
           <summary><span class="num">${n3}</span><h3>${title}<span class="what">${what}</span></h3></summary>${body}</details>`;
           this.shadowRoot.innerHTML = `
-        <style>${STYLE14}</style>
+        <style>${STYLE16}</style>
         ${sec("file", 1, "Plik i rodzaj karty", "", `
           <label class="field"><b>Plik Sweet Home 3D (.sh3d) <span class="ver">v${CARD_VERSION}</span></b>
             <input type="text" class="opt-model" value="${escapeHtml(model || "")}" placeholder="homeassistant/www/mieszkanie.sh3d"></label>
@@ -5836,6 +5836,203 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-room-card"))
   window.customCards.push({ type: "home-room-card", name: "Home \u2013 pok\xF3j", description: "Ca\u0142y pok\xF3j w jednej karcie: temperatura z wykresem, \u015Bwiat\u0142a, grzejnik, urz\u0105dzenia, odkurzacz" });
 }
 
+// www/floorplan/home/dock-card.js
+function activeIndex(items, pathname) {
+  const parts = String(pathname || "").replace(/\/+$/, "").split("/");
+  const last = parts[parts.length - 1];
+  return items.findIndex((it) => String(it.path || "").replace(/^\.?\/+|\/+$/g, "").split("/").pop() === last);
+}
+function targetPath(path, pathname) {
+  const p = String(path || "");
+  if (p.startsWith("/")) return p;
+  const base = String(pathname || "/").replace(/\/+$/, "").split("/").slice(0, -1).join("/");
+  return `${base}/${p.replace(/^\.?\/+/, "")}`;
+}
+var STYLE10 = `
+  :host { display:block; }
+  /* room at the end of the view so the bar never covers the last card */
+  .spacer { height: calc(84px + env(safe-area-inset-bottom, 0px)); }
+  nav { ${TILE} position:fixed; z-index:5; left:50%; transform:translateX(-50%); bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+        display:flex; gap:4px; padding:6px; border-radius:24px; max-width: calc(100vw - 24px); box-sizing:border-box;
+        background: var(--home-dock-background, color-mix(in srgb, var(--card-background-color, #1c2030) 88%, transparent)); }
+  button { font:inherit; color: var(--secondary-text-color, #8b93ad); background:none; border:0; cursor:pointer;
+           display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; min-width:64px; height:52px; padding:0 10px;
+           border-radius:18px; transition: background .15s, color .15s; -webkit-tap-highlight-color: transparent; }
+  button:hover { color: var(--primary-text-color, #fff); background: rgba(127,127,127,.1); }
+  button.on { color: var(--home-accent-text, var(--primary-color, #7f8fff)); background: color-mix(in srgb, var(--home-accent, var(--primary-color, #7f8fff)) 18%, transparent); }
+  ha-icon { --mdc-icon-size:22px; display:inline-flex; }
+  span { font-size:11px; font-weight:600; letter-spacing:.01em; white-space:nowrap; }
+  @media (max-width: 380px) { button { min-width:54px; padding:0 6px; } }
+`;
+if (typeof HTMLElement !== "undefined" && !customElements.get("home-dock-card")) {
+  class HomeDockCard extends HTMLElement {
+    static getStubConfig() {
+      return { items: [{ name: "Dom", icon: "mdi:home-variant-outline", path: "home" }] };
+    }
+    constructor() {
+      super();
+      this.attachShadow({ mode: "open" });
+      this._onLocation = () => this._mark();
+    }
+    setConfig(config) {
+      if (!config || !Array.isArray(config.items) || !config.items.length) throw new Error("Podaj pozycje docka w `items`");
+      this._config = config;
+      this._render();
+    }
+    set hass(hass) {
+      this._hass = hass;
+    }
+    getCardSize() {
+      return 1;
+    }
+    getGridOptions() {
+      return { columns: "full", rows: "auto" };
+    }
+    connectedCallback() {
+      window.addEventListener("location-changed", this._onLocation);
+      window.addEventListener("popstate", this._onLocation);
+      this._mark();
+    }
+    disconnectedCallback() {
+      window.removeEventListener("location-changed", this._onLocation);
+      window.removeEventListener("popstate", this._onLocation);
+    }
+    _render() {
+      const items = this._config.items;
+      this.shadowRoot.innerHTML = `<style>${STYLE10}</style><div class="spacer"></div>
+        <nav aria-label="Widoki">${items.map((it, i) => `<button data-i="${i}" title="${escapeHtml(it.name || "")}">
+          <ha-icon icon="${escapeHtml(it.icon || "mdi:circle-outline")}"></ha-icon>${it.name ? `<span>${escapeHtml(it.name)}</span>` : ""}</button>`).join("")}</nav>`;
+      this.shadowRoot.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
+        const it = items[Number(b.dataset.i)];
+        if (it.navigation_path || it.path) navigate(targetPath(it.navigation_path || it.path, location.pathname));
+        this._mark();
+      }));
+      this._mark();
+    }
+    _mark() {
+      if (!this._config) return;
+      const i = activeIndex(this._config.items, location.pathname);
+      this.shadowRoot.querySelectorAll("button").forEach((b) => {
+        const on = Number(b.dataset.i) === i;
+        b.classList.toggle("on", on);
+        if (on) b.setAttribute("aria-current", "page");
+        else b.removeAttribute("aria-current");
+      });
+    }
+  }
+  customElements.define("home-dock-card", HomeDockCard);
+  window.customCards = window.customCards || [];
+  window.customCards.push({ type: "home-dock-card", name: "Home \u2013 dock", description: "P\u0142ywaj\u0105cy pasek na dole ekranu do prze\u0142\u0105czania widok\xF3w" });
+}
+
+// www/floorplan/home/tabs-card.js
+function startTab(tabs, kept, def) {
+  const ok = (i) => Number.isInteger(i) && i >= 0 && i < tabs.length;
+  const k = Number(kept);
+  if (kept != null && kept !== "" && ok(k)) return k;
+  const d = tabs.findIndex((t) => t.name === def);
+  return d >= 0 ? d : 0;
+}
+async function makeCard(conf) {
+  if (window.loadCardHelpers) {
+    const helpers = await window.loadCardHelpers();
+    return helpers.createCardElement(conf);
+  }
+  const tag = String(conf.type || "").startsWith("custom:") ? conf.type.slice(7) : `hui-${conf.type}-card`;
+  await customElements.whenDefined(tag);
+  const el = document.createElement(tag);
+  el.setConfig(conf);
+  return el;
+}
+var STYLE11 = `
+  :host { display:block; }
+  .switch { display:flex; gap:4px; padding:4px; margin: 0 auto 12px; width:max-content; max-width:100%; box-sizing:border-box; border-radius:999px;
+            background: var(--ha-card-background, rgba(127,127,127,.12)); border: 1px solid var(--ha-card-border-color, rgba(127,127,127,.15));
+            -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); overflow-x:auto; scrollbar-width:none; }
+  .switch::-webkit-scrollbar { display:none; }
+  button { font:inherit; font-size:14px; font-weight:600; color: var(--secondary-text-color, #8b93ad); background:none; border:0; cursor:pointer;
+           display:flex; align-items:center; gap:6px; height:38px; padding:0 16px 0 12px; border-radius:999px; white-space:nowrap; flex:none;
+           transition: background .15s, color .15s; }
+  button:hover { color: var(--primary-text-color, #fff); }
+  button.on { color: var(--home-accent-text, var(--primary-color, #7f8fff)); background: color-mix(in srgb, var(--home-accent, var(--primary-color, #7f8fff)) 18%, transparent); }
+  ha-icon { --mdc-icon-size:20px; display:inline-flex; }
+  .msg { color: var(--secondary-text-color); padding: 16px; text-align:center; }
+`;
+if (typeof HTMLElement !== "undefined" && !customElements.get("home-tabs-card")) {
+  class HomeTabsCard extends HTMLElement {
+    static getStubConfig() {
+      return { tabs: [{ name: "Salon", icon: "mdi:television", card: { type: "markdown", content: "Pilot salonu" } }] };
+    }
+    constructor() {
+      super();
+      this.attachShadow({ mode: "open" });
+      this._cards = [];
+    }
+    setConfig(config) {
+      if (!config || !Array.isArray(config.tabs) || !config.tabs.length) throw new Error("Podaj zak\u0142adki w `tabs`");
+      if (config.tabs.some((t) => !t || !t.card)) throw new Error("Ka\u017Cda zak\u0142adka potrzebuje `card`");
+      this._config = config;
+      this._cards = [];
+      const key = `home-tabs:${config.id || config.tabs.map((t) => t.name).join("|")}`;
+      this._key = key;
+      let kept = null;
+      try {
+        kept = localStorage.getItem(key);
+      } catch (e) {
+      }
+      this._tab = startTab(config.tabs, kept, config.default);
+      this._render();
+    }
+    set hass(hass) {
+      this._hass = hass;
+      for (const c of this._cards) if (c) c.hass = hass;
+    }
+    getCardSize() {
+      return 8;
+    }
+    getGridOptions() {
+      return { columns: "full", rows: "auto" };
+    }
+    _render() {
+      const tabs = this._config.tabs;
+      this.shadowRoot.innerHTML = `<style>${STYLE11}</style>
+        <div class="switch" role="tablist">${tabs.map((t, i) => `<button role="tab" data-i="${i}">
+          ${t.icon ? `<ha-icon icon="${escapeHtml(t.icon)}"></ha-icon>` : ""}${escapeHtml(t.name || `Karta ${i + 1}`)}</button>`).join("")}</div>
+        <div class="body"></div>`;
+      this.shadowRoot.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => this._show(Number(b.dataset.i))));
+      this._show(this._tab);
+    }
+    async _show(i) {
+      this._tab = i;
+      try {
+        localStorage.setItem(this._key, String(i));
+      } catch (e) {
+      }
+      this.shadowRoot.querySelectorAll("button").forEach((b) => {
+        const on = Number(b.dataset.i) === i;
+        b.classList.toggle("on", on);
+        b.setAttribute("aria-selected", String(on));
+      });
+      const body = this.shadowRoot.querySelector(".body");
+      if (!this._cards[i]) {
+        try {
+          this._cards[i] = await makeCard(this._config.tabs[i].card);
+        } catch (err) {
+          const msg = document.createElement("div");
+          msg.className = "msg";
+          msg.textContent = `Nie uda\u0142o si\u0119 utworzy\u0107 karty: ${err && err.message || err}`;
+          this._cards[i] = msg;
+        }
+        if (this._hass) this._cards[i].hass = this._hass;
+      }
+      if (this._tab === i) body.replaceChildren(this._cards[i]);
+    }
+  }
+  customElements.define("home-tabs-card", HomeTabsCard);
+  window.customCards = window.customCards || [];
+  window.customCards.push({ type: "home-tabs-card", name: "Home \u2013 zak\u0142adki", description: "Prze\u0142\u0105cznik na g\xF3rze (np. wyb\xF3r telewizora) i wybrana karta pod nim" });
+}
+
 // www/floorplan/modules/light.js
 init_registry();
 init_plan_render();
@@ -5922,7 +6119,7 @@ var lightModule = {
   }
 };
 registerModule("light", lightModule);
-var STYLE10 = `
+var STYLE12 = `
   :host { display:block; color: var(--primary-text-color, #e6e9ee); }
   .head { display:flex; align-items:center; gap:12px; margin-right:36px; }
   .head h2 { flex:1; margin:0; font-size:1rem; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -5990,7 +6187,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-light-p
       };
       const multi = this._ids.length > 1;
       const name = multi ? `Zaznaczone \u015Bwiat\u0142a (${this._ids.length})` : this.conf.name || st && st.attributes.friendly_name || this.conf.entity;
-      this.shadowRoot.innerHTML = `<style>${STYLE10}</style>
+      this.shadowRoot.innerHTML = `<style>${STYLE12}</style>
         <div class="head"><h2>${escapeHtml(name)}<div class="sub"></div></h2><button class="power" aria-label="W\u0142\u0105cz / wy\u0142\u0105cz"></button></div>
         ${caps.brightness ? `<div class="row"><div class="label"><span>Jasno\u015B\u0107</span><span class="bri-val"></span></div>
           <input class="bri" type="range" min="1" max="100" step="1" aria-label="Jasno\u015B\u0107"></div>` : ""}
@@ -6177,7 +6374,7 @@ var climateModule = {
   }
 };
 registerModule("climate", climateModule);
-var STYLE11 = BASE_STYLE + HERO_STYLE + `
+var STYLE13 = BASE_STYLE + HERO_STYLE + `
   :host { --accent: rgb(255,120,60); }
   .temps { display:flex; align-items:center; justify-content:space-between; margin-top:14px; gap:10px; }
   .cur { font-size:.8rem; opacity:.7; }
@@ -6218,7 +6415,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-climate
       this.toggleAttribute("data-off", info.mode === "off");
       const name = this.conf.name || st && st.attributes.friendly_name || this.conf.entity;
       if (info.ac) this._renderAc(st, info, shown, name);
-      else this.shadowRoot.innerHTML = `<style>${STYLE11}</style>
+      else this.shadowRoot.innerHTML = `<style>${STYLE13}</style>
         <div class="head"><h2>${escapeHtml(name)}
           <div class="sub action ${info.heating ? "heating" : ""}">${info.heating ? "\u{1F525} Grzeje" : info.mode === "off" ? "Wy\u0142\u0105czony" : "Nie grzeje"}</div></h2>
           <button class="power ${info.mode !== "off" && info.mode !== "unavailable" ? "on" : ""}" aria-label="W\u0142\u0105cz / wy\u0142\u0105cz"></button></div>
@@ -6279,7 +6476,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-climate
         info.humidity !== null ? { icon: "mdi:water-percent", name: "Wilgotno\u015B\u0107", value: `${Math.round(info.humidity)}%` } : null
       ];
       const chips = (list, attr, current, label, names, icons) => list.length ? `<div class="label">${label}</div><div class="chips">${list.map((m) => `<button data-${attr}="${escapeHtml(m)}" class="${on && m === current ? "on" : ""}">${icons && icons[m] ? `<ha-icon icon="${icons[m]}"></ha-icon>` : ""}${escapeHtml(names(m))}</button>`).join("")}</div>` : "";
-      this.shadowRoot.innerHTML = `<style>${STYLE11}</style>
+      this.shadowRoot.innerHTML = `<style>${STYLE13}</style>
         <div class="head"><h2>${escapeHtml(name)}<div class="sub action ac">${escapeHtml(sub)}</div></h2>
           <button class="power ${on ? "on" : ""}" aria-label="W\u0142\u0105cz / wy\u0142\u0105cz"></button></div>
         ${heroHtml(ring, facts)}
@@ -6404,7 +6601,7 @@ var humidifierModule = {
 };
 registerModule("fan", fanModule);
 registerModule("humidifier", humidifierModule);
-var STYLE12 = BASE_STYLE + SIBLING_STYLE + HERO_STYLE + `
+var STYLE14 = BASE_STYLE + SIBLING_STYLE + HERO_STYLE + `
   .speed { display:flex; align-items:center; gap:10px; }
   .speed input { flex:1; accent-color: var(--primary-color, #4fa3ff); margin:0; }
   .speed .pct { width:38px; text-align:right; font-size:.8rem; opacity:.7; }
@@ -6480,7 +6677,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-fan-pop
         purifier && info.percentage !== null && info.speed ? { icon: "mdi:fan", name: "Pr\u0119dko\u015B\u0107", value: `${info.percentage}%` } : null,
         filter ? { icon: "mdi:air-filter", name: "Filtr", value: `${Math.round(Number(filter.value))}%`, warn: Number(filter.value) < 10 } : null
       ];
-      this.shadowRoot.innerHTML = `<style>${STYLE12}</style>
+      this.shadowRoot.innerHTML = `<style>${STYLE14}</style>
         ${this._head(name, sub, info.on)}
         ${heroHtml(ring, facts)}
         ${info.presets.length ? `<div class="label">Tryb</div><div class="chips">${info.presets.map((p) => `<button data-preset="${escapeHtml(p)}" class="${info.on && p === info.preset ? "on" : ""}">${escapeHtml(modeName(p))}</button>`).join("")}</div>` : ""}
@@ -6541,7 +6738,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-humidif
         info.mode ? { icon: "mdi:tune-variant", name: "Tryb", value: modeName(info.mode) } : null,
         waterV === null ? null : { icon: "mdi:cup-water", name: "Woda", value: `${Math.round(waterV)}%`, warn: waterV < 15 }
       ];
-      this.shadowRoot.innerHTML = `<style>${STYLE12}</style>
+      this.shadowRoot.innerHTML = `<style>${STYLE14}</style>
         ${this._head(name, sub, info.on)}
         ${heroHtml(ring, facts)}
         <div class="temps">
@@ -6729,7 +6926,7 @@ var applianceModule = {
 };
 registerModule("appliance", applianceModule);
 registerModule("dishwasher", applianceModule);
-var STYLE13 = BASE_STYLE + SIBLING_STYLE + HERO_STYLE + `
+var STYLE15 = BASE_STYLE + SIBLING_STYLE + HERO_STYLE + `
   .note { font-size:.75rem; opacity:.6; margin-top:6px; }
   .chips button.on { background: var(--primary-color, #4fa3ff); }
 `;
@@ -6796,7 +6993,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-applian
         switches: i.sib.switches.filter((x) => !i.power || x.id !== i.power.id),
         selects: i.sib.selects.filter((x) => x.id !== i.selectId)
       };
-      this.shadowRoot.innerHTML = `<style>${STYLE13}</style>
+      this.shadowRoot.innerHTML = `<style>${STYLE15}</style>
         <div class="head"><h2>${escapeHtml(name)}<div class="sub">${escapeHtml(i.label)}</div></h2>
           ${i.power ? `<button class="power main ${i.power.on ? "on" : ""}" aria-label="Zasilanie"></button>` : ""}</div>
         ${heroHtml(ring, facts)}

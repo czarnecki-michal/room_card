@@ -5,3 +5,5 @@ import './rooms-card.js';
 import './lights-card.js';
 import './device-card.js';
 import './room-card.js';
+import './dock-card.js';
+import './tabs-card.js';
