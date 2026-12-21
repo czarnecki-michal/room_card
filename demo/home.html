@@ -75,6 +75,17 @@
       devices: [{ entity: 'humidifier.smartmi', name: 'Nawilżacz', icon: 'mdi:air-humidifier' }, { entity: 'fan.klarta', name: 'Oczyszczacz', icon: 'mdi:air-purifier' }] });
     add('home-room-card', { name: 'Łazienka', icon: 'mdi:shower', color: 'blue', temperature: 'sensor.smartmi_temperature',
       lights: [{ entity: 'light.sypialnia_typo', name: 'LEDy' }, { entity: 'switch.klarta_light', name: 'Wiatrak', icon: 'mdi:fan', subtitle: 'Wentylacja' }] });
+    // ?dock=1: the dock and a tabs card (one remote for two TVs) as on the dashboard.
+    if (new URLSearchParams(location.search).get('dock')) {
+      add('home-tabs-card', { tabs: [
+        { name: 'Salon', icon: 'mdi:television', card: { type: 'custom:home-weather-card', entity: 'weather.dom', days: 0 } },
+        { name: 'Sypialnia', icon: 'mdi:television-classic', card: { type: 'custom:home-room-card', name: 'Sypialnia', icon: 'mdi:bed', lights: ['light.sypialnia'] } },
+      ] }, 'span3');
+      add('home-dock-card', { items: [
+        { name: 'Dom', icon: 'mdi:home-variant-outline', path: 'home.html' }, { name: 'Kamera', icon: 'mdi:cctv', path: 'kamera' },
+        { name: 'Pilot', icon: 'mdi:remote-tv', path: 'pilot' }, { name: 'Niebo', icon: 'mdi:weather-night', path: 'niebo' },
+      ] }, 'span3');
+    }
     // ?all=1: the other home cards (room pages use them).
     if (new URLSearchParams(location.search).get('all')) {
       add('home-header-card', { chips: [{ type: 'lights' }, { type: 'media' }, { entity: 'media_player.tv', name: 'TV', icon: 'mdi:television' },
