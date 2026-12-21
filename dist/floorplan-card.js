@@ -409,7 +409,7 @@ var init_registry = __esm({
 var CARD_VERSION;
 var init_version = __esm({
   "www/floorplan/version.js"() {
-    CARD_VERSION = "0.27.0";
+    CARD_VERSION = "0.27.1";
   }
 });
 
@@ -3451,7 +3451,7 @@ function speakerName(hass, speakers, entity) {
 }
 function nowPlayingInfo(stateObj) {
   const a = stateObj && stateObj.attributes || {};
-  const active = !!stateObj && ACTIVE.includes(stateObj.state);
+  const active = !!stateObj && (ACTIVE.includes(stateObj.state) || ["idle", "on", "standby"].includes(stateObj.state) && !!a.media_title);
   return {
     active,
     playing: !!stateObj && stateObj.state === "playing",
@@ -3589,11 +3589,18 @@ var STYLE2 = `
   /* A dark card with a soft wash of the cover's colours; a clear cover, the text beside it,
      then progress, controls and volume in one even column. */
   ha-card { position:relative; overflow:hidden; isolation:isolate; color:#fff;
-            --primary-text-color:#fff; --secondary-text-color: rgba(255,255,255,.62); --divider-color: rgba(255,255,255,.08);
-            background: rgba(18,20,30,.86) !important; -webkit-backdrop-filter: blur(22px) saturate(1.3); backdrop-filter: blur(22px) saturate(1.3); }
-  .bg { position:absolute; inset:-80px; z-index:0; background: center/cover no-repeat; filter: blur(70px) saturate(1.4); opacity:.35; pointer-events:none; }
+            --primary-text-color:#fff; --secondary-text-color: rgba(255,255,255,.66); --divider-color: rgba(255,255,255,.08);
+            /* no cover: the theme's accent, so the card belongs to the dashboard */
+            background: linear-gradient(140deg, color-mix(in srgb, var(--mh-accent) 42%, rgb(20,24,40)) 0%, rgb(22,26,44) 60%, color-mix(in srgb, var(--mh-accent) 18%, rgb(16,19,32)) 100%) !important;
+            /* Mobile Chrome and Safari let blurred or animated children spill over rounded corners:
+               cut the card to its own shape. */
+            clip-path: inset(0 round var(--ha-card-border-radius, 24px));
+            -webkit-mask-image: -webkit-radial-gradient(white, black); }
+  /* the cover over almost the whole card, darker towards the text and the bottom */
+  .bg { position:absolute; inset:-6px; z-index:0; background: center 30%/cover no-repeat; filter: blur(2px) saturate(1.15); transform: scale(1.04); pointer-events:none; }
   ha-card::after { content:''; position:absolute; inset:0; z-index:0; pointer-events:none;
-                   background: linear-gradient(180deg, rgba(18,20,30,.1) 0%, rgba(18,20,30,.55) 70%, rgba(18,20,30,.75) 100%); }
+                   background: linear-gradient(180deg, rgba(12,14,24,.38) 0%, rgba(12,14,24,.52) 38%, rgba(12,14,24,.82) 72%, rgba(12,14,24,.94) 100%); }
+  :host([data-noart]) ha-card::after { background: linear-gradient(180deg, transparent 0%, rgba(12,14,24,.25) 70%, rgba(12,14,24,.45) 100%); }
   .hero, .speakers, .alert-host, .browse { position:relative; z-index:1; }
   .hero { padding: 16px 16px 10px; container-type: inline-size; }
 
@@ -3601,7 +3608,7 @@ var STYLE2 = `
   .art { width:84px; height:84px; flex:none; border-radius:14px; background: rgba(255,255,255,.07) center/cover no-repeat;
          box-shadow: 0 8px 22px rgba(0,0,0,.35); display:flex; align-items:center; justify-content:center; color: rgba(255,255,255,.35); }
   .art ha-icon { --mdc-icon-size:34px; }
-  .art.empty { box-shadow:none; border: 1px solid rgba(255,255,255,.08); }
+  .art.empty { box-shadow:none; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.1); color: rgba(255,255,255,.55); }
   .meta { flex:1; min-width:0; min-height:72px; display:flex; flex-direction:column; justify-content:center; gap:3px; }
   .title { font-size:1.18em; font-weight:700; letter-spacing:-.015em; line-height:1.2; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
   .title:empty { display:none; }
@@ -4006,6 +4013,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
         art.classList.toggle("empty", !np.picture);
         art.querySelector("ha-icon").style.display = np.picture ? "none" : "";
         $(".bg").style.cssText = np.picture ? bgCss(np.picture) : "display:none";
+        this.toggleAttribute("data-noart", !np.picture);
       }
       const live = np.active && !mediaProgress(lead).duration;
       art.querySelector("ha-icon").setAttribute("icon", live ? "mdi:radio" : np.active ? "mdi:music-note" : "mdi:music-note-eighth");

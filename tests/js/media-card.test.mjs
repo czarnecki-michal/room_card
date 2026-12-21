@@ -80,7 +80,11 @@ test('nowPlayingInfo hides stale media when idle', () => {
   assert.equal(np.album, 'Al');
   assert.equal(np.repeat, 'one');
   assert.equal(np.shuffle, true);
-  assert.equal(nowPlayingInfo(st('m', 'idle', { media_title: 'Old' })).title, 'Nic nie gra');
+  // a player that reports "idle" while paused keeps its track
+  assert.equal(nowPlayingInfo(st('m', 'idle', { media_title: 'Paused song' })).title, 'Paused song');
+  assert.equal(nowPlayingInfo(st('m', 'idle', { media_title: 'Paused song' })).playing, false);
+  assert.equal(nowPlayingInfo(st('m', 'idle', {})).title, 'Nic nie gra');
+  assert.equal(nowPlayingInfo(st('m', 'off', { media_title: 'Old' })).title, 'Nic nie gra');
   assert.equal(nowPlayingInfo(undefined).active, false);
 });
 
