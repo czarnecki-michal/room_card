@@ -37,15 +37,18 @@ test('light badge carries color; module chosen for light domain', () => {
   assert.equal(moduleFor({ entity: 'light.a' }), lightModule);
 });
 
-test('onoff light tap toggles, dimmable opens popup', () => {
+test('a tap toggles every light; holding a dimmable one opens the popup', () => {
   const calls = [];
   const opened = [];
   const hass = { callService: (...a) => calls.push(a) };
   const card = { openPopup: (el) => opened.push(el), fireMoreInfo() {} };
   lightModule.tap({ hass, card, conf: { entity: 'light.a' }, stateObj: st('on', { supported_color_modes: ['onoff'] }) });
-  assert.deepEqual(calls[0], ['homeassistant', 'toggle', { entity_id: 'light.a' }]);
-  globalThis.document = { createElement: (t) => ({ tag: t }) };
   lightModule.tap({ hass, card, conf: { entity: 'light.a' }, stateObj: st('on', { supported_color_modes: ['brightness'] }) });
+  assert.deepEqual(calls, [['homeassistant', 'toggle', { entity_id: 'light.a' }], ['homeassistant', 'toggle', { entity_id: 'light.a' }]]);
+  assert.equal(opened.length, 0);
+  assert.equal(lightModule.hold({ hass, card, conf: { entity: 'light.a' }, stateObj: st('on', { supported_color_modes: ['onoff'] }) }), false);
+  globalThis.document = { createElement: (t) => ({ tag: t }) };
+  lightModule.hold({ hass, card, conf: { entity: 'light.a' }, stateObj: st('on', { supported_color_modes: ['brightness'] }) });
   delete globalThis.document;
   assert.equal(opened[0].tag, 'floorplan-light-popup');
 });

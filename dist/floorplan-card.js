@@ -409,7 +409,7 @@ var init_registry = __esm({
 var CARD_VERSION;
 var init_version = __esm({
   "www/floorplan/version.js"() {
-    CARD_VERSION = "0.22.0";
+    CARD_VERSION = "0.24.0";
   }
 });
 
@@ -2025,7 +2025,7 @@ function plural2(n3, [one, few, many]) {
   const dd = n3 % 100;
   return `${n3} ${d >= 2 && d <= 4 && (dd < 12 || dd > 14) ? few : many}`;
 }
-var clone, setRoomTemperature, setRoomHumidity, STYLE14;
+var clone, setRoomTemperature, setRoomHumidity, DRAG_SLOP, STYLE14;
 var init_floorplan_card_editor = __esm({
   "www/floorplan/floorplan-card-editor.js"() {
     init_plan_render();
@@ -2038,6 +2038,7 @@ var init_floorplan_card_editor = __esm({
     clone = (config) => ({ ...config, entities: [...config.entities || []] });
     setRoomTemperature = (config, roomId, entityId) => setRoomSensor(config, "room_temperatures", roomId, entityId);
     setRoomHumidity = (config, roomId, entityId) => setRoomSensor(config, "room_humidities", roomId, entityId);
+    DRAG_SLOP = 6;
     STYLE14 = `
   :host { display:block; color: var(--primary-text-color, #e6e9ee); --line: rgba(255,255,255,.12); --soft: rgba(255,255,255,.04); }
   .sec { border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:12px; background: var(--soft); }
@@ -2093,6 +2094,8 @@ var init_floorplan_card_editor = __esm({
                 border:2px solid rgba(255,255,255,.85); touch-action:none; z-index:2; }
   .drag-badge.dragging { cursor:grabbing; transform:translate(-50%,-50%) scale(1.15); z-index:3; }
   .drag-badge.hl, .drag-obj.hl { outline:3px solid #ffd166; }
+  .ent.flash { animation: ent-flash 1.6s ease; }
+  @keyframes ent-flash { 0%, 60% { box-shadow: inset 0 0 0 2px #ffd166; background: rgba(255,209,102,.12); } 100% { box-shadow:none; } }
   .drag-obj { position:absolute; box-sizing:border-box; border:2px dashed #ffd166; border-radius:4px; background:rgba(255,209,102,.16);
               cursor:grab; touch-action:none; user-select:none; z-index:1; }
   .drag-obj span { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); white-space:nowrap; font-size:11px;
@@ -2288,7 +2291,11 @@ var init_floorplan_card_editor = __esm({
           ${model ? `<label class="opt"><input type="checkbox" class="opt-daylight" ${cfg.daylight === false ? "" : "checked"}>
             \u015Awiat\u0142o wed\u0142ug s\u0142o\u0144ca w 3D (noc: ciemno, \u015Bwiec\u0105 lampy)</label>
           <label class="opt"><input type="checkbox" class="opt-shadows" ${cfg.twin_shadows === false ? "" : "checked"}>
-            Cienie w 3D (wy\u0142\u0105cz na s\u0142abym tablecie)</label>` : ""}
+            Cienie w 3D (wy\u0142\u0105cz na s\u0142abym tablecie)</label>
+          <label class="opt"><input type="checkbox" class="opt-full" ${cfg.full_height === false ? "" : "checked"}>
+            Na telefonie model 3D na ca\u0142\u0105 wysoko\u015B\u0107 ekranu</label>
+          <label class="opt"><input type="checkbox" class="opt-intro" ${cfg.intro === false ? "" : "checked"}>
+            Przelot kamery przy wczytaniu 3D</label>` : ""}
           <label class="opt">Meble na planie 2D <select class="opt-furniture">
             <option value="" ${!cfg.furniture && cfg.furniture !== false ? "selected" : ""}>kszta\u0142ty z modeli</option>
             <option value="boxes" ${cfg.furniture === "boxes" ? "selected" : ""}>proste prostok\u0105ty</option>
@@ -2338,6 +2345,8 @@ var init_floorplan_card_editor = __esm({
           };
           flag(".opt-daylight", "daylight", true);
           flag(".opt-shadows", "twin_shadows", true);
+          flag(".opt-intro", "intro", true);
+          flag(".opt-full", "full_height", true);
           const furn = root.querySelector(".opt-furniture");
           if (furn) furn.addEventListener("change", () => {
             const next = { ...this._config };
@@ -2473,13 +2482,20 @@ var init_floorplan_card_editor = __esm({
             };
             box.addEventListener("pointerdown", (e) => {
               e.preventDefault();
-              box.setPointerCapture(e.pointerId);
-              box.classList.add("dragging");
               const p = toPlan(e);
-              at = { dx: o.x - p.x, dy: o.y - p.y, x: o.x, y: o.y };
+              at = { dx: o.x - p.x, dy: o.y - p.y, x: o.x, y: o.y, sx: e.clientX, sy: e.clientY, id: e.pointerId, moving: false };
+              try {
+                box.setPointerCapture(e.pointerId);
+              } catch (err) {
+              }
             });
             box.addEventListener("pointermove", (e) => {
-              if (!at) return;
+              if (!at || e.pointerId !== at.id) return;
+              if (!at.moving) {
+                if (Math.hypot(e.clientX - at.sx, e.clientY - at.sy) < DRAG_SLOP) return;
+                at.moving = true;
+                box.classList.add("dragging");
+              }
               const p = toPlan(e);
               at.x = p.x + at.dx;
               at.y = p.y + at.dy;
@@ -2488,11 +2504,14 @@ var init_floorplan_card_editor = __esm({
             const end = () => {
               if (!at) return;
               box.classList.remove("dragging");
-              const { x, y } = at;
+              const { x, y, moving } = at;
               at = null;
-              this._fire(moveObject(this._config, i, x, y, plan.bounds), false);
-              o = this._config.objects[i];
-              put(o.x, o.y);
+              if (!moving) return;
+              setTimeout(() => {
+                this._fire(moveObject(this._config, i, x, y, plan.bounds), false);
+                o = this._config.objects[i];
+                put(o.x, o.y);
+              }, 0);
             };
             box.addEventListener("pointerup", end);
             box.addEventListener("pointercancel", end);
@@ -2525,29 +2544,44 @@ var init_floorplan_card_editor = __esm({
                 y: Math.min(Math.max(p.y, b.minY), b.maxY)
               };
             };
+            let start = null;
             badge.addEventListener("pointerdown", (e) => {
               e.preventDefault();
-              badge.setPointerCapture(e.pointerId);
-              badge.classList.add("dragging");
-              pos = { x: conf.x, y: conf.y };
+              start = { x: e.clientX, y: e.clientY, id: e.pointerId };
+              pos = null;
+              try {
+                badge.setPointerCapture(e.pointerId);
+              } catch (err) {
+              }
             });
             badge.addEventListener("pointermove", (e) => {
-              if (!pos) return;
+              if (!start || e.pointerId !== start.id) return;
+              if (!pos) {
+                if (Math.hypot(e.clientX - start.x, e.clientY - start.y) < DRAG_SLOP) return;
+                badge.classList.add("dragging");
+              }
               pos = toModel(e);
               place(pos.x, pos.y);
             });
-            const end = () => {
-              if (!pos) return;
-              badge.classList.remove("dragging");
-              const { x, y } = pos;
+            const end = (e) => {
+              if (!start) return;
+              const moved = pos;
+              start = null;
               pos = null;
-              if (Math.round(x) !== conf.x || Math.round(y) !== conf.y) {
-                this._fire(moveEntity(this._config, i, x, y, plan.bounds), false);
-                conf = this._config.entities[i];
+              badge.classList.remove("dragging");
+              if (!moved) {
+                if (e.type === "pointerup") setTimeout(() => this._showEntity(i), 0);
+                return;
               }
+              if (Math.round(moved.x) === conf.x && Math.round(moved.y) === conf.y) return;
+              setTimeout(() => {
+                this._fire(moveEntity(this._config, i, moved.x, moved.y, plan.bounds), false);
+                conf = this._config.entities[i];
+              }, 0);
             };
             badge.addEventListener("pointerup", end);
             badge.addEventListener("pointercancel", end);
+            badge.addEventListener("click", (e) => e.stopPropagation());
             preview.appendChild(badge);
           });
         }
@@ -2570,6 +2604,24 @@ var init_floorplan_card_editor = __esm({
         _highlightObj(i, on) {
           const box = this.shadowRoot.querySelector(`.drag-obj[data-i="${i}"]`);
           if (box) box.classList.toggle("hl", on);
+        }
+        // A tapped icon on the preview: open the devices section, scroll to the device and flash it.
+        _showEntity(i) {
+          const root = this.shadowRoot;
+          const row = root.querySelector(`.ent[data-i="${i}"]`);
+          if (!row) return;
+          const sec = row.closest("details.sec");
+          if (sec && !sec.open) sec.open = true;
+          row.scrollIntoView({ behavior: "smooth", block: "center" });
+          row.classList.remove("flash");
+          void row.offsetWidth;
+          row.classList.add("flash");
+          this._highlight(i, true);
+          clearTimeout(this._flashTimer);
+          this._flashTimer = setTimeout(() => {
+            row.classList.remove("flash");
+            this._highlight(i, false);
+          }, 1600);
         }
         _highlight(i, on) {
           const badge = this.shadowRoot.querySelector(`.drag-badge[data-i="${i}"]`);
@@ -5372,7 +5424,9 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-device-card"
       delete conf.type;
       const mod = moduleFor(conf);
       const stateObj = this._hass.states[conf.entity];
-      mod.tap({ hass: this._hass, conf, stateObj, card: hostFor(this), anchor: null });
+      const ctx = { hass: this._hass, conf, stateObj, card: hostFor(this), anchor: null };
+      if (mod.hold) mod.hold(ctx);
+      else mod.tap(ctx);
       if (!this._content) this.shadowRoot.querySelector(".card").textContent = `Brak widoku dla ${conf.entity}`;
     }
     _mount(el) {
@@ -5852,12 +5906,14 @@ var lightModule = {
       color: on ? lightGlow(stateObj).color : null
     };
   },
+  // Tap: on / off. Hold: the popup with brightness and colours (a plain on/off light has none:
+  // then the Home Assistant dialog).
   tap(ctx) {
-    if (!lightCaps(ctx.stateObj).brightness) {
-      if (ctx.card.setOptimistic && ctx.stateObj) ctx.card.setOptimistic(ctx.conf.entity, ctx.stateObj.state === "on" ? "off" : "on");
-      ctx.hass.callService("homeassistant", "toggle", { entity_id: ctx.conf.entity });
-      return;
-    }
+    if (ctx.card.setOptimistic && ctx.stateObj) ctx.card.setOptimistic(ctx.conf.entity, ctx.stateObj.state === "on" ? "off" : "on");
+    ctx.hass.callService("homeassistant", "toggle", { entity_id: ctx.conf.entity });
+  },
+  hold(ctx) {
+    if (!lightCaps(ctx.stateObj).brightness) return false;
     const el = document.createElement("floorplan-light-popup");
     el.card = ctx.card;
     el.conf = ctx.conf;
@@ -6807,6 +6863,9 @@ var CARD_STYLE = `
   /* Rooms you are not in (all of them on the whole flat): only devices that are on, as small icons
      without labels. The room you flew into shows every device at full size. */
   .stage.istwin .gplate { display:none; }
+  /* While the 3D home is being built and the camera flies in, the icons and readings wait, then fade in. */
+  .stage.istwin .scene > .badge { transition: opacity .5s ease, background .2s ease, color .2s ease, transform .15s ease; }
+  .stage.istwin.twin-wait .scene > .badge, .stage.istwin.twin-wait .rlabel { opacity:0; pointer-events:none; }
   .stage.istwin:not(.focused) .scene > .badge:not(.active), .stage.istwin.focused .scene > .badge.out:not(.active) { display:none; }
   .stage.istwin:not(.focused) .scene > .badge, .stage.istwin.focused .scene > .badge.out { transform: translate(-50%,-50%) scale(.6); }
   .stage.istwin:not(.focused) .scene > .badge:hover, .stage.istwin.focused .scene > .badge.out:hover { transform: translate(-50%,-50%) scale(.7); }
@@ -6919,6 +6978,7 @@ var CARD_STYLE = `
   .view-ctl .v3d button { border:0; background:none; padding:5px 8px; border-radius:9px; }
   .view-ctl .v3d button.on { background: var(--primary-color, #4fa3ff); color:#fff; }
   .view-ctl .v-mode { min-width:40px; }
+  .view-ctl .pv-note { font:500 11px system-ui, sans-serif; color:#aab4c0; padding:4px 8px; border-radius:8px; background:rgba(20,24,30,.7); }
   .v-light { display:none; align-items:center; gap:4px; padding:0 4px; color:#cfd6de; font:600 12px system-ui, sans-serif; }
   .stage.istwin .v-light { display:inline-flex; }
   .v-light input { width:80px; accent-color: var(--primary-color, #4fa3ff); }
@@ -6941,6 +7001,13 @@ var CARD_STYLE = `
              max(env(safe-area-inset-left, 0px), var(--safe-area-inset-left, 0px)); }
   @media (pointer: coarse) {
     .fs-dialog { padding-top: max(28px, env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px)); }
+  }
+  /* A phone: the 3D card takes the screen's height under Home Assistant's header (mini player included). */
+  @media (max-width: 600px) {
+    ha-card.tall:not(.fs) { display:flex; flex-direction:column;
+      height: calc(100vh - var(--header-height, 56px) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 16px);
+      height: calc(100dvh - var(--header-height, 56px) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 16px); }
+    ha-card.tall:not(.fs) .stage.istwin { flex:1; min-height:0; aspect-ratio:auto; }
   }
   ha-card.fs { height:100%; border-radius:0; display:flex; flex-direction:column; margin:0; }
   ha-card.fs .stage { flex:1; min-height:0; aspect-ratio:auto; overflow:hidden; container-type:size; }
@@ -7249,8 +7316,26 @@ var FloorplanCard = class extends HTMLElement {
     }
     const kind = this._cardMode();
     if (kind !== "both") this._view.mode = kind;
-    if (this._view.mode === "3d" && !this._model) this._view.mode = "2d";
+    if (this._view.mode === "3d" && (!this._model || this._inPreview())) this._view.mode = "2d";
     return this._view;
+  }
+  // The card's preview in Home Assistant's card editor. It shows the 2D plan only: the dashboard card
+  // behind the dialog keeps its 3D scene, and a phone runs out of graphics memory with two of them
+  // (each move of an icon in the editor would also rebuild the preview's lights and shadows).
+  _inPreview() {
+    if (this.preview === true) return true;
+    if (this._previewChecked !== void 0 && this.isConnected) return this._previewChecked;
+    let n3 = this;
+    let found = false;
+    for (let i = 0; i < 60 && n3; i++) {
+      if (/^hui-(dialog-edit-card|card-preview|section-preview|dialog-create-card|card-picker)$/.test(n3.localName || "")) {
+        found = true;
+        break;
+      }
+      n3 = n3.parentNode || n3.host;
+    }
+    if (this.isConnected) this._previewChecked = found;
+    return found;
   }
   // What this card shows: '2d', '3d', or 'both' (older configs: a 2D/3D switch).
   _cardMode() {
@@ -7280,14 +7365,14 @@ var FloorplanCard = class extends HTMLElement {
     const ctl = document.createElement("div");
     ctl.className = "view-ctl";
     const kind = this._cardMode();
-    const has3d = !!this._model && kind !== "2d";
+    const has3d = !!this._model && kind !== "2d" && !this._inPreview();
     const bars = { high: "\u2587", medium: "\u2585", low: "\u2582" };
     ctl.innerHTML = has3d ? `${kind === "both" ? '<button class="v-mode" title="Widok 2D / 3D"></button>' : ""}
       <span class="v3d">${Object.keys(WALL_LEVELS).map((l) => `<button class="v-level lv" data-level="${l}" title="\u015Aciany: ${LEVEL_NAMES[l].toLowerCase()}"><span class="lg">${LEVEL_NAMES[l]}</span><span class="sm">${bars[l]}</span></button>`).join("")}
         <button class="v-rot" data-dir="-1" title="Obr\xF3\u0107 w lewo">\u27F2</button><button class="v-rot" data-dir="1" title="Obr\xF3\u0107 w prawo">\u27F3</button>
         <span class="v-light" title="Jasno\u015B\u0107 dzienna (Auto: wed\u0142ug s\u0142o\u0144ca)">\u2600<input type="range" class="v-light-range" min="0" max="100" step="1">
           <button class="v-light-auto">Auto</button></span></span>
-        <button class="v-back" title="Poka\u017C ca\u0142e mieszkanie">\u2190<span class="lg"> Mieszkanie</span></button>` : "";
+        <button class="v-back" title="Poka\u017C ca\u0142e mieszkanie">\u2190<span class="lg"> Mieszkanie</span></button>` : this._model && kind !== "2d" ? '<span class="pv-note">Podgl\u0105d 2D \xB7 model 3D zobaczysz na pulpicie</span>' : "";
     topbar.append(ctl, right);
     stage.appendChild(topbar);
     this._syncFullscreenButton();
@@ -7337,6 +7422,10 @@ var FloorplanCard = class extends HTMLElement {
     const v = this._viewState();
     const is3d = v.mode === "3d";
     stage.classList.toggle("istwin", is3d);
+    const haCard = this.shadowRoot.querySelector("ha-card");
+    if (haCard) haCard.classList.toggle("tall", is3d && this._config.full_height !== false && !this._inPreview());
+    const t = this._twin;
+    stage.classList.toggle("twin-wait", is3d && !(t && t.api && t.api.shown && t.api.shown()));
     stage.classList.toggle("focused", !!this._focus && is3d);
     for (const { btn } of this._badges.values()) btn.classList.toggle("out", btn.dataset.room !== (this._focus || ""));
     const ctl = stage.querySelector(".view-ctl");
@@ -7417,6 +7506,7 @@ var FloorplanCard = class extends HTMLElement {
           buffer: this._model.buffer || void 0,
           level: this._viewState().level,
           shadows: this._config.twin_shadows !== false,
+          intro: this._config.intro !== false,
           onFrame: () => t.owner && t.owner._placeTwinBadges(),
           onPick: (pt) => t.owner && t.owner._focusRoom(pt ? roomAt(t.owner._plan.rooms, pt.x, pt.y, 0) : null),
           onStatus: (s) => {
@@ -7466,6 +7556,8 @@ var FloorplanCard = class extends HTMLElement {
   _placeTwinBadges() {
     const t = this._twin;
     if (!this._twinShown || !t || !t.api) return;
+    const stage = this.shadowRoot.querySelector(".stage");
+    if (stage) stage.classList.toggle("twin-wait", !!(t.api.shown && !t.api.shown()));
     for (const { btn, conf } of this._badges.values()) {
       const top = conf.object && t.api.objectTop ? t.api.objectTop(conf.object) : null;
       const z = top !== null ? top + 25 : typeof conf.z === "number" ? conf.z : 110;
@@ -8053,6 +8145,10 @@ var FloorplanCard = class extends HTMLElement {
       held = false;
       timer = setTimeout(() => {
         held = true;
+        if (navigator.vibrate) navigator.vibrate(15);
+        const mod = moduleFor(conf);
+        const stateObj = this._hass && this._hass.states[conf.entity];
+        if (mod.hold && stateObj && mod.hold({ hass: this._hass, conf, stateObj, card: this, anchor: btn }) !== false) return;
         this.fireMoreInfo(conf.entity);
       }, HOLD_MS);
     });
@@ -8245,6 +8341,7 @@ var FloorplanCard = class extends HTMLElement {
     if (this._vb && this._config && this._viewState().mode === "3d") this._applyView();
   }
   disconnectedCallback() {
+    this._previewChecked = void 0;
     if (this._fs) this._setFullscreen(false);
     if (this._ro) this._ro.disconnect();
     this._releaseTwin();

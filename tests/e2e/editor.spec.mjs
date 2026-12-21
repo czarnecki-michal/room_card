@@ -164,10 +164,24 @@ sys.stdout.buffer.write(b.getvalue())
     await page.mouse.down();
     await page.mouse.move(box.x + box.width / 2 - 100, box.y + box.height / 2 + 40, { steps: 5 });
     await page.mouse.up();
+    await page.waitForTimeout(60); // the move is saved just after the finger is up
     const after = (await last()).entities[0];
     assert.ok(after.x < before.x, `x ${before.x} -> ${after.x}`);
     assert.ok(Number.isInteger(after.x) && Number.isInteger(after.y));
     assert.equal(await page.locator('floorplan-card button.badge').count(), 1);
+  });
+  await check('a tap on an icon (a finger jitters a little) moves nothing and shows its settings', async () => {
+    const n = await count();
+    const box = await ed('.drag-badge').boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + 2, box.y + box.height / 2 + 1);
+    await page.mouse.up();
+    await page.waitForTimeout(100);
+    assert.equal(await count(), n, 'no config change');
+    assert.equal(await ed('.ent.flash').count(), 1, 'its settings flash');
+    await page.waitForTimeout(900); // the page scrolls smoothly to the settings
+    await ed('.preview').evaluate((el) => el.scrollIntoView({ block: 'center' }));
   });
   await check('drag beyond plan clamps to bounds', async () => {
     const box = await ed('.drag-badge').boundingBox();
@@ -175,6 +189,7 @@ sys.stdout.buffer.write(b.getvalue())
     await page.mouse.down();
     await page.mouse.move(5, 5, { steps: 5 });
     await page.mouse.up();
+    await page.waitForTimeout(60); // the move is saved just after the finger is up
     const cfg = await last();
     const bounds = await page.evaluate(() => document.querySelector('floorplan-card').planBounds);
     assert.equal(cfg.entities[0].x, Math.round(bounds.minX));
@@ -241,6 +256,7 @@ sys.stdout.buffer.write(b.getvalue())
     await page.mouse.down();
     await page.mouse.move(box.x + box.width / 2 + 40, box.y + box.height / 2 + 10, { steps: 4 });
     await page.mouse.up();
+    await page.waitForTimeout(60); // the move is saved just after the finger is up
     const moved = (await last()).objects[0];
     assert.ok(moved.x > o.x, `${o.x} -> ${moved.x}`);
     assert.equal(await page.locator('floorplan-card svg g.objects .obj').count(), 1, 'the card draws it on the 2D plan');
@@ -254,6 +270,14 @@ sys.stdout.buffer.write(b.getvalue())
     assert.equal((await last()).twin_shadows, false);
     await ed('.opt-shadows').check();
     assert.equal('twin_shadows' in (await last()), false);
+    await ed('.opt-intro').uncheck();
+    assert.equal((await last()).intro, false);
+    await ed('.opt-intro').check();
+    assert.equal('intro' in (await last()), false);
+    await ed('.opt-full').uncheck();
+    assert.equal((await last()).full_height, false);
+    await ed('.opt-full').check();
+    assert.equal('full_height' in (await last()), false);
     await ed('.opt-furniture').selectOption('boxes');
     assert.equal((await last()).furniture, 'boxes');
     await ed('.opt-furniture').selectOption('');
@@ -285,6 +309,7 @@ sys.stdout.buffer.write(b.getvalue())
       await page.mouse.down();
       await page.mouse.move(box.x + 18 + dx, box.y + 18 + dy, { steps: 5 });
       await page.mouse.up();
+      await page.waitForTimeout(60); // the move is saved just after the finger is up
     };
     await drag(0, 0, 90);
     await drag(1, 30, -200);

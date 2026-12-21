@@ -48,7 +48,10 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-device-card'
       delete conf.type;
       const mod = moduleFor(conf);
       const stateObj = this._hass.states[conf.entity];
-      mod.tap({ hass: this._hass, conf, stateObj, card: hostFor(this), anchor: null });
+      // The full view: a light's is behind its hold (its tap only turns it on / off).
+      const ctx = { hass: this._hass, conf, stateObj, card: hostFor(this), anchor: null };
+      if (mod.hold) mod.hold(ctx);
+      else mod.tap(ctx);
       if (!this._content) this.shadowRoot.querySelector('.card').textContent = `Brak widoku dla ${conf.entity}`;
     }
 

@@ -71,6 +71,9 @@ const CARD_STYLE = `
   /* Rooms you are not in (all of them on the whole flat): only devices that are on, as small icons
      without labels. The room you flew into shows every device at full size. */
   .stage.istwin .gplate { display:none; }
+  /* While the 3D home is being built and the camera flies in, the icons and readings wait, then fade in. */
+  .stage.istwin .scene > .badge { transition: opacity .5s ease, background .2s ease, color .2s ease, transform .15s ease; }
+  .stage.istwin.twin-wait .scene > .badge, .stage.istwin.twin-wait .rlabel { opacity:0; pointer-events:none; }
   .stage.istwin:not(.focused) .scene > .badge:not(.active), .stage.istwin.focused .scene > .badge.out:not(.active) { display:none; }
   .stage.istwin:not(.focused) .scene > .badge, .stage.istwin.focused .scene > .badge.out { transform: translate(-50%,-50%) scale(.6); }
   .stage.istwin:not(.focused) .scene > .badge:hover, .stage.istwin.focused .scene > .badge.out:hover { transform: translate(-50%,-50%) scale(.7); }
@@ -183,6 +186,7 @@ const CARD_STYLE = `
   .view-ctl .v3d button { border:0; background:none; padding:5px 8px; border-radius:9px; }
   .view-ctl .v3d button.on { background: var(--primary-color, #4fa3ff); color:#fff; }
   .view-ctl .v-mode { min-width:40px; }
+  .view-ctl .pv-note { font:500 11px system-ui, sans-serif; color:#aab4c0; padding:4px 8px; border-radius:8px; background:rgba(20,24,30,.7); }
   .v-light { display:none; align-items:center; gap:4px; padding:0 4px; color:#cfd6de; font:600 12px system-ui, sans-serif; }
   .stage.istwin .v-light { display:inline-flex; }
   .v-light input { width:80px; accent-color: var(--primary-color, #4fa3ff); }
@@ -205,6 +209,13 @@ const CARD_STYLE = `
              max(env(safe-area-inset-left, 0px), var(--safe-area-inset-left, 0px)); }
   @media (pointer: coarse) {
     .fs-dialog { padding-top: max(28px, env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px)); }
+  }
+  /* A phone: the 3D card takes the screen's height under Home Assistant's header (mini player included). */
+  @media (max-width: 600px) {
+    ha-card.tall:not(.fs) { display:flex; flex-direction:column;
+      height: calc(100vh - var(--header-height, 56px) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 16px);
+      height: calc(100dvh - var(--header-height, 56px) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 16px); }
+    ha-card.tall:not(.fs) .stage.istwin { flex:1; min-height:0; aspect-ratio:auto; }
   }
   ha-card.fs { height:100%; border-radius:0; display:flex; flex-direction:column; margin:0; }
   ha-card.fs .stage { flex:1; min-height:0; aspect-ratio:auto; overflow:hidden; container-type:size; }
@@ -537,8 +548,27 @@ class FloorplanCard extends HTMLElement {
     }
     const kind = this._cardMode();
     if (kind !== 'both') this._view.mode = kind; // a 2D card or a 3D card
-    if (this._view.mode === '3d' && !this._model) this._view.mode = '2d';
+    if (this._view.mode === '3d' && (!this._model || this._inPreview())) this._view.mode = '2d';
     return this._view;
+  }
+
+  // The card's preview in Home Assistant's card editor. It shows the 2D plan only: the dashboard card
+  // behind the dialog keeps its 3D scene, and a phone runs out of graphics memory with two of them
+  // (each move of an icon in the editor would also rebuild the preview's lights and shadows).
+  _inPreview() {
+    if (this.preview === true) return true;
+    if (this._previewChecked !== undefined && this.isConnected) return this._previewChecked;
+    let n = this;
+    let found = false;
+    for (let i = 0; i < 60 && n; i++) {
+      if (/^hui-(dialog-edit-card|card-preview|section-preview|dialog-create-card|card-picker)$/.test(n.localName || '')) {
+        found = true;
+        break;
+      }
+      n = n.parentNode || n.host;
+    }
+    if (this.isConnected) this._previewChecked = found;
+    return found;
   }
 
   // What this card shows: '2d', '3d', or 'both' (older configs: a 2D/3D switch).
@@ -570,7 +600,7 @@ class FloorplanCard extends HTMLElement {
     ctl.className = 'view-ctl';
     // 3D is the twin built from the Sweet Home file; without the file there is only the plan.
     const kind = this._cardMode();
-    const has3d = !!this._model && kind !== '2d';
+    const has3d = !!this._model && kind !== '2d' && !this._inPreview();
     const bars = { high: '▇', medium: '▅', low: '▂' };
     ctl.innerHTML = has3d ? `${kind === 'both' ? '<button class="v-mode" title="Widok 2D / 3D"></button>' : ''}
       <span class="v3d">${Object.keys(WALL_LEVELS)
@@ -579,7 +609,8 @@ class FloorplanCard extends HTMLElement {
         <button class="v-rot" data-dir="-1" title="Obróć w lewo">⟲</button><button class="v-rot" data-dir="1" title="Obróć w prawo">⟳</button>
         <span class="v-light" title="Jasność dzienna (Auto: według słońca)">☀<input type="range" class="v-light-range" min="0" max="100" step="1">
           <button class="v-light-auto">Auto</button></span></span>
-        <button class="v-back" title="Pokaż całe mieszkanie">←<span class="lg"> Mieszkanie</span></button>` : '';
+        <button class="v-back" title="Pokaż całe mieszkanie">←<span class="lg"> Mieszkanie</span></button>`
+      : this._model && kind !== '2d' ? '<span class="pv-note">Podgląd 2D · model 3D zobaczysz na pulpicie</span>' : '';
     topbar.append(ctl, right);
     stage.appendChild(topbar);
     this._syncFullscreenButton();
@@ -631,6 +662,11 @@ class FloorplanCard extends HTMLElement {
     const v = this._viewState();
     const is3d = v.mode === '3d';
     stage.classList.toggle('istwin', is3d);
+    const haCard = this.shadowRoot.querySelector('ha-card');
+    if (haCard) haCard.classList.toggle('tall', is3d && this._config.full_height !== false && !this._inPreview());
+    // Icons wait until the home stands and the camera has flown in.
+    const t = this._twin;
+    stage.classList.toggle('twin-wait', is3d && !(t && t.api && t.api.shown && t.api.shown()));
     stage.classList.toggle('focused', !!this._focus && is3d);
     for (const { btn } of this._badges.values()) btn.classList.toggle('out', btn.dataset.room !== (this._focus || ''));
     const ctl = stage.querySelector('.view-ctl');
@@ -715,6 +751,7 @@ class FloorplanCard extends HTMLElement {
           buffer: this._model.buffer || undefined,
           level: this._viewState().level,
           shadows: this._config.twin_shadows !== false,
+          intro: this._config.intro !== false,
           onFrame: () => t.owner && t.owner._placeTwinBadges(),
           onPick: (pt) => t.owner && t.owner._focusRoom(pt ? roomAt(t.owner._plan.rooms, pt.x, pt.y, 0) : null),
           onStatus: (s) => {
@@ -769,6 +806,8 @@ class FloorplanCard extends HTMLElement {
   _placeTwinBadges() {
     const t = this._twin;
     if (!this._twinShown || !t || !t.api) return;
+    const stage = this.shadowRoot.querySelector('.stage');
+    if (stage) stage.classList.toggle('twin-wait', !!(t.api.shown && !t.api.shown()));
     for (const { btn, conf } of this._badges.values()) {
       // On a 3D object: a little above its top; otherwise at conf.z (110 cm by default).
       const top = conf.object && t.api.objectTop ? t.api.objectTop(conf.object) : null;
@@ -1374,6 +1413,11 @@ class FloorplanCard extends HTMLElement {
       held = false;
       timer = setTimeout(() => {
         held = true;
+        if (navigator.vibrate) navigator.vibrate(15);
+        // A module may have its own hold (lights: the popup); otherwise the Home Assistant dialog.
+        const mod = moduleFor(conf);
+        const stateObj = this._hass && this._hass.states[conf.entity];
+        if (mod.hold && stateObj && mod.hold({ hass: this._hass, conf, stateObj, card: this, anchor: btn }) !== false) return;
         this.fireMoreInfo(conf.entity);
       }, HOLD_MS);
     });
@@ -1586,6 +1630,7 @@ class FloorplanCard extends HTMLElement {
   }
 
   disconnectedCallback() {
+    this._previewChecked = undefined;
     if (this._fs) this._setFullscreen(false);
     if (this._ro) this._ro.disconnect();
     this._releaseTwin();

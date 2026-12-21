@@ -127,7 +127,11 @@ async function loadModel(archive, name) {
 
 const SHADOW_SIZE = 2048;
 
-export function createTwin(host, { url, buffer: given, level = 'medium', shadows = true, onFrame, onStatus, onPick } = {}) {
+// The camera's first approach: how long it takes and how far round it turns.
+const INTRO_MS = 2600;
+const INTRO_TURN = -1.1;
+
+export function createTwin(host, { url, buffer: given, level = 'medium', shadows = true, intro = true, onFrame, onStatus, onPick } = {}) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: false });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -188,6 +192,31 @@ export function createTwin(host, { url, buffer: given, level = 'medium', shadows
     raf = 0;
     if (disposed) return;
     let more = controls.update();
+    if (introTween && homeView) {
+      // The first look: the camera comes in from far and high on an arc, turning, and settles on the home view.
+      // The clock starts on the third frame: the first ones compile shaders and can take a second.
+      if (++introTween.frames <= 2) introTween.start = performance.now();
+      const x = Math.min(1, (performance.now() - introTween.start) / INTRO_MS);
+      const e = 1 - Math.pow(1 - x, 3);
+      const off = homeView.pos.clone().sub(homeView.target);
+      const len = off.length();
+      const flat = Math.hypot(off.x, off.z) || 1;
+      const elev = Math.atan2(off.y, flat);
+      const yaw = Math.atan2(off.x, off.z) + INTRO_TURN * (1 - e);
+      const pitch = elev + (Math.PI / 2 - 0.12 - elev) * 0.55 * (1 - e);
+      const dist = len * (1 + 1.6 * (1 - e));
+      controls.target.copy(homeView.target);
+      camera.position.set(
+        homeView.target.x + dist * Math.cos(pitch) * Math.sin(yaw),
+        homeView.target.y + dist * Math.sin(pitch),
+        homeView.target.z + dist * Math.cos(pitch) * Math.cos(yaw));
+      camera.lookAt(controls.target);
+      if (x >= 1) {
+        introTween = null;
+        shown = true;
+      }
+      more = true;
+    }
     if (camTween) {
       const x = Math.min(1, (performance.now() - camTween.start) / 750);
       const e = x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
@@ -224,8 +253,12 @@ export function createTwin(host, { url, buffer: given, level = 'medium', shadows
 
   let userMoved = false;
   let camTween = null;
+  let introTween = null;
+  let shown = false; // the home is built and the intro is over: icons may show
   function flyTo(pos, target) {
     rotTween = null;
+    if (introTween) shown = true;
+    introTween = null;
     camTween = { fromPos: camera.position.clone(), fromTarget: controls.target.clone(), toPos: pos, toTarget: target, start: performance.now() };
     request();
   }
@@ -278,6 +311,8 @@ export function createTwin(host, { url, buffer: given, level = 'medium', shadows
   controls.addEventListener('change', request);
   controls.addEventListener('start', () => {
     userMoved = true;
+    if (introTween) shown = true;
+    introTween = null;
   });
 
   function resize() {
@@ -652,28 +687,56 @@ export function createTwin(host, { url, buffer: given, level = 'medium', shadows
       const d = new THREE.Vector3(data.camera.x - center.x, Math.max(200, data.camera.z), data.camera.y - center.z);
       if (d.lengthSq() > 1) dir = d.normalize();
     }
-    // Closest distance at which the whole home (walls up to their height) fits the frame.
-    const corners = [];
-    for (const x of [b.minX, b.maxX]) for (const z of [b.minY, b.maxY]) for (const y of [0, data.wallHeight * (WALL_LEVELS[state.level] || 1)]) corners.push(new THREE.Vector3(x, y, z));
-    camera.far = 1e6; // set for real below; the search must not hit the old far plane
-    const fits = (dist) => {
-      camera.position.copy(center).addScaledVector(dir, dist);
-      camera.lookAt(center);
-      camera.updateMatrixWorld(true);
-      camera.updateProjectionMatrix();
-      return corners.every((c) => {
-        const v = c.clone().project(camera);
-        return v.z < 1 && Math.abs(v.x) < 0.94 && Math.abs(v.y) < 0.9;
-      });
+    // Closest distance at which the whole home fits the frame: its real outline (room floors and wall
+    // ends, at the floor and at the walls' cut height), not the box around it, which on a turned or
+    // L-shaped home has empty corners.
+    const cut = data.wallHeight * (WALL_LEVELS[state.level] || 1);
+    const flat = [];
+    for (const r of data.rooms) for (const [x, y] of r.points) flat.push([x, y]);
+    for (const w of data.walls) flat.push([w.x1, w.y1], [w.x2, w.y2]);
+    if (!flat.length) for (const x of [b.minX, b.maxX]) for (const y of [b.minY, b.maxY]) flat.push([x, y]);
+    const pts = [];
+    for (const [x, y] of flat) pts.push(new THREE.Vector3(x - center.x, 0, y - center.z), new THREE.Vector3(x - center.x, cut, y - center.z));
+    camera.far = 1e6; // set for real below
+    camera.updateProjectionMatrix();
+    const tanV = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    const tanH = tanV * camera.aspect;
+    const up = new THREE.Vector3(0, 1, 0);
+    // A point q (from the centre) is in frame when |q·right| <= m·tanH·depth and |q·up| <= m·tanV·depth,
+    // depth = dist + q·forward: the smallest dist that holds for every point.
+    const distFor = (d) => {
+      const f = d.clone().negate();
+      const r = new THREE.Vector3().crossVectors(f, up).normalize();
+      const u = new THREE.Vector3().crossVectors(r, f);
+      let need = radius * 0.3;
+      for (const q of pts) {
+        const qf = q.dot(f);
+        need = Math.max(need, Math.abs(q.dot(r)) / (0.94 * tanH) - qf, Math.abs(q.dot(u)) / (0.9 * tanV) - qf);
+      }
+      return need;
     };
-    let lo = radius * 0.3;
-    let hi = radius * 12;
-    for (let i = 0; i < 30; i++) {
-      const m = (lo + hi) / 2;
-      if (fits(m)) hi = m;
-      else lo = m;
+    // The view that shows the home biggest: turned so its long side runs along the screen's long side
+    // (on a phone held upright: up the screen), and a little steeper if that helps. The Sweet Home view
+    // stays unless another one is clearly bigger.
+    let dist = distFor(dir);
+    const yaw0 = Math.atan2(dir.x, dir.z);
+    const pitch0 = Math.asin(Math.min(1, Math.max(-1, dir.y)));
+    let best = { dist: dist * 0.88, dir: null };
+    for (let k = 0; k < 24; k++) {
+      for (const dp of [0, 0.17, 0.33]) {
+        const pitch = Math.min(1.25, pitch0 + dp);
+        const yaw = yaw0 + (k * Math.PI) / 12;
+        const d = new THREE.Vector3(Math.cos(pitch) * Math.sin(yaw), Math.sin(pitch), Math.cos(pitch) * Math.cos(yaw));
+        // Each step away from the original view must earn its place: a small handicap per step.
+        const turn = Math.min(k, 24 - k);
+        const cost = distFor(d) * (1 + 0.004 * turn + 0.05 * (dp > 0 ? dp / 0.17 : 0));
+        if (cost < best.dist) best = { dist: cost, dir: d };
+      }
     }
-    const dist = hi;
+    if (best.dir) {
+      dir = best.dir;
+      dist = distFor(dir);
+    }
     if (keep) focused = keep;
     homeView = { pos: center.clone().addScaledVector(dir, dist), target: center.clone() };
     if (focused) {
@@ -717,6 +780,11 @@ export function createTwin(host, { url, buffer: given, level = 'medium', shadows
     await buildFloors();
     buildWalls();
     refreshShadows();
+    const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (intro && !still && !userMoved && !focused) {
+      introTween = { start: performance.now(), frames: 0 };
+    } else shown = true;
+    request();
     await buildPieces();
     status({ phase: 'done' });
     refreshShadows();
@@ -751,6 +819,7 @@ export function createTwin(host, { url, buffer: given, level = 'medium', shadows
         objects: extraGroup.children.length,
         objectErrors,
         lights: lampLights.filter((l) => l.visible).length,
+        intro: !!introTween,
         daylight: daylight.level,
         sun: sun.visible ? sun.intensity : 0,
       };
@@ -787,6 +856,10 @@ export function createTwin(host, { url, buffer: given, level = 'medium', shadows
       focused = { pos, target };
       flyTo(pos.clone(), target.clone());
     },
+    // Built and done flying in: the card shows its icons then.
+    shown() {
+      return shown;
+    },
     cameraState() {
       return { distance: camera.position.distanceTo(controls.target), target: controls.target.toArray() };
     },
@@ -796,6 +869,8 @@ export function createTwin(host, { url, buffer: given, level = 'medium', shadows
       if (homeView) flyTo(homeView.pos.clone(), homeView.target.clone());
     },
     rotate(deg) {
+      if (introTween) shown = true;
+      introTween = null;
       const offset = camera.position.clone().sub(controls.target);
       const cur = rotTween ? rotTween : null;
       rotTween = { start: performance.now(), from: 0, to: (deg * Math.PI) / 180, offset: cur ? cur.offset.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), cur.to) : offset };

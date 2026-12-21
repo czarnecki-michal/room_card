@@ -25,6 +25,15 @@ const server = spawn('python3', ['-m', 'http.server', String(PORT), '--bind', '1
 const base = `http://127.0.0.1:${PORT}/demo/index.html`;
 const card = (page, sel) => page.locator(`floorplan-card ${sel}`);
 const popup = (page, sel) => page.locator(`.fp-popup-host ${sel}`);
+// Press and hold a badge (lights: opens their popup).
+const hold = async (loc) => {
+  const page = loc.page();
+  const b = await loc.boundingBox();
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(650);
+  await page.mouse.up();
+};
 
 async function waitServer() {
   for (let i = 0; i < 50; i++) {
@@ -286,10 +295,25 @@ try {
     if (shots) await page.screenshot({ path: `${shots}/speaker-popup.png` });
     await page.keyboard.press('Escape');
   });
+  await check('a light: tap turns it on and off, holding opens its popup', async () => {
+    const badge = card(page, 'button.badge[data-entity="light.salon"]');
+    await badge.click();
+    let calls = await page.evaluate(() => window.__calls);
+    assert.deepEqual(calls.at(-1).slice(0, 3), ['homeassistant', 'toggle', { entity_id: 'light.salon' }]);
+    assert.equal(await badge.evaluate((b) => b.classList.contains('active')), false);
+    assert.equal(await page.locator('.fp-popup-host').count(), 0, 'a tap opens nothing');
+    await badge.click();
+    assert.equal(await badge.evaluate((b) => b.classList.contains('active')), true);
+    await hold(badge);
+    await popup(page, '.power').waitFor();
+    calls = await page.evaluate(() => window.__calls);
+    assert.equal(calls.filter((c) => c[1] === 'toggle').length, 2, 'holding does not toggle');
+    await page.keyboard.press('Escape');
+  });
   await check('light popup: power, brightness, color, glow follows', async () => {
     const badge = card(page, 'button.badge[data-entity="light.salon"]');
     const glow = card(page, 'circle.glow[data-entity="light.salon"]');
-    await badge.click();
+    await hold(badge);
     await popup(page, '.power').waitFor();
     assert.equal(await popup(page, '.temp').count(), 1);
     assert.equal(await popup(page, '.sw[data-rgb]').count() > 5, true);
@@ -655,6 +679,21 @@ try {
       const t = c._twin && c._twin.api;
       return t && !c.shadowRoot.querySelector('.twin-status').textContent && t.info().pieces > 0;
     }, null, { timeout: 30000 });
+    // The first look: the camera flies in from far away and settles on the whole home.
+    const intro = await twin.evaluate(async () => {
+      const api = document.querySelector('floorplan-card')._twin.api;
+      const seen = [];
+      while (api.info().intro) {
+        seen.push(api.cameraState().distance);
+        await new Promise((r) => setTimeout(r, 120));
+      }
+      return seen;
+    });
+    assert.ok(intro.length >= 3, `an intro was playing (${intro.length} samples)`);
+    assert.ok(intro.every((d, i) => i === 0 || d <= intro[i - 1] + 0.01), 'the camera only comes closer');
+    const settled = await twin.evaluate(() => document.querySelector('floorplan-card')._twin.api.cameraState().distance);
+    assert.ok(intro[0] > settled * 1.3, `it started far away (${Math.round(intro[0])} vs ${Math.round(settled)})`);
+    assert.equal(await card(twin, '.stage.twin-wait').count(), 0, 'icons show once the camera is in');
     const info = await twin.evaluate(() => document.querySelector('floorplan-card')._twin.api.info());
     assert.equal(info.floors, 2);
     assert.equal(info.pieces, 6, 'sofa, chest, table, lamp, door, window');
@@ -662,6 +701,22 @@ try {
     assert.ok(info.lights >= 1, 'a light that is on in HA lights the twin');
     assert.ok(await card(twin, '.stage.istwin').count() === 1);
     assert.equal(twinFetches, fetchesBefore, 'the twin reuses the bytes the plan was read from');
+    // The preview in Home Assistant's card editor shows the plan only: no second 3D scene.
+    const pv = await twin.evaluate(async () => {
+      const src = document.querySelector('floorplan-card');
+      const el = document.createElement('floorplan-card');
+      el.preview = true;
+      el.setConfig({ ...src._config, mode: '3d' });
+      el.hass = window.fakeHass();
+      document.body.appendChild(el);
+      await new Promise((r) => setTimeout(r, 1500));
+      const out = { svg: !!el.shadowRoot.querySelector('svg.plan'), canvas: el.shadowRoot.querySelectorAll('canvas').length,
+        note: (el.shadowRoot.querySelector('.pv-note') || {}).textContent || '', mainKept: !!src.shadowRoot.querySelector('canvas') };
+      el.remove();
+      return out;
+    });
+    assert.deepEqual([pv.svg, pv.canvas, pv.mainKept], [true, 0, true], JSON.stringify(pv));
+    assert.match(pv.note, /model 3D zobaczysz na pulpicie/);
     assert.equal(await card(twin, '.view-ctl .v-mode').innerText(), '2D');
     // The whole flat: no room names, only each room's readings, and a hint to tap a room.
     const tags = () => card(twin, '.rlabel').evaluateAll((els) => els.filter((e) => e.getClientRects().length).map((e) => e.innerText.trim()));
@@ -827,7 +882,7 @@ try {
     const svg = await card(twin, 'svg.plan').boundingBox();
     assert.ok(svg.height <= st.height + 1 && svg.width <= st.width + 1, JSON.stringify({ svg, st }));
     // Popups open on top of the full-screen card; Esc closes the popup first, then full screen.
-    await card(twin, 'button.badge[data-entity="light.salon"]').click();
+    await hold(card(twin, 'button.badge[data-entity="light.salon"]'));
     const pop = card(twin, '.fs-dialog .fp-popup-host');
     await pop.waitFor({ state: 'attached' });
     const r = await pop.evaluate((h) => h.shadowRoot.querySelector('.fp-pop').getBoundingClientRect().toJSON());
@@ -880,6 +935,13 @@ try {
     }
     await pg.goto(`${base}?model=twin-test.sh3d&mode=3d`);
     await card(pg, '.stage.istwin').waitFor({ timeout: 10000 });
+    // Not in full screen: on a phone the 3D card already takes the screen's height under the header.
+    const tall = await pg.evaluate(() => {
+      const c = document.querySelector('floorplan-card').shadowRoot;
+      return { card: c.querySelector('ha-card').getBoundingClientRect().height, stage: c.querySelector('.stage').getBoundingClientRect().height, vh: innerHeight };
+    });
+    assert.ok(Math.abs(tall.card - (tall.vh - 56 - 16)) < 3, JSON.stringify(tall));
+    assert.ok(tall.stage > tall.vh * 0.6, JSON.stringify(tall));
     await card(pg, '.fs-btn').tap();
     await card(pg, 'ha-card.fs').waitFor();
     const top = await card(pg, '.topbar').evaluate((t) => t.getBoundingClientRect().top);
@@ -908,7 +970,7 @@ try {
     await card(pg, 'svg.plan').waitFor();
     const badge = card(pg, 'button.badge[data-entity="light.salon"]');
     assert.ok(await badge.evaluate((b) => b.classList.contains('active')));
-    await badge.click();
+    await hold(badge);
     const power = pg.locator('.fp-popup-host').locator('.power');
     await power.waitFor();
     const t0 = Date.now();

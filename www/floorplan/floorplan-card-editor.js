@@ -66,6 +66,9 @@ function setRoomSensor(config, key, roomId, entityId) {
 export const setRoomTemperature = (config, roomId, entityId) => setRoomSensor(config, 'room_temperatures', roomId, entityId);
 export const setRoomHumidity = (config, roomId, entityId) => setRoomSensor(config, 'room_humidities', roomId, entityId);
 
+// Pixels a finger must move before an icon on the preview starts to drag (a tap jitters).
+const DRAG_SLOP = 6;
+
 export function addEntity(config, entityId, bounds) {
   if ((config.entities || []).some((e) => e.entity === entityId)) return config;
   const b = bounds || { minX: 0, minY: 0, maxX: 0, maxY: 0 };
@@ -240,6 +243,8 @@ const STYLE = `
                 border:2px solid rgba(255,255,255,.85); touch-action:none; z-index:2; }
   .drag-badge.dragging { cursor:grabbing; transform:translate(-50%,-50%) scale(1.15); z-index:3; }
   .drag-badge.hl, .drag-obj.hl { outline:3px solid #ffd166; }
+  .ent.flash { animation: ent-flash 1.6s ease; }
+  @keyframes ent-flash { 0%, 60% { box-shadow: inset 0 0 0 2px #ffd166; background: rgba(255,209,102,.12); } 100% { box-shadow:none; } }
   .drag-obj { position:absolute; box-sizing:border-box; border:2px dashed #ffd166; border-radius:4px; background:rgba(255,209,102,.16);
               cursor:grab; touch-action:none; user-select:none; z-index:1; }
   .drag-obj span { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); white-space:nowrap; font-size:11px;
@@ -455,7 +460,11 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-card-ed
           ${model ? `<label class="opt"><input type="checkbox" class="opt-daylight" ${cfg.daylight === false ? '' : 'checked'}>
             Światło według słońca w 3D (noc: ciemno, świecą lampy)</label>
           <label class="opt"><input type="checkbox" class="opt-shadows" ${cfg.twin_shadows === false ? '' : 'checked'}>
-            Cienie w 3D (wyłącz na słabym tablecie)</label>` : ''}
+            Cienie w 3D (wyłącz na słabym tablecie)</label>
+          <label class="opt"><input type="checkbox" class="opt-full" ${cfg.full_height === false ? '' : 'checked'}>
+            Na telefonie model 3D na całą wysokość ekranu</label>
+          <label class="opt"><input type="checkbox" class="opt-intro" ${cfg.intro === false ? '' : 'checked'}>
+            Przelot kamery przy wczytaniu 3D</label>` : ''}
           <label class="opt">Meble na planie 2D <select class="opt-furniture">
             <option value="" ${!cfg.furniture && cfg.furniture !== false ? 'selected' : ''}>kształty z modeli</option>
             <option value="boxes" ${cfg.furniture === 'boxes' ? 'selected' : ''}>proste prostokąty</option>
@@ -511,6 +520,8 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-card-ed
       };
       flag('.opt-daylight', 'daylight', true);
       flag('.opt-shadows', 'twin_shadows', true);
+      flag('.opt-intro', 'intro', true);
+      flag('.opt-full', 'full_height', true);
       const furn = root.querySelector('.opt-furniture');
       if (furn) furn.addEventListener('change', () => {
         const next = { ...this._config };
@@ -650,13 +661,17 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-card-ed
         };
         box.addEventListener('pointerdown', (e) => {
           e.preventDefault();
-          box.setPointerCapture(e.pointerId);
-          box.classList.add('dragging');
           const p = toPlan(e);
-          at = { dx: o.x - p.x, dy: o.y - p.y, x: o.x, y: o.y };
+          at = { dx: o.x - p.x, dy: o.y - p.y, x: o.x, y: o.y, sx: e.clientX, sy: e.clientY, id: e.pointerId, moving: false };
+          try { box.setPointerCapture(e.pointerId); } catch (err) { /* the pointer is gone */ }
         });
         box.addEventListener('pointermove', (e) => {
-          if (!at) return;
+          if (!at || e.pointerId !== at.id) return;
+          if (!at.moving) {
+            if (Math.hypot(e.clientX - at.sx, e.clientY - at.sy) < DRAG_SLOP) return;
+            at.moving = true;
+            box.classList.add('dragging');
+          }
           const p = toPlan(e);
           at.x = p.x + at.dx;
           at.y = p.y + at.dy;
@@ -665,11 +680,14 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-card-ed
         const end = () => {
           if (!at) return;
           box.classList.remove('dragging');
-          const { x, y } = at;
+          const { x, y, moving } = at;
           at = null;
-          this._fire(moveObject(this._config, i, x, y, plan.bounds), false);
-          o = this._config.objects[i];
-          put(o.x, o.y);
+          if (!moving) return;
+          setTimeout(() => {
+            this._fire(moveObject(this._config, i, x, y, plan.bounds), false);
+            o = this._config.objects[i];
+            put(o.x, o.y);
+          }, 0);
         };
         box.addEventListener('pointerup', end);
         box.addEventListener('pointercancel', end);
@@ -703,29 +721,44 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-card-ed
             y: Math.min(Math.max(p.y, b.minY), b.maxY),
           };
         };
+        // A drag starts only after the finger really moves (a tap always jitters a pixel or two);
+        // the change is saved once the finger is up, outside the pointer event. A tap shows the
+        // device's settings below.
+        let start = null;
         badge.addEventListener('pointerdown', (e) => {
           e.preventDefault();
-          badge.setPointerCapture(e.pointerId);
-          badge.classList.add('dragging');
-          pos = { x: conf.x, y: conf.y };
+          start = { x: e.clientX, y: e.clientY, id: e.pointerId };
+          pos = null;
+          try { badge.setPointerCapture(e.pointerId); } catch (err) { /* the pointer is gone */ }
         });
         badge.addEventListener('pointermove', (e) => {
-          if (!pos) return;
+          if (!start || e.pointerId !== start.id) return;
+          if (!pos) {
+            if (Math.hypot(e.clientX - start.x, e.clientY - start.y) < DRAG_SLOP) return;
+            badge.classList.add('dragging');
+          }
           pos = toModel(e);
           place(pos.x, pos.y);
         });
-        const end = () => {
-          if (!pos) return;
-          badge.classList.remove('dragging');
-          const { x, y } = pos;
+        const end = (e) => {
+          if (!start) return;
+          const moved = pos;
+          start = null;
           pos = null;
-          if (Math.round(x) !== conf.x || Math.round(y) !== conf.y) {
-            this._fire(moveEntity(this._config, i, x, y, plan.bounds), false);
-            conf = this._config.entities[i];
+          badge.classList.remove('dragging');
+          if (!moved) {
+            if (e.type === 'pointerup') setTimeout(() => this._showEntity(i), 0);
+            return;
           }
+          if (Math.round(moved.x) === conf.x && Math.round(moved.y) === conf.y) return;
+          setTimeout(() => {
+            this._fire(moveEntity(this._config, i, moved.x, moved.y, plan.bounds), false);
+            conf = this._config.entities[i];
+          }, 0);
         };
         badge.addEventListener('pointerup', end);
         badge.addEventListener('pointercancel', end);
+        badge.addEventListener('click', (e) => e.stopPropagation());
         preview.appendChild(badge);
       });
     }
@@ -751,6 +784,25 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-card-ed
     _highlightObj(i, on) {
       const box = this.shadowRoot.querySelector(`.drag-obj[data-i="${i}"]`);
       if (box) box.classList.toggle('hl', on);
+    }
+
+    // A tapped icon on the preview: open the devices section, scroll to the device and flash it.
+    _showEntity(i) {
+      const root = this.shadowRoot;
+      const row = root.querySelector(`.ent[data-i="${i}"]`);
+      if (!row) return;
+      const sec = row.closest('details.sec');
+      if (sec && !sec.open) sec.open = true;
+      row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      row.classList.remove('flash');
+      void row.offsetWidth;
+      row.classList.add('flash');
+      this._highlight(i, true);
+      clearTimeout(this._flashTimer);
+      this._flashTimer = setTimeout(() => {
+        row.classList.remove('flash');
+        this._highlight(i, false);
+      }, 1600);
     }
 
     _highlight(i, on) {
