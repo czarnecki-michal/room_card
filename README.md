@@ -99,6 +99,8 @@ entities:
 | `entities` | urządzenia: `entity`, `x`, `y` (cm, układ Sweet Home); opcjonalnie `name`, `icon`, `z`, `room`, `related`, `power_entity`, `rooms` |
 | `objects` | własne obiekty 3D (ustawia je edytor) |
 | `walls` | domyślna wysokość ścian w 3D: `high`, `medium`, `low` |
+| `tilt` | kąt kamery 3D od pionu w stopniach (domyślnie 18: prawie z góry); ten sam na każdym urządzeniu |
+| `rotation` | obrót widoku 3D w stopniach (0: góra planu u góry ekranu, jak w 2D) |
 | `daylight` | `false`: 3D zawsze w świetle dziennym |
 | `full_height` | `false`: na telefonie karta 3D nie zajmuje całej wysokości ekranu |
 | `intro` | `false`: bez przelotu kamery przy pierwszym wczytaniu 3D |

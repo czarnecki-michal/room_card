@@ -131,7 +131,7 @@ const SHADOW_SIZE = 2048;
 const INTRO_MS = 2600;
 const INTRO_TURN = -1.1;
 
-export function createTwin(host, { url, buffer: given, level = 'medium', shadows = true, intro = true, onFrame, onStatus, onPick } = {}) {
+export function createTwin(host, { url, buffer: given, level = 'medium', shadows = true, intro = true, tilt = 18, rotation = 0, onFrame, onStatus, onPick } = {}) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: false });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -148,7 +148,8 @@ export function createTwin(host, { url, buffer: given, level = 'medium', shadows
   host.appendChild(canvas);
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(40, 1, 5, 20000);
+  // A narrow lens from further away: a flat, map-like view with little perspective.
+  const camera = new THREE.PerspectiveCamera(24, 1, 5, 20000);
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
   controls.dampingFactor = 0.12;
@@ -676,17 +677,18 @@ export function createTwin(host, { url, buffer: given, level = 'medium', shadows
     refreshShadows();
   }
   let focused = null;
+  const view = { tilt, rotation };
   function frameCamera() {
     const keep = focused ? { pos: camera.position.clone(), target: controls.target.clone() } : null;
     const b = data.bounds;
     center = new THREE.Vector3((b.minX + b.maxX) / 2, 0, (b.minY + b.maxY) / 2);
     const radius = Math.hypot(b.maxX - b.minX, b.maxY - b.minY) / 2 || 500;
-    // Look from where the Sweet Home aerial view looked, if the file remembers it.
-    let dir = new THREE.Vector3(-0.35, 1.25, 1).normalize();
-    if (data.camera) {
-      const d = new THREE.Vector3(data.camera.x - center.x, Math.max(200, data.camera.z), data.camera.y - center.z);
-      if (d.lengthSq() > 1) dir = d.normalize();
-    }
+    // The view: almost straight down, tilted a little towards the bottom of the plan, the same on every
+    // screen (only the distance changes, to fit the home). tilt: degrees from vertical; rotation: degrees
+    // round the vertical axis (0 = the plan's top at the top of the screen, as in 2D).
+    const t = THREE.MathUtils.degToRad(Math.min(80, Math.max(3, Number(view.tilt) || 0)));
+    const yaw = THREE.MathUtils.degToRad(Number(view.rotation) || 0);
+    const dir = new THREE.Vector3(Math.sin(t) * Math.sin(yaw), Math.cos(t), Math.sin(t) * Math.cos(yaw)).normalize();
     // Closest distance at which the whole home fits the frame: its real outline (room floors and wall
     // ends, at the floor and at the walls' cut height), not the box around it, which on a turned or
     // L-shaped home has empty corners.
@@ -715,28 +717,7 @@ export function createTwin(host, { url, buffer: given, level = 'medium', shadows
       }
       return need;
     };
-    // The view that shows the home biggest: turned so its long side runs along the screen's long side
-    // (on a phone held upright: up the screen), and a little steeper if that helps. The Sweet Home view
-    // stays unless another one is clearly bigger.
-    let dist = distFor(dir);
-    const yaw0 = Math.atan2(dir.x, dir.z);
-    const pitch0 = Math.asin(Math.min(1, Math.max(-1, dir.y)));
-    let best = { dist: dist * 0.88, dir: null };
-    for (let k = 0; k < 24; k++) {
-      for (const dp of [0, 0.17, 0.33]) {
-        const pitch = Math.min(1.25, pitch0 + dp);
-        const yaw = yaw0 + (k * Math.PI) / 12;
-        const d = new THREE.Vector3(Math.cos(pitch) * Math.sin(yaw), Math.sin(pitch), Math.cos(pitch) * Math.cos(yaw));
-        // Each step away from the original view must earn its place: a small handicap per step.
-        const turn = Math.min(k, 24 - k);
-        const cost = distFor(d) * (1 + 0.004 * turn + 0.05 * (dp > 0 ? dp / 0.17 : 0));
-        if (cost < best.dist) best = { dist: cost, dir: d };
-      }
-    }
-    if (best.dir) {
-      dir = best.dir;
-      dist = distFor(dir);
-    }
+    const dist = distFor(dir);
     if (keep) focused = keep;
     homeView = { pos: center.clone().addScaledVector(dir, dist), target: center.clone() };
     if (focused) {

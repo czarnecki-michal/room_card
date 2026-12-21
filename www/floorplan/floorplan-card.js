@@ -752,6 +752,9 @@ class FloorplanCard extends HTMLElement {
           level: this._viewState().level,
           shadows: this._config.twin_shadows !== false,
           intro: this._config.intro !== false,
+          // The same top view on every screen: a small tilt from straight down.
+          tilt: this._config.tilt ?? 18,
+          rotation: this._config.rotation || 0,
           onFrame: () => t.owner && t.owner._placeTwinBadges(),
           onPick: (pt) => t.owner && t.owner._focusRoom(pt ? roomAt(t.owner._plan.rooms, pt.x, pt.y, 0) : null),
           onStatus: (s) => {
