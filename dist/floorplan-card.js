@@ -409,7 +409,7 @@ var init_registry = __esm({
 var CARD_VERSION;
 var init_version = __esm({
   "www/floorplan/version.js"() {
-    CARD_VERSION = "0.21.3";
+    CARD_VERSION = "0.22.0";
   }
 });
 
@@ -3552,21 +3552,15 @@ var STYLE2 = `
   /* no cover: just the icon, muted, on the card itself */
   .art.empty { filter:none; background:none; }
   .art.empty ha-icon { color: rgba(255,255,255,.55); filter:none; }
-  :host([data-idle]) .controls .prev, :host([data-idle]) .controls .next, :host([data-idle]) .controls .toggle,
-  :host([data-idle]) .controls .play, :host([data-idle]) .progress { display:none; }
-  .controls .start { display:none; }
-  :host([data-idle]) .controls .start { display:inline-flex; align-items:center; gap:8px; width:auto; height:44px; padding:0 20px 0 14px; border-radius:22px; font-weight:600; font-size:.92em;
-    color:#fff; background: color-mix(in srgb, var(--mh-accent) 80%, #000); box-shadow: 0 2px 8px rgba(0,0,0,.25);
-    max-width:100%; overflow:hidden; }
-  :host([data-idle]) .start span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  :host([data-idle]) .start ha-icon { --mdc-icon-size:22px; flex:none; }
-  :host([data-idle]) .start:hover { filter: brightness(1.08); }
-  :host([data-idle]) .start:active { transform: scale(.96); }
-  :host([data-idle]) .controls { margin-top:auto; padding-top:10px; }
-  :host([data-idle]) .volume { opacity:.6; }
+  /* nothing plays: the same layout, controls greyed out (play still starts the first station) */
+  :host([data-idle]) .controls button { opacity:.3; pointer-events:none; }
+  :host([data-idle]) .controls .play { opacity:.45; pointer-events:auto; background: rgba(255,255,255,.14); box-shadow:none; }
+  :host([data-idle]) .bar { cursor:default; }
+  :host([data-idle]) .bar .fill, :host([data-idle]) .bar .knob { display:none; }
+  :host([data-idle]) .progress .times { visibility:hidden; }
   .art ha-icon { --mdc-icon-size: calc(var(--art) * .28); margin: 0 38% 34% 0; opacity:.85; filter: drop-shadow(0 6px 18px rgba(0,0,0,.45)); }
   .side { position:relative; margin-left:calc(var(--art) * .58); padding:12px 16px 8px 10px; display:flex; flex-direction:column; min-height:156px; box-sizing:border-box; }
-  .top { display:flex; align-items:flex-start; gap:6px; }
+  .top { display:flex; align-items:flex-start; gap:6px; min-height:3.4em; } /* the same height with or without a title */
   .meta { flex:1; min-width:0; }
   .title { font-size:1.4em; font-weight:700; letter-spacing:-.025em; line-height:1.1; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
   .sub { font-size:1.02em; color: rgba(255,255,255,.6); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:5px; }
@@ -3612,8 +3606,8 @@ var STYLE2 = `
   .controls .play:hover { filter: brightness(1.1); background: color-mix(in srgb, var(--mh-accent) 80%, #000); }
   .controls .play ha-icon { --mdc-icon-size:26px; }
 
-  .volume { display:flex; align-items:center; gap:10px; margin: 2px auto 0; width: min(100%, 360px); }
-  .volume button { width:32px; height:32px; border-radius:50%; display:flex; align-items:center; justify-content:center; flex:none; }
+  .volume { display:flex; align-items:center; gap:8px; margin: 4px 0 0; width:100%; }
+  .volume button { width:36px; height:36px; margin-left:-6px; border-radius:50%; display:flex; align-items:center; justify-content:center; flex:none; }
   .volume button:hover { background: rgba(255,255,255,.1); }
   .volume ha-icon { --mdc-icon-size:22px; }
   .volume .pct { display:none; }
@@ -3621,10 +3615,17 @@ var STYLE2 = `
   .toggle.on { opacity:1; color: var(--mh-accent); }
   .toggle.on::after { content:''; position:absolute; bottom:4px; left:50%; width:4px; height:4px; margin-left:-2px; border-radius:50%; background: currentColor; }
   .toggle ha-icon { --mdc-icon-size:24px; }
-  input[type=range] { -webkit-appearance:none; appearance:none; flex:1; min-width:0; height:5px; border-radius:3px; margin:0; cursor:pointer;
+  /* Sliders: the whole 28 px row takes the pointer; a thin track, a big thumb. */
+  input[type=range] { -webkit-appearance:none; appearance:none; flex:1; min-width:0; height:28px; margin:0; padding:0; background:transparent; cursor:pointer; touch-action:none; }
+  input[type=range]:focus { outline:none; }
+  input[type=range]::-webkit-slider-runnable-track { height:6px; border-radius:3px;
         background: linear-gradient(to right, var(--fill, var(--mh-accent)) var(--v, 0%), var(--rest, rgba(255,255,255,.18)) var(--v, 0%)); }
-  input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:18px; height:18px; border-radius:50%; background:#fff; box-shadow: 0 2px 6px rgba(0,0,0,.45); }
-  input[type=range]::-moz-range-thumb { width:18px; height:18px; border:0; border-radius:50%; background:#fff; }
+  input[type=range]::-moz-range-track { height:6px; border-radius:3px;
+        background: linear-gradient(to right, var(--fill, var(--mh-accent)) var(--v, 0%), var(--rest, rgba(255,255,255,.18)) var(--v, 0%)); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:20px; height:20px; margin-top:-7px; border-radius:50%; background:#fff; box-shadow: 0 1px 4px rgba(0,0,0,.45);
+        transition: transform .1s; }
+  input[type=range]::-moz-range-thumb { width:20px; height:20px; border:0; border-radius:50%; background:#fff; box-shadow: 0 1px 4px rgba(0,0,0,.45); }
+  input[type=range]:active::-webkit-slider-thumb { transform: scale(1.12); }
 
   /* narrow cards: same layout, smaller controls */
   @container (max-width: 460px) {
@@ -3663,8 +3664,8 @@ var STYLE2 = `
   .sp .link.on { background: var(--mh-accent); border-color: var(--mh-accent); color:#fff; }
   .sp .link[disabled] { opacity:.35; cursor:not-allowed; }
   .sp .link.busy { opacity:.5; pointer-events:none; }
-  .sp .vol { grid-area:vol; display:flex; align-items:center; gap:8px; height:18px; }
-  .sp .vol input { --fill: var(--mh-accent); --rest: rgba(127,127,127,.25); height:3px; }
+  .sp .vol { grid-area:vol; display:flex; align-items:center; gap:8px; height:28px; }
+  .sp .vol input { --fill: var(--mh-accent); --rest: rgba(127,127,127,.25); }
   .sp .vol span { width:30px; text-align:right; font-size:.66em; color: var(--secondary-text-color, #9aa3ad); font-variant-numeric: tabular-nums; }
   .sp.unavailable { opacity:.45; pointer-events:none; }
 
@@ -3842,7 +3843,6 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
                 <button class="play" title="Odtw\xF3rz / pauza"><ha-icon icon="mdi:play"></ha-icon></button>
                 <button class="next" title="Nast\u0119pny"><ha-icon icon="mdi:skip-next"></ha-icon></button>
                 <button class="toggle repeat" title="Powtarzaj"><ha-icon icon="mdi:repeat"></ha-icon></button>
-                <button class="start"><ha-icon icon="mdi:play"></ha-icon><span></span></button>
               </div>
               <div class="volume">
                 <button class="mute" title="Wycisz"><ha-icon icon="mdi:volume-high"></ha-icon></button>
@@ -3881,7 +3881,6 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
         }
         return media(has(st, F.PAUSE) || st.state !== "playing" ? "media_play_pause" : "media_stop");
       });
-      $(".start").addEventListener("click", () => $(".play").click());
       $(".prev").addEventListener("click", () => media("media_previous_track"));
       $(".more").addEventListener("click", () => this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId: this._entity }, bubbles: true, composed: true })));
       $(".next").addEventListener("click", () => media("media_next_track"));
@@ -3957,13 +3956,10 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
       this.toggleAttribute("data-playing", np.playing);
       const idle = !!self && self.state !== "unavailable" && !np.active;
       this.toggleAttribute("data-idle", idle);
-      const who = speakerName(this._hass, this._speakers, entity);
-      $(".title").innerHTML = idle ? escapeHtml(this._config.idle_title || "Co gramy?") : `<span class="eq"><i></i><i></i><i></i></span>${escapeHtml(np.title)}`;
+      $(".title").innerHTML = idle ? "" : `<span class="eq"><i></i><i></i><i></i></span>${escapeHtml(np.title)}`;
       $(".artist").textContent = np.artist;
       $(".album").textContent = np.album;
-      $(".hint").textContent = !self ? "G\u0142o\u015Bnik niedost\u0119pny" : self.state === "unavailable" ? "G\u0142o\u015Bnik niedost\u0119pny" : np.active ? "" : `${who} czeka na muzyk\u0119`;
-      const queued = !!(lead && lead.attributes.media_title);
-      $(".start span").textContent = queued ? "Graj dalej" : this._stations.length ? `W\u0142\u0105cz: ${this._stations[0].name}` : "Graj";
+      $(".hint").textContent = !self ? "G\u0142o\u015Bnik niedost\u0119pny" : self.state === "unavailable" ? "G\u0142o\u015Bnik niedost\u0119pny" : "";
       const art = $(".art");
       if (art.dataset.pic !== String(np.picture)) {
         art.dataset.pic = String(np.picture);
@@ -4012,7 +4008,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
       const p = mediaProgress(lead);
       const progress = root.querySelector(".progress");
       progress.classList.toggle("is-live", np.active && !p.duration);
-      progress.style.display = np.active ? "" : "none";
+      progress.style.display = "";
       bar.classList.toggle("static", !has(lead, F.SEEK));
       bar.querySelector(".fill").style.width = `${p.pct}%`;
       bar.querySelector(".knob").style.left = `${p.pct}%`;
