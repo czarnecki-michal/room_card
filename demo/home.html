@@ -81,7 +81,7 @@
         { name: 'Salon', icon: 'mdi:television', card: { type: 'custom:home-weather-card', entity: 'weather.dom', days: 0 } },
         { name: 'Sypialnia', icon: 'mdi:television-classic', card: { type: 'custom:home-room-card', name: 'Sypialnia', icon: 'mdi:bed', lights: ['light.sypialnia'] } },
       ] }, 'span3');
-      add('home-dock-card', { items: [
+      add('home-dock-card', { hide_header: true, more: [{ name: 'Plan', icon: 'mdi:floor-plan', path: 'plan' }, { name: 'Zakupy', icon: 'mdi:cart-outline', path: 'zakupki' }], items: [
         { name: 'Dom', icon: 'mdi:home-variant-outline', path: 'home.html' }, { name: 'Kamera', icon: 'mdi:cctv', path: 'kamera' },
         { name: 'Pilot', icon: 'mdi:remote-tv', path: 'pilot' }, { name: 'Niebo', icon: 'mdi:weather-night', path: 'niebo' },
       ] }, 'span3');
