@@ -253,114 +253,104 @@ const STYLE = `
   button { font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer; }
   ha-icon { --mdc-icon-size: 20px; display:inline-flex; }
 
-  /* The whole card is dark, like a music app: the cover fills the left half and fades into it. */
-  ha-card { background: radial-gradient(120% 140% at 85% 110%, color-mix(in srgb, var(--mh-accent) 14%, rgba(20,18,28,.72)) 0%, rgba(20,18,28,.78) 55%) !important;
-            -webkit-backdrop-filter: blur(22px) saturate(1.4); backdrop-filter: blur(22px) saturate(1.4);
-            container-type: inline-size; isolation:isolate; color:#fff; --primary-text-color:#fff; --secondary-text-color: rgba(255,255,255,.6); --divider-color: rgba(255,255,255,.08); }
+  /* A dark card with a soft wash of the cover's colours; a clear cover, the text beside it,
+     then progress, controls and volume in one even column. */
+  ha-card { position:relative; overflow:hidden; isolation:isolate; color:#fff;
+            --primary-text-color:#fff; --secondary-text-color: rgba(255,255,255,.62); --divider-color: rgba(255,255,255,.08);
+            background: rgba(18,20,30,.86) !important; -webkit-backdrop-filter: blur(22px) saturate(1.3); backdrop-filter: blur(22px) saturate(1.3); }
+  .bg { position:absolute; inset:-80px; z-index:0; background: center/cover no-repeat; filter: blur(70px) saturate(1.4); opacity:.35; pointer-events:none; }
+  ha-card::after { content:''; position:absolute; inset:0; z-index:0; pointer-events:none;
+                   background: linear-gradient(180deg, rgba(18,20,30,.1) 0%, rgba(18,20,30,.55) 70%, rgba(18,20,30,.75) 100%); }
   .hero, .speakers, .alert-host, .browse { position:relative; z-index:1; }
-  .hero { min-height:156px; }
-  /* the cover's colours, blurred, under the whole card */
-  .bg { position:absolute; inset:-60px; z-index:0; background: center/cover no-repeat; filter: blur(60px) saturate(1.6); opacity:.2; pointer-events:none; }
-  /* the cover: a dimmed square in the top-left corner, fading out to the right and to the bottom */
-  ha-card { --art: min(54cqw, 240px); }
-  .art { position:absolute; left:0; top:0; width:var(--art); height:var(--art); z-index:0; background: center/cover no-repeat; pointer-events:none;
-         filter: brightness(.72) saturate(1.1);
-         -webkit-mask-image: radial-gradient(135% 135% at 0 0, #000 38%, rgba(0,0,0,.55) 58%, transparent 78%);
-         mask-image: radial-gradient(135% 135% at 0 0, #000 38%, rgba(0,0,0,.55) 58%, transparent 78%);
-         display:flex; align-items:center; justify-content:center; color: rgba(255,255,255,.9); }
-  /* no cover: just the icon, muted, on the card itself */
-  .art.empty { filter:none; background:none; }
-  .art.empty ha-icon { color: rgba(255,255,255,.55); filter:none; }
-  /* nothing plays: the same layout, controls greyed out (play still starts the first station) */
-  :host([data-idle]) .controls button { opacity:.3; pointer-events:none; }
-  :host([data-idle]) .controls .play { opacity:.45; pointer-events:auto; background: rgba(255,255,255,.14); box-shadow:none; }
-  :host([data-idle]) .bar { cursor:default; }
-  :host([data-idle]) .bar .fill, :host([data-idle]) .bar .knob { display:none; }
-  :host([data-idle]) .progress .times { visibility:hidden; }
-  .art ha-icon { --mdc-icon-size: calc(var(--art) * .28); margin: 0 38% 34% 0; opacity:.85; filter: drop-shadow(0 6px 18px rgba(0,0,0,.45)); }
-  .side { position:relative; margin-left:calc(var(--art) * .58); padding:12px 16px 8px 10px; display:flex; flex-direction:column; min-height:156px; box-sizing:border-box; }
-  .top { display:flex; align-items:flex-start; gap:6px; min-height:3.4em; } /* the same height with or without a title */
-  .meta { flex:1; min-width:0; }
-  .title { font-size:1.4em; font-weight:700; letter-spacing:-.025em; line-height:1.1; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
-  .sub { font-size:1.02em; color: rgba(255,255,255,.6); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:5px; }
+  .hero { padding: 16px 16px 10px; container-type: inline-size; }
+
+  .head { display:flex; gap:14px; align-items:center; }
+  .art { width:84px; height:84px; flex:none; border-radius:14px; background: rgba(255,255,255,.07) center/cover no-repeat;
+         box-shadow: 0 8px 22px rgba(0,0,0,.35); display:flex; align-items:center; justify-content:center; color: rgba(255,255,255,.35); }
+  .art ha-icon { --mdc-icon-size:34px; }
+  .art.empty { box-shadow:none; border: 1px solid rgba(255,255,255,.08); }
+  .meta { flex:1; min-width:0; min-height:72px; display:flex; flex-direction:column; justify-content:center; gap:3px; }
+  .title { font-size:1.18em; font-weight:700; letter-spacing:-.015em; line-height:1.2; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .title:empty { display:none; }
+  .sub { font-size:.88em; color: rgba(255,255,255,.62); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .sub:has(.artist:empty) { display:none; }
   .album:not(:empty)::before { content:' · '; }
-  .hint { font-size:.88em; color: rgba(255,255,255,.55); margin-top:5px; }
+  .hint { font-size:.82em; color: rgba(255,255,255,.55); }
   .hint:empty { display:none; }
-  .icons { display:flex; gap:2px; flex:none; margin-top:-4px; }
-  .icons button { width:34px; height:34px; border-radius:50%; display:flex; align-items:center; justify-content:center; color: rgba(255,255,255,.85); position:relative; }
-  .icons button:hover { background: rgba(255,255,255,.1); }
-  .icons ha-icon { --mdc-icon-size:21px; }
-  .speaker-btn .count { min-width:16px; height:16px; border-radius:8px; background: var(--mh-accent); color:#fff;
-                        font-size:.6em; font-weight:700; display:flex; align-items:center; justify-content:center; padding:0 3px; box-sizing:border-box; }
+  .speaker-btn { align-self:flex-start; display:inline-flex; align-items:center; gap:5px; margin-top:4px; height:26px; padding:0 10px 0 7px; border-radius:13px;
+                 font-size:.76em; font-weight:600; color: rgba(255,255,255,.85); background: rgba(255,255,255,.09); max-width:100%; }
+  .speaker-btn:hover, .speaker-btn.open { background: rgba(255,255,255,.16); }
+  .speaker-btn ha-icon { --mdc-icon-size:15px; }
+  .speaker-btn .sn { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .speaker-btn .count { min-width:16px; height:16px; border-radius:8px; background: var(--mh-accent); color:#fff; font-size:.85em;
+                        display:inline-flex; align-items:center; justify-content:center; padding:0 4px; box-sizing:border-box; }
   .speaker-btn .count:empty { display:none; }
-  .icons .speaker-btn { width:auto; padding:0 10px 0 8px; gap:5px; border-radius:17px; background: rgba(255,255,255,.1); font-size:.8em; }
-  .icons .speaker-btn:hover, .icons .speaker-btn.open { background: rgba(255,255,255,.2); }
-  .speaker-btn .sn { max-width:110px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .speaker-btn .count { position:static; margin-left:-1px; }
-  .speaker-btn .chev { display:none; }
-  .eq { display:none; }
+  .icons { align-self:flex-start; flex:none; }
+  .icons button { width:32px; height:32px; border-radius:50%; display:flex; align-items:center; justify-content:center; color: rgba(255,255,255,.7); }
+  .icons button:hover { background: rgba(255,255,255,.1); color:#fff; }
+  .icons ha-icon { --mdc-icon-size:20px; }
+  .eq { display:none; align-items:flex-end; gap:2px; height:11px; margin-right:6px; vertical-align:baseline; }
+  :host([data-playing]) .eq { display:inline-flex; }
+  .eq i { width:3px; border-radius:1px; background: var(--mh-accent); animation: eq 1s ease-in-out infinite; }
+  .eq i:nth-child(2) { animation-delay:-.35s; } .eq i:nth-child(3) { animation-delay:-.7s; }
+  @keyframes eq { 0%,100% { height:3px; } 50% { height:11px; } }
 
-
-  .progress { display:flex; flex-wrap:wrap; align-items:center; margin-top:auto; padding-top:8px; font-size:.82em; font-variant-numeric: tabular-nums; }
-  .progress .bar { flex: 1 0 100%; order:0; }
-  .progress .times { display:flex; justify-content:space-between; flex: 1 0 100%; order:1; margin-top:4px; color: rgba(255,255,255,.75); }
-  .bar { position:relative; height:5px; border-radius:3px; background: rgba(255,255,255,.18); cursor:pointer; touch-action:none; }
-  .bar::before { content:''; position:absolute; inset:-9px 0; }
-  .bar .fill { position:absolute; left:0; top:0; bottom:0; border-radius:3px; width:0;
-               background: linear-gradient(90deg, color-mix(in srgb, var(--mh-accent) 70%, #fff), var(--mh-accent)); }
-  .bar .knob { position:absolute; top:50%; width:16px; height:16px; margin:-8px 0 0 -8px; border-radius:50%; background:#fff; left:0;
-               box-shadow: 0 1px 4px rgba(0,0,0,.4); }
+  .progress { margin-top:14px; font-size:.74em; font-variant-numeric: tabular-nums; }
+  .progress .times { display:flex; justify-content:space-between; margin-top:6px; color: rgba(255,255,255,.55); }
+  .bar { position:relative; height:4px; border-radius:2px; background: rgba(255,255,255,.14); cursor:pointer; touch-action:none; }
+  .bar::before { content:''; position:absolute; inset:-10px 0; }
+  .bar .fill { position:absolute; left:0; top:0; bottom:0; border-radius:2px; width:0; background: var(--mh-accent); }
+  .bar .knob { position:absolute; top:50%; width:12px; height:12px; margin:-6px 0 0 -6px; border-radius:50%; background:#fff; left:0;
+               box-shadow: 0 1px 4px rgba(0,0,0,.4); opacity:0; transition: opacity .15s; }
+  .bar:hover .knob, .bar.drag .knob { opacity:1; }
   .bar.static { cursor:default; }
   .bar.static .knob { display:none; }
-  .progress.is-live .bar, .progress.is-live .times { display:none; }
+  .progress.is-live .bar, .progress.is-live .times { visibility:hidden; }
 
-  .controls { display:flex; align-items:center; justify-content:center; gap:clamp(4px, 3cqw, 20px); margin-top:4px; }
-  .controls button { flex:none; width:36px; height:36px; border-radius:50%; display:flex; align-items:center; justify-content:center; transition: background .15s, transform .1s; }
-  .controls button:hover { background: rgba(255,255,255,.1); }
+  .controls { display:flex; align-items:center; justify-content:center; gap: clamp(8px, 5cqw, 26px); margin-top:8px; }
+  .controls button { flex:none; width:42px; height:42px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+                     color: rgba(255,255,255,.88); transition: background .15s, transform .1s; }
+  .controls button:hover { background: rgba(255,255,255,.08); }
   .controls button:active { transform: scale(.92); }
   .controls button[hidden] { display:none; }
   .controls .prev ha-icon, .controls .next ha-icon { --mdc-icon-size:28px; }
-  .controls .play { width:48px; height:48px; color:#fff;
-                    background: color-mix(in srgb, var(--mh-accent) 80%, #000); box-shadow: 0 2px 8px rgba(0,0,0,.25); }
-  .controls .play:hover { filter: brightness(1.1); background: color-mix(in srgb, var(--mh-accent) 80%, #000); }
-  .controls .play ha-icon { --mdc-icon-size:26px; }
+  .controls .play { width:54px; height:54px; background:#fff; color:#14161f; }
+  .controls .play:hover { background:#fff; filter: brightness(.94); }
+  .controls .play ha-icon { --mdc-icon-size:30px; }
 
-  .volume { display:flex; align-items:center; gap:8px; margin: 4px 0 0; width:100%; }
-  .volume button { width:36px; height:36px; margin-left:-6px; border-radius:50%; display:flex; align-items:center; justify-content:center; flex:none; }
-  .volume button:hover { background: rgba(255,255,255,.1); }
-  .volume ha-icon { --mdc-icon-size:22px; }
-  .volume .pct { display:none; }
-  .toggle { opacity:.8; position:relative; }
-  .toggle.on { opacity:1; color: var(--mh-accent); }
-  .toggle.on::after { content:''; position:absolute; bottom:4px; left:50%; width:4px; height:4px; margin-left:-2px; border-radius:50%; background: currentColor; }
-  .toggle ha-icon { --mdc-icon-size:24px; }
+  .volume { display:flex; align-items:center; gap:8px; margin-top:6px; }
+  .volume button { width:36px; height:36px; border-radius:50%; display:flex; align-items:center; justify-content:center; flex:none; color: rgba(255,255,255,.75); margin-left:-8px; }
+  .volume button:hover { background: rgba(255,255,255,.08); }
+  .volume ha-icon { --mdc-icon-size:20px; }
+  .volume .pct { width:34px; text-align:right; font-size:.72em; color: rgba(255,255,255,.55); font-variant-numeric: tabular-nums; flex:none; }
+  .toggle { color: rgba(255,255,255,.55) !important; position:relative; }
+  .toggle.on { color: var(--mh-accent) !important; }
+  .toggle.on::after { content:''; position:absolute; bottom:5px; left:50%; width:4px; height:4px; margin-left:-2px; border-radius:50%; background: currentColor; }
+  .toggle ha-icon { --mdc-icon-size:21px; }
+
+  /* nothing plays: the same layout, controls greyed out (play still starts the first station) */
+  :host([data-idle]) .controls button { opacity:.3; pointer-events:none; }
+  :host([data-idle]) .controls .play { opacity:.4; pointer-events:auto; }
+  :host([data-idle]) .bar { cursor:default; }
+  :host([data-idle]) .bar .fill, :host([data-idle]) .bar .knob { display:none; }
+  :host([data-idle]) .progress .times { visibility:hidden; }
+
   /* Sliders: the whole 28 px row takes the pointer; a thin track, a big thumb. */
   input[type=range] { -webkit-appearance:none; appearance:none; flex:1; min-width:0; height:28px; margin:0; padding:0; background:transparent; cursor:pointer; touch-action:none; }
   input[type=range]:focus { outline:none; }
-  input[type=range]::-webkit-slider-runnable-track { height:6px; border-radius:3px;
-        background: linear-gradient(to right, var(--fill, var(--mh-accent)) var(--v, 0%), var(--rest, rgba(255,255,255,.18)) var(--v, 0%)); }
-  input[type=range]::-moz-range-track { height:6px; border-radius:3px;
-        background: linear-gradient(to right, var(--fill, var(--mh-accent)) var(--v, 0%), var(--rest, rgba(255,255,255,.18)) var(--v, 0%)); }
-  input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:20px; height:20px; margin-top:-7px; border-radius:50%; background:#fff; box-shadow: 0 1px 4px rgba(0,0,0,.45);
-        transition: transform .1s; }
-  input[type=range]::-moz-range-thumb { width:20px; height:20px; border:0; border-radius:50%; background:#fff; box-shadow: 0 1px 4px rgba(0,0,0,.45); }
-  input[type=range]:active::-webkit-slider-thumb { transform: scale(1.12); }
+  input[type=range]::-webkit-slider-runnable-track { height:4px; border-radius:2px;
+        background: linear-gradient(to right, var(--fill, rgba(255,255,255,.85)) var(--v, 0%), var(--rest, rgba(255,255,255,.14)) var(--v, 0%)); }
+  input[type=range]::-moz-range-track { height:4px; border-radius:2px;
+        background: linear-gradient(to right, var(--fill, rgba(255,255,255,.85)) var(--v, 0%), var(--rest, rgba(255,255,255,.14)) var(--v, 0%)); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:18px; height:18px; margin-top:-7px; border-radius:50%; background:#fff; box-shadow: 0 1px 4px rgba(0,0,0,.45); transition: transform .1s; }
+  input[type=range]::-moz-range-thumb { width:18px; height:18px; border:0; border-radius:50%; background:#fff; box-shadow: 0 1px 4px rgba(0,0,0,.45); }
+  input[type=range]:active::-webkit-slider-thumb { transform: scale(1.15); }
 
-  /* narrow cards: same layout, smaller controls */
-  @container (max-width: 460px) {
-    .side { margin-left:calc(var(--art) * .46); padding:12px 12px 8px 6px; }
-    .title { font-size:1.3em; }
-    .sub { font-size:.9em; }
-    .controls { gap:2px; }
-    .controls button { width:32px; height:32px; }
-    .controls .prev ha-icon, .controls .next ha-icon { --mdc-icon-size:24px; }
-    .controls .play { width:44px; height:44px; margin:0 4px; }
-    .controls .play ha-icon { --mdc-icon-size:24px; }
-    .toggle ha-icon { --mdc-icon-size:20px; }
-    .icons button { width:30px; height:30px; }
-    .speaker-btn .sn { max-width:64px; }
+  @container (max-width: 340px) {
+    .art { width:68px; height:68px; }
+    .controls button { width:38px; height:38px; }
+    .controls .play { width:48px; height:48px; }
   }
-
 
   /* speakers */
   .speakers { display:none; padding:4px 8px 6px; margin: 0 10px; border-radius:16px; background: rgba(20,18,28,.55); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
@@ -556,36 +546,32 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
         <style>${STYLE}</style>
         <ha-card>
           <div class="bg"></div>
-          <div class="art empty"><ha-icon icon="mdi:music-note"></ha-icon></div>
           <div class="hero">
-            <div class="side">
-              <div class="top">
-                <div class="meta">
-                  <div class="title"></div>
-                  <div class="sub"><span class="artist"></span><span class="album"></span></div>
-                  <div class="hint"></div>
-                </div>
-                <div class="icons">
-                  <button class="speaker-btn" aria-expanded="false" title="Głośniki"><ha-icon icon="mdi:speaker-multiple"></ha-icon><span class="sn"></span><span class="count"></span></button>
-                  <button class="more" title="Więcej"><ha-icon icon="mdi:dots-vertical"></ha-icon></button>
-                </div>
+            <div class="head">
+              <div class="art empty"><ha-icon icon="mdi:music-note"></ha-icon></div>
+              <div class="meta">
+                <div class="title"></div>
+                <div class="sub"><span class="artist"></span><span class="album"></span></div>
+                <div class="hint"></div>
+                <button class="speaker-btn" aria-expanded="false" title="Głośniki"><ha-icon icon="mdi:speaker"></ha-icon><span class="sn"></span><span class="count"></span><ha-icon class="chev" icon="mdi:chevron-down"></ha-icon></button>
               </div>
-              <div class="progress">
-                <div class="bar"><div class="fill"></div><div class="knob"></div></div>
-                <span class="times"><span class="pos">0:00</span><span class="dur"></span></span>
-              </div>
-              <div class="controls">
-                <button class="toggle shuffle" title="Losowo"><ha-icon icon="mdi:shuffle-variant"></ha-icon></button>
-                <button class="prev" title="Poprzedni"><ha-icon icon="mdi:skip-previous"></ha-icon></button>
-                <button class="play" title="Odtwórz / pauza"><ha-icon icon="mdi:play"></ha-icon></button>
-                <button class="next" title="Następny"><ha-icon icon="mdi:skip-next"></ha-icon></button>
-                <button class="toggle repeat" title="Powtarzaj"><ha-icon icon="mdi:repeat"></ha-icon></button>
-              </div>
-              <div class="volume">
-                <button class="mute" title="Wycisz"><ha-icon icon="mdi:volume-high"></ha-icon></button>
-                <input class="vol" type="range" min="0" max="1" step="0.01" aria-label="Głośność">
-                <span class="pct"></span>
-              </div>
+              <div class="icons"><button class="more" title="Więcej"><ha-icon icon="mdi:dots-vertical"></ha-icon></button></div>
+            </div>
+            <div class="progress">
+              <div class="bar"><div class="fill"></div><div class="knob"></div></div>
+              <span class="times"><span class="pos">0:00</span><span class="dur"></span></span>
+            </div>
+            <div class="controls">
+              <button class="toggle shuffle" title="Losowo"><ha-icon icon="mdi:shuffle-variant"></ha-icon></button>
+              <button class="prev" title="Poprzedni"><ha-icon icon="mdi:skip-previous"></ha-icon></button>
+              <button class="play" title="Odtwórz / pauza"><ha-icon icon="mdi:play"></ha-icon></button>
+              <button class="next" title="Następny"><ha-icon icon="mdi:skip-next"></ha-icon></button>
+              <button class="toggle repeat" title="Powtarzaj"><ha-icon icon="mdi:repeat"></ha-icon></button>
+            </div>
+            <div class="volume">
+              <button class="mute" title="Wycisz"><ha-icon icon="mdi:volume-high"></ha-icon></button>
+              <input class="vol" type="range" min="0" max="1" step="0.01" aria-label="Głośność">
+              <span class="pct"></span>
             </div>
           </div>
           <div class="speakers"></div>
@@ -607,6 +593,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
         this.toggleAttribute('data-speakers', open);
         $('.speaker-btn').setAttribute('aria-expanded', String(open));
         $('.speaker-btn').classList.toggle('open', open);
+        $('.chev').setAttribute('icon', open ? 'mdi:chevron-up' : 'mdi:chevron-down');
         this._speakersKey = null;
         this._renderSpeakers();
       });

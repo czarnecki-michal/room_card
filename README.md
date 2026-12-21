@@ -175,7 +175,7 @@ półprzezroczyste kafelki i jeden akcent (kolor motywu) dla tego, co działa.
 | `custom:home-lights-card` | kafelki świateł: klik włącza, przeciągnięcie paska ściemnia, przytrzymanie otwiera szczegóły |
 | `custom:home-device-card` | pełne sterowanie urządzeniem (zmywarka, odkurzacz, grzejnik, klima, oczyszczacz, nawilżacz) |
 | `custom:home-header-card` | powitanie, zegar i chipy wszystkiego, co teraz działa |
-| `custom:home-dock-card` | pływający pasek na dole ekranu: `items` z `name`, `icon`, `path` (ścieżka widoku) |
+| `custom:home-dock-card` | pływający pasek na dole ekranu: `items` z `name`, `icon`, `path` (ścieżka widoku); `more`: widoki w menu „Więcej”; `hide_header: true` ukrywa górny pasek zakładek HA (wraca w trybie edycji; edycja i menu HA są w „Więcej”) |
 | `custom:home-tabs-card` | przełącznik na górze i wybrana karta pod nim, np. jeden pilot dla kilku TV: `tabs` z `name`, `icon`, `card` |
 
 Pokój w `home-room-card` (te same pola przyjmuje lista `rooms` w `home-rooms-card`):
