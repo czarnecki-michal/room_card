@@ -409,7 +409,7 @@ var init_registry = __esm({
 var CARD_VERSION;
 var init_version = __esm({
   "www/floorplan/version.js"() {
-    CARD_VERSION = "0.27.2";
+    CARD_VERSION = "0.28.0";
   }
 });
 
@@ -3522,6 +3522,12 @@ function playItemCall(item, entity) {
     { entity_id: entity }
   ];
 }
+function maPanelUrl(hass, configured) {
+  if (configured) return configured;
+  const panels = hass && hass.panels || {};
+  const hit = Object.values(panels).find((p) => /music[ _-]?assistant/i.test(`${p.title || ""} ${p.url_path || ""}`));
+  return hit ? `/${hit.url_path}` : null;
+}
 var TABS = {
   radio: { label: "Radio", icon: "mdi:radio" },
   playlists: { label: "Playlisty", icon: "mdi:playlist-music" },
@@ -3624,7 +3630,8 @@ var STYLE2 = `
   .speaker-btn .count { min-width:16px; height:16px; border-radius:8px; background: var(--mh-accent); color:#fff; font-size:.85em;
                         display:inline-flex; align-items:center; justify-content:center; padding:0 4px; box-sizing:border-box; }
   .speaker-btn .count:empty { display:none; }
-  .icons { align-self:flex-start; flex:none; }
+  .icons { align-self:flex-start; flex:none; display:flex; gap:2px; }
+  .icons button[hidden] { display:none; }
   .icons button { width:32px; height:32px; border-radius:50%; display:flex; align-items:center; justify-content:center; color: rgba(255,255,255,.7); }
   .icons button:hover { background: rgba(255,255,255,.1); color:#fff; }
   .icons ha-icon { --mdc-icon-size:20px; }
@@ -3876,7 +3883,10 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
                 <div class="hint"></div>
                 <button class="speaker-btn" aria-expanded="false" title="G\u0142o\u015Bniki"><ha-icon icon="mdi:speaker"></ha-icon><span class="sn"></span><span class="count"></span><ha-icon class="chev" icon="mdi:chevron-down"></ha-icon></button>
               </div>
-              <div class="icons"><button class="more" title="Wi\u0119cej"><ha-icon icon="mdi:dots-vertical"></ha-icon></button></div>
+              <div class="icons">
+                <button class="ma" title="Otw\xF3rz Music Assistant" hidden><ha-icon icon="mdi:music-box-multiple-outline"></ha-icon></button>
+                <button class="more" title="Wi\u0119cej"><ha-icon icon="mdi:dots-vertical"></ha-icon></button>
+              </div>
             </div>
             <div class="progress">
               <div class="bar"><div class="fill"></div><div class="knob"></div></div>
@@ -3886,6 +3896,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
               <button class="toggle shuffle" title="Losowo"><ha-icon icon="mdi:shuffle-variant"></ha-icon></button>
               <button class="prev" title="Poprzedni"><ha-icon icon="mdi:skip-previous"></ha-icon></button>
               <button class="play" title="Odtw\xF3rz / pauza"><ha-icon icon="mdi:play"></ha-icon></button>
+              <button class="stop" title="Wy\u0142\u0105cz muzyk\u0119"><ha-icon icon="mdi:stop"></ha-icon></button>
               <button class="next" title="Nast\u0119pny"><ha-icon icon="mdi:skip-next"></ha-icon></button>
               <button class="toggle repeat" title="Powtarzaj"><ha-icon icon="mdi:repeat"></ha-icon></button>
             </div>
@@ -3929,6 +3940,16 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
       $(".prev").addEventListener("click", () => media("media_previous_track"));
       $(".more").addEventListener("click", () => this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId: this._entity }, bubbles: true, composed: true })));
       $(".next").addEventListener("click", () => media("media_next_track"));
+      $(".stop").addEventListener("click", () => media("media_stop"));
+      $(".ma").addEventListener("click", () => {
+        const url = maPanelUrl(this._hass, this._config.ma_url);
+        if (!url) return;
+        if (/^https?:/.test(url)) window.open(url, "_blank", "noopener");
+        else {
+          history.pushState(null, "", url);
+          window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
+        }
+      });
       $(".shuffle").addEventListener("click", () => media("shuffle_set", { shuffle: !nowPlayingInfo(this._hass.states[this._target]).shuffle }));
       $(".repeat").addEventListener("click", () => media("repeat_set", { repeat: nextRepeat(nowPlayingInfo(this._hass.states[this._target]).repeat) }));
       $(".mute").addEventListener("click", () => {
@@ -4024,6 +4045,8 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
       const can = (bit) => !feats || has(lead, bit);
       $(".prev").hidden = !can(F.PREVIOUS);
       $(".next").hidden = !can(F.NEXT);
+      $(".stop").hidden = !can(F.STOP);
+      $(".ma").hidden = !maPanelUrl(this._hass, this._config.ma_url);
       $(".shuffle").hidden = !feats || !has(lead, F.SHUFFLE);
       $(".repeat").hidden = !feats || !has(lead, F.REPEAT);
       $(".shuffle").classList.toggle("on", np.shuffle);
@@ -5565,6 +5588,14 @@ var STYLE9 = BASE + `
   .graph .h { fill:none; stroke: var(--h-muted); stroke-width:1.2; stroke-dasharray: 3 3; opacity:.55; vector-effect: non-scaling-stroke; }
   .graph:empty { display:none; }
   .rows { display:flex; flex-direction:column; gap:6px; }
+  /* two thermostats: side by side, the +/- under the name */
+  .rows.two { display:grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rows.two .row { flex-wrap:wrap; gap:8px; padding:10px; }
+  .rows.two .row .nm { flex:1 1 0; }
+  .rows.two .row .step { flex:1 0 100%; justify-content:space-between; }
+  .rows.two .row .step span { min-width:0; }
+  .chip.confirm { background: color-mix(in srgb, var(--h-accent) 22%, transparent); }
+  .chip.confirm small { color: var(--h-accent-text, var(--h-accent)); font-weight:600; }
   .row { display:flex; align-items:center; gap:10px; padding:8px 8px 8px 10px; border-radius:16px; background: var(--home-tile, rgba(127,127,127,.07)); }
   .row .dot { width:30px; height:30px; }
   .row .dot ha-icon { --mdc-icon-size:17px; }
@@ -5707,10 +5738,11 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-room-card"))
       const climates = (c.climate || []).map((x) => climateRow(hass, x)).filter(Boolean);
       const vac = c.vacuum && hass.states[c.vacuum];
       const v = vac ? { ...vacuumInfo(vac), busy: ["cleaning", "returning"].includes(vac.state) } : null;
-      const rowsKey = JSON.stringify([climates, v, this._confirm]);
+      const rowsKey = JSON.stringify(climates);
       if (rowsKey !== this._rowsKey) {
         this._rowsKey = rowsKey;
         const rows = root.querySelector(".rows");
+        rows.classList.toggle("two", climates.length >= 2);
         rows.innerHTML = climates.map((r, i) => `
           <div class="row ${r.off ? "off" : ""}" data-c="${i}">
             <span class="dot ${r.active ? "on" : ""}" role="button" title="${r.off ? "W\u0142\u0105cz" : "Wy\u0142\u0105cz"}"><ha-icon icon="${escapeHtml(r.icon)}"></ha-icon></span>
@@ -5718,12 +5750,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-room-card"))
             <span class="step"><button class="minus" aria-label="Ch\u0142odniej"><ha-icon icon="mdi:minus"></ha-icon></button>
               <span>${r.off ? "wy\u0142." : `${fmt(r.target)}\xB0`}</span>
               <button class="plus" aria-label="Cieplej"><ha-icon icon="mdi:plus"></ha-icon></button></span>
-          </div>`).join("") + (v ? `
-          <div class="row vac ${v.busy ? "on" : ""}">
-            <span class="dot ${v.busy ? "on" : ""}"><ha-icon icon="mdi:robot-vacuum"></ha-icon></span>
-            <span class="nm"><b>${escapeHtml(c.vacuum_name || nameOf(hass, c.vacuum))}</b><small>${escapeHtml(v.status)}${v.battery != null ? ` \xB7 ${v.battery}%` : ""}</small></span>
-            <button class="act ${this._confirm ? "confirm" : ""}">${v.busy ? '<ha-icon icon="mdi:home-import-outline"></ha-icon>Do stacji' : this._confirm ? `Sprz\u0105ta\u0107 ${escapeHtml(c.name.toLowerCase())}?` : '<ha-icon icon="mdi:play"></ha-icon>Posprz\u0105taj'}</button>
-          </div>` : "");
+          </div>`).join("");
         rows.hidden = !rows.innerHTML.trim();
         rows.querySelectorAll(".row[data-c]").forEach((el) => {
           const r = climates[Number(el.dataset.c)];
@@ -5746,11 +5773,6 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-room-card"))
           el.querySelector(".minus").addEventListener("click", () => setTo(-r.step));
           el.querySelector(".plus").addEventListener("click", () => setTo(r.step));
         });
-        const vacRow = rows.querySelector(".vac");
-        if (vacRow) {
-          vacRow.querySelector(".nm").addEventListener("click", () => moreInfo(this, c.vacuum));
-          vacRow.querySelector(".act").addEventListener("click", (e) => this._vacuumTap(v, e.currentTarget));
-        }
       }
       const chips = (c.devices || []).map((conf) => {
         const id = typeof conf === "string" ? conf : conf.entity;
@@ -5765,15 +5787,30 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-room-card"))
           toggle: TOGGLE.includes(domainOf2(id)) && (typeof conf !== "object" || conf.toggle !== false)
         };
       }).filter(Boolean);
+      if (v) {
+        chips.unshift({
+          entity: c.vacuum,
+          vacuum: true,
+          name: c.vacuum_name || nameOf(hass, c.vacuum),
+          icon: "mdi:robot-vacuum",
+          on: v.busy,
+          confirm: !!this._confirm,
+          state: this._confirm ? `Sprz\u0105ta\u0107 ${c.name.toLowerCase()}?` : v.busy ? `${v.status} \xB7 stuknij: do stacji` : `${v.status}${v.battery != null ? ` \xB7 ${v.battery}%` : ""}`
+        });
+      }
       const chipsKey = JSON.stringify(chips);
       if (chipsKey !== this._chipsKey) {
         this._chipsKey = chipsKey;
         const host = root.querySelector(".chips");
-        host.innerHTML = chips.map((ch, i) => `<div class="chip" data-i="${i}" role="button" tabindex="0">
+        host.innerHTML = chips.map((ch, i) => `<div class="chip ${ch.confirm ? "confirm" : ""}" data-i="${i}" role="button" tabindex="0">
           <span class="dot ${ch.on ? "on" : ""}"><ha-icon icon="${escapeHtml(ch.icon)}"></ha-icon></span><b>${escapeHtml(ch.name)}</b><small>${escapeHtml(ch.state)}</small></div>`).join("");
         host.hidden = !chips.length;
         host.querySelectorAll(".chip").forEach((el) => {
           const ch = chips[Number(el.dataset.i)];
+          if (ch.vacuum) {
+            bindPress(el, () => this._vacuumTap(v, el), () => moreInfo(this, ch.entity));
+            return;
+          }
           bindPress(el, () => {
             if (!ch.toggle) return moreInfo(this, ch.entity);
             el.querySelector(".dot").classList.toggle("on");
@@ -5821,7 +5858,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-room-card"))
         err.textContent = `Odkurzacz: ${e && e.message || e}`;
         err.hidden = false;
       }
-      this._rowsKey = null;
+      this._chipsKey = null;
       this.update();
     }
   }

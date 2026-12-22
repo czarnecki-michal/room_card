@@ -134,6 +134,7 @@ function makeHass() {
   return {
     states,
     user: { name: 'Michał Czarnecki' },
+    panels: { lovelace: { url_path: 'lovelace', title: null }, ma: { url_path: 'd5369777_music_assistant', title: 'Music Assistant' } },
     connection: {
       subscribeMessage(cb, msg) {
         if (msg.type === 'weather/subscribe_forecast') setTimeout(() => cb({ type: msg.forecast_type, forecast: FORECAST[msg.forecast_type] }), 50);

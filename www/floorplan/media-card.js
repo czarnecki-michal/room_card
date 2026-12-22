@@ -191,6 +191,15 @@ export function playItemCall(item, entity) {
     { entity_id: entity }];
 }
 
+// Music Assistant's page: `ma_url` from the config, else its panel in Home Assistant's sidebar
+// (the add-on's ingress panel or the integration's), found by its title or address.
+export function maPanelUrl(hass, configured) {
+  if (configured) return configured;
+  const panels = (hass && hass.panels) || {};
+  const hit = Object.values(panels).find((p) => /music[ _-]?assistant/i.test(`${p.title || ''} ${p.url_path || ''}`));
+  return hit ? `/${hit.url_path}` : null;
+}
+
 export const TABS = {
   radio: { label: 'Radio', icon: 'mdi:radio' },
   playlists: { label: 'Playlisty', icon: 'mdi:playlist-music' },
@@ -294,7 +303,8 @@ const STYLE = `
   .speaker-btn .count { min-width:16px; height:16px; border-radius:8px; background: var(--mh-accent); color:#fff; font-size:.85em;
                         display:inline-flex; align-items:center; justify-content:center; padding:0 4px; box-sizing:border-box; }
   .speaker-btn .count:empty { display:none; }
-  .icons { align-self:flex-start; flex:none; }
+  .icons { align-self:flex-start; flex:none; display:flex; gap:2px; }
+  .icons button[hidden] { display:none; }
   .icons button { width:32px; height:32px; border-radius:50%; display:flex; align-items:center; justify-content:center; color: rgba(255,255,255,.7); }
   .icons button:hover { background: rgba(255,255,255,.1); color:#fff; }
   .icons ha-icon { --mdc-icon-size:20px; }
@@ -564,7 +574,10 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
                 <div class="hint"></div>
                 <button class="speaker-btn" aria-expanded="false" title="Głośniki"><ha-icon icon="mdi:speaker"></ha-icon><span class="sn"></span><span class="count"></span><ha-icon class="chev" icon="mdi:chevron-down"></ha-icon></button>
               </div>
-              <div class="icons"><button class="more" title="Więcej"><ha-icon icon="mdi:dots-vertical"></ha-icon></button></div>
+              <div class="icons">
+                <button class="ma" title="Otwórz Music Assistant" hidden><ha-icon icon="mdi:music-box-multiple-outline"></ha-icon></button>
+                <button class="more" title="Więcej"><ha-icon icon="mdi:dots-vertical"></ha-icon></button>
+              </div>
             </div>
             <div class="progress">
               <div class="bar"><div class="fill"></div><div class="knob"></div></div>
@@ -574,6 +587,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
               <button class="toggle shuffle" title="Losowo"><ha-icon icon="mdi:shuffle-variant"></ha-icon></button>
               <button class="prev" title="Poprzedni"><ha-icon icon="mdi:skip-previous"></ha-icon></button>
               <button class="play" title="Odtwórz / pauza"><ha-icon icon="mdi:play"></ha-icon></button>
+              <button class="stop" title="Wyłącz muzykę"><ha-icon icon="mdi:stop"></ha-icon></button>
               <button class="next" title="Następny"><ha-icon icon="mdi:skip-next"></ha-icon></button>
               <button class="toggle repeat" title="Powtarzaj"><ha-icon icon="mdi:repeat"></ha-icon></button>
             </div>
@@ -619,6 +633,17 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
       $('.prev').addEventListener('click', () => media('media_previous_track'));
       $('.more').addEventListener('click', () => this.dispatchEvent(new CustomEvent('hass-more-info', { detail: { entityId: this._entity }, bubbles: true, composed: true })));
       $('.next').addEventListener('click', () => media('media_next_track'));
+      // Stop (not pause): the speaker and the ones grouped with it.
+      $('.stop').addEventListener('click', () => media('media_stop'));
+      $('.ma').addEventListener('click', () => {
+        const url = maPanelUrl(this._hass, this._config.ma_url);
+        if (!url) return;
+        if (/^https?:/.test(url)) window.open(url, '_blank', 'noopener');
+        else {
+          history.pushState(null, '', url);
+          window.dispatchEvent(new CustomEvent('location-changed', { detail: { replace: false } }));
+        }
+      });
       $('.shuffle').addEventListener('click', () => media('shuffle_set', { shuffle: !nowPlayingInfo(this._hass.states[this._target]).shuffle }));
       $('.repeat').addEventListener('click', () => media('repeat_set', { repeat: nextRepeat(nowPlayingInfo(this._hass.states[this._target]).repeat) }));
       $('.mute').addEventListener('click', () => {
@@ -722,6 +747,8 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
       const can = (bit) => !feats || has(lead, bit);
       $('.prev').hidden = !can(F.PREVIOUS);
       $('.next').hidden = !can(F.NEXT);
+      $('.stop').hidden = !can(F.STOP);
+      $('.ma').hidden = !maPanelUrl(this._hass, this._config.ma_url);
       $('.shuffle').hidden = !feats || !has(lead, F.SHUFFLE);
       $('.repeat').hidden = !feats || !has(lead, F.REPEAT);
       $('.shuffle').classList.toggle('on', np.shuffle);

@@ -123,6 +123,14 @@ const STYLE = BASE + `
   .graph .h { fill:none; stroke: var(--h-muted); stroke-width:1.2; stroke-dasharray: 3 3; opacity:.55; vector-effect: non-scaling-stroke; }
   .graph:empty { display:none; }
   .rows { display:flex; flex-direction:column; gap:6px; }
+  /* two thermostats: side by side, the +/- under the name */
+  .rows.two { display:grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rows.two .row { flex-wrap:wrap; gap:8px; padding:10px; }
+  .rows.two .row .nm { flex:1 1 0; }
+  .rows.two .row .step { flex:1 0 100%; justify-content:space-between; }
+  .rows.two .row .step span { min-width:0; }
+  .chip.confirm { background: color-mix(in srgb, var(--h-accent) 22%, transparent); }
+  .chip.confirm small { color: var(--h-accent-text, var(--h-accent)); font-weight:600; }
   .row { display:flex; align-items:center; gap:10px; padding:8px 8px 8px 10px; border-radius:16px; background: var(--home-tile, rgba(127,127,127,.07)); }
   .row .dot { width:30px; height:30px; }
   .row .dot ha-icon { --mdc-icon-size:17px; }
@@ -267,14 +275,15 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-room-card'))
       root.querySelector('.temp').textContent = info.temp;
       root.querySelector('.hum').textContent = info.hum ? `${info.hum} wilg.` : '';
 
-      // Thermostats and the vacuum as rows.
+      // Thermostats as rows (two or more: side by side); the vacuum is a chip with the devices.
       const climates = (c.climate || []).map((x) => climateRow(hass, x)).filter(Boolean);
       const vac = c.vacuum && hass.states[c.vacuum];
       const v = vac ? { ...vacuumInfo(vac), busy: ['cleaning', 'returning'].includes(vac.state) } : null;
-      const rowsKey = JSON.stringify([climates, v, this._confirm]);
+      const rowsKey = JSON.stringify(climates);
       if (rowsKey !== this._rowsKey) {
         this._rowsKey = rowsKey;
         const rows = root.querySelector('.rows');
+        rows.classList.toggle('two', climates.length >= 2);
         rows.innerHTML = climates.map((r, i) => `
           <div class="row ${r.off ? 'off' : ''}" data-c="${i}">
             <span class="dot ${r.active ? 'on' : ''}" role="button" title="${r.off ? 'Włącz' : 'Wyłącz'}"><ha-icon icon="${escapeHtml(r.icon)}"></ha-icon></span>
@@ -282,13 +291,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-room-card'))
             <span class="step"><button class="minus" aria-label="Chłodniej"><ha-icon icon="mdi:minus"></ha-icon></button>
               <span>${r.off ? 'wył.' : `${fmt(r.target)}°`}</span>
               <button class="plus" aria-label="Cieplej"><ha-icon icon="mdi:plus"></ha-icon></button></span>
-          </div>`).join('') + (v ? `
-          <div class="row vac ${v.busy ? 'on' : ''}">
-            <span class="dot ${v.busy ? 'on' : ''}"><ha-icon icon="mdi:robot-vacuum"></ha-icon></span>
-            <span class="nm"><b>${escapeHtml(c.vacuum_name || nameOf(hass, c.vacuum))}</b><small>${escapeHtml(v.status)}${v.battery != null ? ` · ${v.battery}%` : ''}</small></span>
-            <button class="act ${this._confirm ? 'confirm' : ''}">${v.busy ? '<ha-icon icon="mdi:home-import-outline"></ha-icon>Do stacji'
-              : this._confirm ? `Sprzątać ${escapeHtml(c.name.toLowerCase())}?` : '<ha-icon icon="mdi:play"></ha-icon>Posprzątaj'}</button>
-          </div>` : '');
+          </div>`).join('');
         rows.hidden = !rows.innerHTML.trim();
         rows.querySelectorAll('.row[data-c]').forEach((el) => {
           const r = climates[Number(el.dataset.c)];
@@ -313,11 +316,6 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-room-card'))
           el.querySelector('.minus').addEventListener('click', () => setTo(-r.step));
           el.querySelector('.plus').addEventListener('click', () => setTo(r.step));
         });
-        const vacRow = rows.querySelector('.vac');
-        if (vacRow) {
-          vacRow.querySelector('.nm').addEventListener('click', () => moreInfo(this, c.vacuum));
-          vacRow.querySelector('.act').addEventListener('click', (e) => this._vacuumTap(v, e.currentTarget));
-        }
       }
 
       // Other devices as chips: tap toggles, hold opens details.
@@ -328,15 +326,26 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-room-card'))
         return { entity: id, name: nameOf(hass, conf), icon: (typeof conf === 'object' && conf.icon) || st.attributes.icon || 'mdi:power',
           on: isActive(st), state: stateText(hass, st), toggle: TOGGLE.includes(domainOf(id)) && (typeof conf !== 'object' || conf.toggle !== false) };
       }).filter(Boolean);
+      // The vacuum: tap asks, a second tap cleans this room; while it works, a tap sends it home.
+      if (v) {
+        chips.unshift({ entity: c.vacuum, vacuum: true, name: c.vacuum_name || nameOf(hass, c.vacuum), icon: 'mdi:robot-vacuum', on: v.busy,
+          confirm: !!this._confirm,
+          state: this._confirm ? `Sprzątać ${c.name.toLowerCase()}?` : v.busy ? `${v.status} · stuknij: do stacji`
+            : `${v.status}${v.battery != null ? ` · ${v.battery}%` : ''}` });
+      }
       const chipsKey = JSON.stringify(chips);
       if (chipsKey !== this._chipsKey) {
         this._chipsKey = chipsKey;
         const host = root.querySelector('.chips');
-        host.innerHTML = chips.map((ch, i) => `<div class="chip" data-i="${i}" role="button" tabindex="0">
+        host.innerHTML = chips.map((ch, i) => `<div class="chip ${ch.confirm ? 'confirm' : ''}" data-i="${i}" role="button" tabindex="0">
           <span class="dot ${ch.on ? 'on' : ''}"><ha-icon icon="${escapeHtml(ch.icon)}"></ha-icon></span><b>${escapeHtml(ch.name)}</b><small>${escapeHtml(ch.state)}</small></div>`).join('');
         host.hidden = !chips.length;
         host.querySelectorAll('.chip').forEach((el) => {
           const ch = chips[Number(el.dataset.i)];
+          if (ch.vacuum) {
+            bindPress(el, () => this._vacuumTap(v, el), () => moreInfo(this, ch.entity));
+            return;
+          }
           bindPress(el, () => {
             if (!ch.toggle) return moreInfo(this, ch.entity);
             el.querySelector('.dot').classList.toggle('on');
@@ -382,7 +391,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-room-card'))
         err.textContent = `Odkurzacz: ${(e && e.message) || e}`;
         err.hidden = false;
       }
-      this._rowsKey = null;
+      this._chipsKey = null;
       this.update();
     }
   }
