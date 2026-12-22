@@ -274,6 +274,9 @@ const STYLE = `
                 background: rgba(255,255,255,.1); color:inherit; }
   .btn.primary { background: var(--primary-color, #4fa3ff); color:#fff; }
   .add ha-form { flex:1; }
+  .add-place { margin-top:8px; }
+  .drag-badge.new { animation: fp-new 1.1s ease-in-out infinite; z-index:3; }
+  @keyframes fp-new { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--primary-color, #4fa3ff) 45%, transparent); } }
   .ent .ent-power, .ent .vac-rooms { grid-column: 2 / -1; }
   .vac-rooms summary { cursor:pointer; font-size:.85rem; opacity:.8; }
   .vac-rooms label { display:grid; grid-template-columns: 1fr 1fr; gap:6px; align-items:center; font-size:.85rem; margin:4px 0; }
@@ -399,6 +402,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-card-ed
           ].map(([m, t, d]) => `<button class="mode${(cfg.mode || 'both') === m ? ' on' : ''}" data-mode="${m}"><b>${t}</b><span>${d}</span></button>`).join('')}</div>`)}
         ${plan ? sec('place', 2, 'Rozmieszczenie', 'przeciągnij ikony i obiekty', `
           <div class="preview">${renderPlanSvg(plan)}</div>
+          <div class="add add-ent add-place"></div>
           <div class="legend"><span><i></i>urządzenie</span>${objects.length ? '<span><i class="o"></i>obiekt 3D</span>' : ''}
             <span>klik w pokój → jego nazwa niżej</span></div>`) : ''}
         ${plan ? sec('rooms', 3, 'Pokoje', 'nazwy i czujniki pod nazwą', `
@@ -427,7 +431,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-card-ed
                   placeholder="Blokada / zasilanie: input_boolean.… albo switch.… (opcjonalnie)">` : ''}
               </div>`)
             .join('')}</div>
-          <div class="add"></div>`)}
+          ${plan ? '<p class="hint">Nowe urządzenie dodasz pod planem w punkcie 2: pojawi się na środku planu, od razu do przeciągnięcia.</p>' : '<div class="add add-ent"></div>'}`)}
         ${plan && model ? sec('objs', 5, 'Obiekty 3D', 'własne modele w widoku 3D', `
           <div class="objs">${objects.map((o, i) => `<div class="obj" data-i="${i}">
               <div class="row"><input type="text" class="obj-name" value="${escapeHtml(o.name || '')}" placeholder="Nazwa">
@@ -698,7 +702,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-card-ed
       this._config.entities.forEach((conf, i) => {
         if (onObject.has(conf.entity)) return;
         const badge = document.createElement('div');
-        badge.className = 'drag-badge';
+        badge.className = `drag-badge${conf.entity === this._justAdded ? ' new' : ''}`;
         badge.dataset.i = String(i);
         badge.dataset.entity = conf.entity;
         badge.title = conf.name || conf.entity;
@@ -752,6 +756,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-card-ed
           }
           if (Math.round(moved.x) === conf.x && Math.round(moved.y) === conf.y) return;
           setTimeout(() => {
+            if (conf.entity === this._justAdded) { this._justAdded = null; badge.classList.remove('new'); }
             this._fire(moveEntity(this._config, i, moved.x, moved.y, plan.bounds), false);
             conf = this._config.entities[i];
           }, 0);
@@ -838,7 +843,8 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-card-ed
     }
 
     _renderAdd() {
-      const host = this.shadowRoot.querySelector('.add');
+      const host = this.shadowRoot.querySelector('.add-ent');
+      if (!host) return;
       const add = (entityId) => {
         const id = (entityId || '').trim();
         if (!id) return;
@@ -848,6 +854,8 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-card-ed
           return;
         }
         this._error = '';
+        // The new icon pulses in the middle of the plan until it is moved.
+        this._justAdded = id;
         this._fire(addEntity(this._config, id, this._plan && this._plan.bounds));
       };
       if (customElements.get('ha-form')) {

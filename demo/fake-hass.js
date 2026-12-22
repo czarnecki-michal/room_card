@@ -113,6 +113,7 @@ Object.assign(states, {
   'light.led_lustro': { entity_id: 'light.led_lustro', state: 'off', attributes: { friendly_name: 'LED lustro', supported_color_modes: ['brightness'] } },
   'media_player.tv': { entity_id: 'media_player.tv', state: 'on', attributes: { friendly_name: 'TV salon', app_name: 'Netflix' } },
   'sensor.salon_temperatura': { entity_id: 'sensor.salon_temperatura', state: '21.4', attributes: { unit_of_measurement: '°C', device_class: 'temperature' } },
+  'camera.wejscie': { entity_id: 'camera.wejscie', state: 'streaming', attributes: { friendly_name: 'Wejście', entity_picture: '../themes/tlo-mgla-ciemne.jpg' } },
   'todo.lista_zakupow': { entity_id: 'todo.lista_zakupow', state: '3', attributes: { friendly_name: 'Lista zakupów' } },
   'plant.monstera': { entity_id: 'plant.monstera', state: 'problem', attributes: { friendly_name: 'Monstera', moisture_status: 'Low' } },
   'sensor.zamiokulkas_battery': { entity_id: 'sensor.zamiokulkas_battery', state: '8', attributes: { friendly_name: 'Zamiokulkas', unit_of_measurement: '%', device_class: 'battery' } },

@@ -35,3 +35,11 @@ test('humidityNote: only outside the range', () => {
   assert.deepEqual(humidityNote(hass, { humidity: 's.h' }), { text: '66% · wilgotno', level: 'high' });
   assert.equal(humidityNote(hass, { humidity: 's.h', humidity_always: true, humidity_range: [30, 70] }).text, '66% wilg.');
 });
+
+import { snapshotUrl } from '../../www/floorplan/modules/camera.js';
+import { moduleFor } from '../../www/floorplan/modules/registry.js';
+test('camera: snapshot url and module', () => {
+  assert.equal(snapshotUrl({ attributes: { entity_picture: '/api/camera_proxy/camera.a?token=x' } }, 5), '/api/camera_proxy/camera.a?token=x&t=5');
+  assert.equal(snapshotUrl({ attributes: {} }), null);
+  assert.equal(moduleFor({ entity: 'camera.a' }).badge({ state: 'streaming', attributes: {} }, {}).icon, 'mdi:cctv');
+});

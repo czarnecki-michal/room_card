@@ -400,7 +400,7 @@ var init_registry = __esm({
   "www/floorplan/modules/registry.js"() {
     init_default();
     modules = /* @__PURE__ */ new Map([["default", defaultModule]]);
-    DOMAIN_MODULES = { media_player: "speaker", light: "light", vacuum: "vacuum", climate: "climate", fan: "fan", humidifier: "humidifier" };
+    DOMAIN_MODULES = { media_player: "speaker", light: "light", vacuum: "vacuum", climate: "climate", fan: "fan", humidifier: "humidifier", camera: "camera" };
     APPLIANCE_RE = /dishwasher|zmywark|washer|pralk|dryer|suszark|operation_state/i;
   }
 });
@@ -409,7 +409,7 @@ var init_registry = __esm({
 var CARD_VERSION;
 var init_version = __esm({
   "www/floorplan/version.js"() {
-    CARD_VERSION = "0.29.0";
+    CARD_VERSION = "0.30.0";
   }
 });
 
@@ -2025,7 +2025,7 @@ function plural2(n3, [one, few, many]) {
   const dd = n3 % 100;
   return `${n3} ${d >= 2 && d <= 4 && (dd < 12 || dd > 14) ? few : many}`;
 }
-var clone, setRoomTemperature, setRoomHumidity, DRAG_SLOP, STYLE17;
+var clone, setRoomTemperature, setRoomHumidity, DRAG_SLOP, STYLE18;
 var init_floorplan_card_editor = __esm({
   "www/floorplan/floorplan-card-editor.js"() {
     init_plan_render();
@@ -2039,7 +2039,7 @@ var init_floorplan_card_editor = __esm({
     setRoomTemperature = (config, roomId, entityId) => setRoomSensor(config, "room_temperatures", roomId, entityId);
     setRoomHumidity = (config, roomId, entityId) => setRoomSensor(config, "room_humidities", roomId, entityId);
     DRAG_SLOP = 6;
-    STYLE17 = `
+    STYLE18 = `
   :host { display:block; color: var(--primary-text-color, #e6e9ee); --line: rgba(255,255,255,.12); --soft: rgba(255,255,255,.04); }
   .sec { border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:12px; background: var(--soft); }
   .sec > summary { list-style:none; cursor:pointer; display:flex; align-items:center; gap:10px; }
@@ -2125,6 +2125,9 @@ var init_floorplan_card_editor = __esm({
                 background: rgba(255,255,255,.1); color:inherit; }
   .btn.primary { background: var(--primary-color, #4fa3ff); color:#fff; }
   .add ha-form { flex:1; }
+  .add-place { margin-top:8px; }
+  .drag-badge.new { animation: fp-new 1.1s ease-in-out infinite; z-index:3; }
+  @keyframes fp-new { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--primary-color, #4fa3ff) 45%, transparent); } }
   .ent .ent-power, .ent .vac-rooms { grid-column: 2 / -1; }
   .vac-rooms summary { cursor:pointer; font-size:.85rem; opacity:.8; }
   .vac-rooms label { display:grid; grid-template-columns: 1fr 1fr; gap:6px; align-items:center; font-size:.85rem; margin:4px 0; }
@@ -2214,7 +2217,7 @@ var init_floorplan_card_editor = __esm({
           const sec = (key, n3, title, what, body, open = true) => `<details class="sec" data-sec="${key}" ${this._secOpen[key] ?? open ? "open" : ""}>
           <summary><span class="num">${n3}</span><h3>${title}<span class="what">${what}</span></h3></summary>${body}</details>`;
           this.shadowRoot.innerHTML = `
-        <style>${STYLE17}</style>
+        <style>${STYLE18}</style>
         ${sec("file", 1, "Plik i rodzaj karty", "", `
           <label class="field"><b>Plik Sweet Home 3D (.sh3d) <span class="ver">v${CARD_VERSION}</span></b>
             <input type="text" class="opt-model" value="${escapeHtml(model || "")}" placeholder="homeassistant/www/mieszkanie.sh3d"></label>
@@ -2237,6 +2240,7 @@ var init_floorplan_card_editor = __esm({
           ].map(([m, t, d]) => `<button class="mode${(cfg.mode || "both") === m ? " on" : ""}" data-mode="${m}"><b>${t}</b><span>${d}</span></button>`).join("")}</div>`)}
         ${plan ? sec("place", 2, "Rozmieszczenie", "przeci\u0105gnij ikony i obiekty", `
           <div class="preview">${renderPlanSvg(plan)}</div>
+          <div class="add add-ent add-place"></div>
           <div class="legend"><span><i></i>urz\u0105dzenie</span>${objects.length ? '<span><i class="o"></i>obiekt 3D</span>' : ""}
             <span>klik w pok\xF3j \u2192 jego nazwa ni\u017Cej</span></div>`) : ""}
         ${plan ? sec("rooms", 3, "Pokoje", "nazwy i czujniki pod nazw\u0105", `
@@ -2259,7 +2263,7 @@ var init_floorplan_card_editor = __esm({
                 ${e.entity.startsWith("media_player.") ? `<input type="text" class="ent-power" value="${escapeHtml(e.power_entity || "")}"
                   placeholder="Blokada / zasilanie: input_boolean.\u2026 albo switch.\u2026 (opcjonalnie)">` : ""}
               </div>`).join("")}</div>
-          <div class="add"></div>`)}
+          ${plan ? '<p class="hint">Nowe urz\u0105dzenie dodasz pod planem w punkcie 2: pojawi si\u0119 na \u015Brodku planu, od razu do przeci\u0105gni\u0119cia.</p>' : '<div class="add add-ent"></div>'}`)}
         ${plan && model ? sec("objs", 5, "Obiekty 3D", "w\u0142asne modele w widoku 3D", `
           <div class="objs">${objects.map((o, i) => `<div class="obj" data-i="${i}">
               <div class="row"><input type="text" class="obj-name" value="${escapeHtml(o.name || "")}" placeholder="Nazwa">
@@ -2521,7 +2525,7 @@ var init_floorplan_card_editor = __esm({
           this._config.entities.forEach((conf, i) => {
             if (onObject.has(conf.entity)) return;
             const badge = document.createElement("div");
-            badge.className = "drag-badge";
+            badge.className = `drag-badge${conf.entity === this._justAdded ? " new" : ""}`;
             badge.dataset.i = String(i);
             badge.dataset.entity = conf.entity;
             badge.title = conf.name || conf.entity;
@@ -2575,6 +2579,10 @@ var init_floorplan_card_editor = __esm({
               }
               if (Math.round(moved.x) === conf.x && Math.round(moved.y) === conf.y) return;
               setTimeout(() => {
+                if (conf.entity === this._justAdded) {
+                  this._justAdded = null;
+                  badge.classList.remove("new");
+                }
                 this._fire(moveEntity(this._config, i, moved.x, moved.y, plan.bounds), false);
                 conf = this._config.entities[i];
               }, 0);
@@ -2654,7 +2662,8 @@ var init_floorplan_card_editor = __esm({
           }
         }
         _renderAdd() {
-          const host = this.shadowRoot.querySelector(".add");
+          const host = this.shadowRoot.querySelector(".add-ent");
+          if (!host) return;
           const add = (entityId) => {
             const id = (entityId || "").trim();
             if (!id) return;
@@ -2664,6 +2673,7 @@ var init_floorplan_card_editor = __esm({
               return;
             }
             this._error = "";
+            this._justAdded = id;
             this._fire(addEntity(this._config, id, this._plan && this._plan.bounds));
           };
           if (customElements.get("ha-form")) {
@@ -7305,6 +7315,105 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-applian
   });
 }
 
+// www/floorplan/modules/camera.js
+init_registry();
+init_plan_render();
+init_popup_style();
+var cameraModule = {
+  badge(stateObj, conf) {
+    if (!stateObj) return { icon: "mdi:help", active: false, pulse: false, unavailable: true };
+    return {
+      icon: conf.icon || "mdi:cctv",
+      active: ["recording", "streaming"].includes(stateObj.state),
+      pulse: false,
+      unavailable: stateObj.state === "unavailable"
+    };
+  },
+  tap(ctx) {
+    const el = document.createElement("floorplan-camera-popup");
+    el.conf = ctx.conf;
+    el.card = ctx.card;
+    el.hass = ctx.hass;
+    ctx.card.openPopup(el, ctx.anchor);
+  }
+};
+registerModule("camera", cameraModule);
+function snapshotUrl(stateObj, now = Date.now()) {
+  const pic = stateObj && stateObj.attributes.entity_picture;
+  if (!pic) return null;
+  return `${pic}${pic.includes("?") ? "&" : "?"}t=${now}`;
+}
+var STYLE17 = BASE_STYLE + `
+  .view { position:relative; margin-top:12px; border-radius:14px; overflow:hidden; background:#000; aspect-ratio:16/9; }
+  .view > * { display:block; width:100%; height:100%; object-fit:contain; }
+  .view .msg { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:.85rem; opacity:.7; }
+  .actions { display:flex; justify-content:flex-end; margin-top:10px; }
+  .actions button { font:inherit; font-size:.8rem; color:inherit; border:0; cursor:pointer; border-radius:14px; padding:7px 12px;
+                    background: rgba(255,255,255,.08); }
+  .actions button:hover { background: rgba(255,255,255,.14); }
+`;
+if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-camera-popup")) {
+  class FloorplanCameraPopup extends HTMLElement {
+    constructor() {
+      super();
+      this.attachShadow({ mode: "open" });
+      this.wide = true;
+    }
+    set hass(hass) {
+      this._hass = hass;
+      const st = hass.states[this.conf.entity];
+      if (!this._built) this._build(st);
+      else if (this._stream && st !== this._st) {
+        this._stream.hass = hass;
+        this._stream.stateObj = st;
+      }
+      this._st = st;
+    }
+    _build(st) {
+      this._built = true;
+      const name = this.conf.name || st && st.attributes.friendly_name || this.conf.entity;
+      const state = !st ? "niedost\u0119pna" : { recording: "Nagrywa", streaming: "Na \u017Cywo", idle: "Gotowa", unavailable: "Niedost\u0119pna" }[st.state] || st.state;
+      this.shadowRoot.innerHTML = `<style>${STYLE17}</style>
+        <div class="head"><h2>${escapeHtml(name)}<div class="sub">${escapeHtml(state)}</div></h2></div>
+        <div class="view"></div>
+        <div class="actions"><button class="more">Szczeg\xF3\u0142y i nagrania</button></div>`;
+      this.shadowRoot.querySelector(".more").addEventListener("click", () => {
+        if (this.card && this.card.fireMoreInfo) this.card.fireMoreInfo(this.conf.entity);
+      });
+      const view = this.shadowRoot.querySelector(".view");
+      if (!st || st.state === "unavailable") {
+        view.innerHTML = '<div class="msg">Kamera jest niedost\u0119pna</div>';
+        return;
+      }
+      if (customElements.get("ha-camera-stream")) {
+        const s = document.createElement("ha-camera-stream");
+        s.hass = this._hass;
+        s.stateObj = st;
+        s.muted = true;
+        s.controls = true;
+        s.allowExoPlayer = true;
+        this._stream = s;
+        view.appendChild(s);
+        return;
+      }
+      const img = document.createElement("img");
+      img.alt = name;
+      const load = () => {
+        const url = snapshotUrl(this._hass.states[this.conf.entity]);
+        if (url) img.src = url;
+      };
+      load();
+      this._timer = setInterval(load, 2e3);
+      view.appendChild(img);
+    }
+    disconnectedCallback() {
+      clearInterval(this._timer);
+      this._timer = null;
+    }
+  }
+  customElements.define("floorplan-camera-popup", FloorplanCameraPopup);
+}
+
 // www/floorplan/floorplan-card.js
 var HOLD_MS = 500;
 var CARD_STYLE = `
@@ -7501,6 +7610,18 @@ var CARD_STYLE = `
       height: calc(100dvh - var(--header-height, 56px) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 16px); }
     ha-card.tall:not(.fs) .stage.istwin { flex:1; min-height:0; aspect-ratio:auto; }
   }
+  /* A computer: the 2D plan is never taller than the screen either; narrower, centred. */
+  @media (min-width: 601px) {
+    ha-card:not(.fs) .stage:not(.istwin) > .scene {
+      max-width: calc((100vh - var(--header-height, 56px) - 24px) * var(--plan-ar, 10));
+      max-width: calc((100dvh - var(--header-height, 56px) - 24px) * var(--plan-ar, 10)); margin: 0 auto; }
+  }
+  /* A computer: the 3D view never grows taller than the screen (a wide panel view would need scrolling). */
+  @media (min-width: 601px) {
+    ha-card.tall:not(.fs) .stage.istwin {
+      max-height: calc(100vh - var(--header-height, 56px) - 24px);
+      max-height: calc(100dvh - var(--header-height, 56px) - 24px); }
+  }
   ha-card.fs { height:100%; border-radius:0; display:flex; flex-direction:column; margin:0; }
   ha-card.fs .stage { flex:1; min-height:0; aspect-ratio:auto; overflow:hidden; container-type:size; }
   ha-card.fs .stage:not(.istwin) .scene { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
@@ -7536,6 +7657,7 @@ var POPUP_STYLE = `
                -webkit-backdrop-filter: blur(22px) saturate(1.5); backdrop-filter: blur(22px) saturate(1.5);
                border:1px solid rgba(255,255,255,.12);
                box-shadow: 0 18px 50px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.08); overscroll-behavior: contain; }
+  .fp-dialog.wide { width:min(600px, calc(100vw - 16px)); max-height:min(88vh, 640px); }
   .fp-arrow { position:absolute; width:14px; height:14px; background: rgba(24,29,37,.8);
               -webkit-backdrop-filter: blur(22px); backdrop-filter: blur(22px);
               border:1px solid rgba(255,255,255,.12); transform: rotate(45deg); }
@@ -7843,6 +7965,7 @@ var FloorplanCard = class extends HTMLElement {
   _setupView(stage, vb) {
     this._vb = vb;
     stage.style.setProperty("--ar", `${Math.max(vb.w / vb.h, 1.25).toFixed(3)}`);
+    stage.style.setProperty("--plan-ar", `${(vb.w / vb.h).toFixed(3)}`);
     stage.style.setProperty("--plan-ar", `${(vb.w / vb.h).toFixed(4)}`);
     const topbar = document.createElement("div");
     topbar.className = "topbar";
@@ -8764,6 +8887,7 @@ var FloorplanCard = class extends HTMLElement {
     const pop = root.querySelector(".fp-pop");
     const dialog = root.querySelector(".fp-dialog");
     dialog.appendChild(content);
+    if (content.wide) dialog.classList.add("wide");
     root.querySelector(".fp-close").addEventListener("click", () => this.closePopup());
     const onKey = (e) => {
       if (e.key === "Escape") this.closePopup();
