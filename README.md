@@ -118,7 +118,7 @@ dla całego domu. Nie trzeba dodawać nowego zasobu, karta jest w
 
 - **Teraz gra:** okładka, rozmyte tło w kolorach okładki, tytuł, wykonawca,
   album, pasek postępu z przewijaniem (albo „NA ŻYWO” dla radia).
-- **Sterowanie:** losowo, wstecz, pauza, dalej, powtarzanie, głośność i
+- **Sterowanie:** losowo, wstecz, pauza, stop, dalej, powtarzanie, głośność i
   wyciszenie. Przyciski, których odtwarzacz nie obsługuje, znikają.
 - **Głośniki:** przycisk z nazwą głośnika rozwija listę. Klik wybiera
   głośnik, „Dołącz” gra razem z nim (grupa), każdy ma własny suwak głośności.
@@ -159,6 +159,7 @@ stations:
 | `single_stream` | domyślnie start na jednym głośniku zatrzymuje inne grające; `false` wyłącza |
 | `stop_also` | dodatkowe odtwarzacze do zatrzymania przy starcie (np. ten sam głośnik spoza Music Assistant) |
 | `music_assistant` | `false`: karta nie szuka Music Assistant |
+| `ma_url` | adres strony Music Assistant dla przycisku w rogu (domyślnie panel MA z menu bocznego HA) |
 
 Demo bez Home Assistanta: `demo/player.html`.
 

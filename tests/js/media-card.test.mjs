@@ -158,3 +158,12 @@ test('search stations and stopping the other speakers', () => {
   const speakers = normalizeSpeakers({ entities: ['media_player.a', 'media_player.b', 'media_player.c', 'media_player.off'] });
   assert.deepEqual(stopTargets(hass, 'media_player.a', speakers, ['media_player.old']), ['media_player.b', 'media_player.old']);
 });
+
+import { maPanelUrl } from '../../www/floorplan/media-card.js';
+
+test('maPanelUrl: from the config, else the Music Assistant panel in the sidebar', () => {
+  const hass = { panels: { lovelace: { url_path: 'lovelace', title: null }, ma: { url_path: 'd5369777_music_assistant', title: 'Music Assistant' } } };
+  assert.equal(maPanelUrl(hass), '/d5369777_music_assistant');
+  assert.equal(maPanelUrl(hass, 'http://ma.local:8095'), 'http://ma.local:8095');
+  assert.equal(maPanelUrl({ panels: { lovelace: { url_path: 'lovelace' } } }), null);
+});
