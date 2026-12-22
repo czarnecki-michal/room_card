@@ -20,6 +20,7 @@ import './modules/vacuum.js';
 import './modules/climate.js';
 import './modules/air.js';
 import './modules/appliance.js';
+import './modules/camera.js';
 
 const HOLD_MS = 500;
 
@@ -217,6 +218,18 @@ const CARD_STYLE = `
       height: calc(100dvh - var(--header-height, 56px) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 16px); }
     ha-card.tall:not(.fs) .stage.istwin { flex:1; min-height:0; aspect-ratio:auto; }
   }
+  /* A computer: the 2D plan is never taller than the screen either; narrower, centred. */
+  @media (min-width: 601px) {
+    ha-card:not(.fs) .stage:not(.istwin) > .scene {
+      max-width: calc((100vh - var(--header-height, 56px) - 24px) * var(--plan-ar, 10));
+      max-width: calc((100dvh - var(--header-height, 56px) - 24px) * var(--plan-ar, 10)); margin: 0 auto; }
+  }
+  /* A computer: the 3D view never grows taller than the screen (a wide panel view would need scrolling). */
+  @media (min-width: 601px) {
+    ha-card.tall:not(.fs) .stage.istwin {
+      max-height: calc(100vh - var(--header-height, 56px) - 24px);
+      max-height: calc(100dvh - var(--header-height, 56px) - 24px); }
+  }
   ha-card.fs { height:100%; border-radius:0; display:flex; flex-direction:column; margin:0; }
   ha-card.fs .stage { flex:1; min-height:0; aspect-ratio:auto; overflow:hidden; container-type:size; }
   ha-card.fs .stage:not(.istwin) .scene { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
@@ -253,6 +266,7 @@ const POPUP_STYLE = `
                -webkit-backdrop-filter: blur(22px) saturate(1.5); backdrop-filter: blur(22px) saturate(1.5);
                border:1px solid rgba(255,255,255,.12);
                box-shadow: 0 18px 50px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.08); overscroll-behavior: contain; }
+  .fp-dialog.wide { width:min(600px, calc(100vw - 16px)); max-height:min(88vh, 640px); }
   .fp-arrow { position:absolute; width:14px; height:14px; background: rgba(24,29,37,.8);
               -webkit-backdrop-filter: blur(22px); backdrop-filter: blur(22px);
               border:1px solid rgba(255,255,255,.12); transform: rotate(45deg); }
@@ -585,6 +599,7 @@ class FloorplanCard extends HTMLElement {
     this._vb = vb;
     // The 3D view gets at least a 5:4 frame.
     stage.style.setProperty('--ar', `${Math.max(vb.w / vb.h, 1.25).toFixed(3)}`);
+    stage.style.setProperty('--plan-ar', `${(vb.w / vb.h).toFixed(3)}`);
     stage.style.setProperty('--plan-ar', `${(vb.w / vb.h).toFixed(4)}`);
     const topbar = document.createElement('div');
     topbar.className = 'topbar';
@@ -1551,6 +1566,8 @@ class FloorplanCard extends HTMLElement {
     const pop = root.querySelector('.fp-pop');
     const dialog = root.querySelector('.fp-dialog');
     dialog.appendChild(content);
+    // A camera wants room for its picture.
+    if (content.wide) dialog.classList.add('wide');
     root.querySelector('.fp-close').addEventListener('click', () => this.closePopup());
     const onKey = (e) => {
       if (e.key === 'Escape') this.closePopup();

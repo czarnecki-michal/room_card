@@ -98,7 +98,7 @@ try {
     });
     assert.deepEqual(bad, []);
   });
-  await check('12 badges', async () => assert.equal(await card(page, 'button.badge').count(), 12));
+  await check('13 badges', async () => assert.equal(await card(page, 'button.badge').count(), 13));
   await check('glow is soft', async () => {
     const op = Number(await card(page, 'circle.glow[data-entity="light.salon"]').getAttribute('opacity'));
     assert.ok(op > 0.1 && op <= 0.4, `opacity ${op}`);

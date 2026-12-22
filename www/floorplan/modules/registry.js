@@ -5,7 +5,7 @@
 import { defaultModule } from './default.js';
 
 const modules = new Map([['default', defaultModule]]);
-const DOMAIN_MODULES = { media_player: 'speaker', light: 'light', vacuum: 'vacuum', climate: 'climate', fan: 'fan', humidifier: 'humidifier' };
+const DOMAIN_MODULES = { media_player: 'speaker', light: 'light', vacuum: 'vacuum', climate: 'climate', fan: 'fan', humidifier: 'humidifier', camera: 'camera' };
 
 export const APPLIANCE_RE = /dishwasher|zmywark|washer|pralk|dryer|suszark|operation_state/i;
 

@@ -12,7 +12,8 @@ wyjątkiem: klik je włącza i wyłącza, a przytrzymanie otwiera popup.
   słońca: po zmroku pokoje ciemnieją, a włączone lampy je oświetlają.
 - **Nawigacja w 3D.** Przy wczytaniu kamera nadlatuje nad mieszkanie po łuku i
   ustawia się tak, żeby mieszkanie było jak największe. Na telefonie karta 3D
-  zajmuje całą wysokość ekranu.
+  zajmuje całą wysokość ekranu, a na komputerze plan i model nie są wyższe
+  niż ekran.
   Klik w pokój przybliża kamerę i pokazuje wszystkie jego
   urządzenia. W pozostałych miejscach widać tylko włączone urządzenia, jako
   małe ikony. Nad pokojami wiszą odczyty temperatury i wilgotności.
@@ -26,13 +27,16 @@ wyjątkiem: klik je włącza i wyłącza, a przytrzymanie otwiera popup.
     „dmucha” powietrzem w kolorze trybu, gdy klimatyzacja pracuje;
   - termostaty, oczyszczacze, nawilżacze;
   - AGD Home Connect (zmywarka, pralka): postęp programu i start zdalny.
+  - kamery: podgląd na żywo (odtwarzacz Home Assistant), przycisk do
+    szczegółów i nagrań.
 
   Popup sam dokłada pozostałe encje tego samego urządzenia, np. czujniki czy
   przełączniki.
 - **Własne obiekty 3D.** Możesz dodać model GLB, glTF, OBJ albo DAE, np.
   oczyszczacz, ustawić go w edytorze i połączyć z encją.
 - **Pełny ekran, grupowanie bliskich ikon, edytor wizualny** z podglądem i
-  przeciąganiem ikon.
+  przeciąganiem ikon. Encję dodajesz pod planem w edytorze: pojawia się na
+  środku planu i od razu możesz ją przeciągnąć.
 
 ## Instalacja
 
