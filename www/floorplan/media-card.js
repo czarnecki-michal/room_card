@@ -280,7 +280,11 @@ const STYLE = `
   ha-card::after { content:''; position:absolute; inset:0; z-index:0; pointer-events:none;
                    background: linear-gradient(180deg, transparent 0%, rgba(12,14,24,.25) 70%, rgba(12,14,24,.45) 100%); }
   .hero, .speakers, .alert-host, .browse { position:relative; z-index:1; }
-  .hero { padding: 12px 14px 4px; container-type: inline-size; }
+  ha-card { container: mh / inline-size; }
+  .hero { padding: 12px 14px 4px; display:grid; grid-template-columns: minmax(0,1fr) auto; grid-template-areas: "head icons" "deck deck"; column-gap:8px; }
+  .head { grid-area:head; min-width:0; }
+  .deck { grid-area:deck; min-width:0; }
+  .hero > .icons { grid-area:icons; }
 
   .head { display:flex; gap:12px; align-items:center; }
   .art { width:64px; height:64px; flex:none; border-radius:12px; background: rgba(255,255,255,.07) center/cover no-repeat;
@@ -326,7 +330,7 @@ const STYLE = `
   .bar.static .knob { display:none; }
   .progress.is-live .bar, .progress.is-live .times { visibility:hidden; }
 
-  .controls { display:flex; align-items:center; justify-content:center; gap: clamp(8px, 5cqw, 24px); margin-top:2px; }
+  .controls { display:flex; align-items:center; justify-content:center; gap: clamp(8px, 4cqw, 24px); margin-top:2px; }
   .controls button { flex:none; width:38px; height:38px; border-radius:50%; display:flex; align-items:center; justify-content:center;
                      color: rgba(255,255,255,.88); transition: background .15s, transform .1s; }
   .controls button:hover { background: rgba(255,255,255,.08); }
@@ -365,7 +369,7 @@ const STYLE = `
   input[type=range]::-moz-range-thumb { width:18px; height:18px; border:0; border-radius:50%; background:#fff; box-shadow: 0 1px 4px rgba(0,0,0,.45); }
   input[type=range]:active::-webkit-slider-thumb { transform: scale(1.15); }
 
-  @container (max-width: 340px) {
+  @container mh (max-width: 340px) {
     .art { width:56px; height:56px; }
     .controls button { width:34px; height:34px; }
     .controls .play { width:42px; height:42px; }
@@ -459,6 +463,41 @@ const STYLE = `
   .results { max-height:260px; overflow-y:auto; }
   .msg { color: var(--secondary-text-color, #9aa3ad); font-size:.78em; padding:10px 4px; text-align:center; }
   @keyframes shimmer { to { background-position: -200% 0; } }
+  /* Wide card: cover and title on the left, progress, controls and volume on the right;
+     below, the tabs as icons and the stations in one row, Music Assistant and more at its end. */
+  @container mh (min-width: 500px) {
+    .hero { grid-template-columns: minmax(0, 230px) minmax(0, 1fr); grid-template-areas: "head deck"; column-gap:16px; align-items:center;
+            padding: 8px 16px 5px; min-height:125px; box-sizing:border-box; }
+    :host(:not([data-browse])) .hero { grid-template-columns: minmax(0, 230px) minmax(0, 1fr) auto; grid-template-areas: "head deck icons"; }
+    /* the icons sit at the end of the browse row: placed against the card, not the hero */
+    :host([data-browse]) .hero { position:static; }
+    :host([data-browse]) .hero > .head, :host([data-browse]) .hero > .deck { position:relative; z-index:1; }
+    :host([data-browse]) .hero > .icons { position:absolute; right:10px; bottom:14px; z-index:2; }
+    .hero > .icons button { width:32px; height:36px; border-radius:10px; }
+    .art { width:76px; height:76px; }
+    .meta { min-height:0; }
+    .title { font-size:1.03em; }
+    .sub { white-space:normal; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; font-size:.82em; line-height:1.3; }
+    .speaker-btn { margin-top:4px; height:26px; }
+    .progress { margin-top:2px; }
+    .controls { gap:4px; margin-top:0; }
+    .controls button { width:36px; height:36px; }
+    .controls .play { width:42px; height:42px; }
+    .volume button { width:28px; height:28px; margin-left:0; }
+    .speakers { margin: 0 16px 10px; }
+    .browse { display:flex; align-items:center; gap:8px; padding: 8px 84px 12px 14px; border-top: 1px solid rgba(255,255,255,.07); }
+    .tabbar { flex:none; margin:0; }
+    .tabs { -webkit-mask-image:none; mask-image:none; padding-right:0; overflow:visible; }
+    .tab { width:36px; height:36px; padding:0; justify-content:center; border-radius:10px; }
+    .tab .tl { display:none; }
+    .tab ha-icon { --mdc-icon-size:19px; }
+    .pane { flex:1; min-width:0; min-height:0; }
+    .grid { padding:0; gap:6px; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent); }
+    .tile { height:40px; padding:3px 12px 3px 3px; border-radius:11px; }
+    .tile .cover { width:32px; height:32px; border-radius:8px; box-shadow:none; }
+    .tile .tn { font-size:.85em; }
+  }
+
   @media (prefers-reduced-motion: reduce) { * { animation:none !important; transition:none !important; } }
 `;
 
@@ -574,11 +613,12 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
                 <div class="hint"></div>
                 <button class="speaker-btn" aria-expanded="false" title="Głośniki"><ha-icon icon="mdi:speaker"></ha-icon><span class="sn"></span><span class="count"></span><ha-icon class="chev" icon="mdi:chevron-down"></ha-icon></button>
               </div>
-              <div class="icons">
-                <button class="ma" title="Otwórz Music Assistant" hidden><ha-icon icon="mdi:music-box-multiple-outline"></ha-icon></button>
-                <button class="more" title="Więcej"><ha-icon icon="mdi:dots-vertical"></ha-icon></button>
-              </div>
             </div>
+            <div class="icons">
+              <button class="ma" title="Otwórz Music Assistant" hidden><ha-icon icon="mdi:music-box-multiple-outline"></ha-icon></button>
+              <button class="more" title="Więcej"><ha-icon icon="mdi:dots-vertical"></ha-icon></button>
+            </div>
+            <div class="deck">
             <div class="progress">
               <div class="bar"><div class="fill"></div><div class="knob"></div></div>
               <span class="times"><span class="pos">0:00</span><span class="dur"></span></span>
@@ -595,6 +635,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
               <button class="mute" title="Wycisz"><ha-icon icon="mdi:volume-high"></ha-icon></button>
               <input class="vol" type="range" min="0" max="1" step="0.01" aria-label="Głośność">
               <span class="pct"></span>
+            </div>
             </div>
           </div>
           <div class="speakers"></div>
@@ -747,7 +788,8 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
       const can = (bit) => !feats || has(lead, bit);
       $('.prev').hidden = !can(F.PREVIOUS);
       $('.next').hidden = !can(F.NEXT);
-      $('.stop').hidden = !can(F.STOP);
+      // A player without pause already stops from the big button: no second stop next to it.
+      $('.stop').hidden = !can(F.STOP) || (!!feats && !has(lead, F.PAUSE) && np.playing);
       $('.ma').hidden = !maPanelUrl(this._hass, this._config.ma_url);
       $('.shuffle').hidden = !feats || !has(lead, F.SHUFFLE);
       $('.repeat').hidden = !feats || !has(lead, F.REPEAT);
@@ -874,13 +916,14 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
       const tabs = visibleTabs(this._config, { stations: this._stations.length, ma: !!this._ma });
       const browse = this.shadowRoot.querySelector('.browse');
       browse.style.display = tabs.length && this._config.browse !== false ? '' : 'none';
+      this.toggleAttribute('data-browse', !!tabs.length && this._config.browse !== false);
       if (!tabs.includes(this._tab)) this._tab = tabs[0] || null;
       const bar = this.shadowRoot.querySelector('.tabbar');
       bar.style.display = tabs.length > 1 ? '' : 'none';
       // Search is a round button on the right; the other tabs scroll next to it.
       const btn = (t) => (t === 'search'
         ? `<button class="tab icon ${t === this._tab ? 'on' : ''}" data-tab="${t}" title="${TABS[t].label}" aria-label="${TABS[t].label}"><ha-icon icon="${TABS[t].icon}"></ha-icon></button>`
-        : `<button class="tab ${t === this._tab ? 'on' : ''}" data-tab="${t}"><ha-icon icon="${TABS[t].icon}"></ha-icon>${TABS[t].label}</button>`);
+        : `<button class="tab ${t === this._tab ? 'on' : ''}" data-tab="${t}" title="${TABS[t].label}"><ha-icon icon="${TABS[t].icon}"></ha-icon><span class="tl">${TABS[t].label}</span></button>`);
       host.innerHTML = tabs.filter((t) => t !== 'search').map(btn).join('');
       bar.querySelector('.tab-end').innerHTML = tabs.includes('search') ? btn('search') : '';
       bar.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => {

@@ -409,7 +409,7 @@ var init_registry = __esm({
 var CARD_VERSION;
 var init_version = __esm({
   "www/floorplan/version.js"() {
-    CARD_VERSION = "0.28.0";
+    CARD_VERSION = "0.29.0";
   }
 });
 
@@ -2025,7 +2025,7 @@ function plural2(n3, [one, few, many]) {
   const dd = n3 % 100;
   return `${n3} ${d >= 2 && d <= 4 && (dd < 12 || dd > 14) ? few : many}`;
 }
-var clone, setRoomTemperature, setRoomHumidity, DRAG_SLOP, STYLE16;
+var clone, setRoomTemperature, setRoomHumidity, DRAG_SLOP, STYLE17;
 var init_floorplan_card_editor = __esm({
   "www/floorplan/floorplan-card-editor.js"() {
     init_plan_render();
@@ -2039,7 +2039,7 @@ var init_floorplan_card_editor = __esm({
     setRoomTemperature = (config, roomId, entityId) => setRoomSensor(config, "room_temperatures", roomId, entityId);
     setRoomHumidity = (config, roomId, entityId) => setRoomSensor(config, "room_humidities", roomId, entityId);
     DRAG_SLOP = 6;
-    STYLE16 = `
+    STYLE17 = `
   :host { display:block; color: var(--primary-text-color, #e6e9ee); --line: rgba(255,255,255,.12); --soft: rgba(255,255,255,.04); }
   .sec { border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:12px; background: var(--soft); }
   .sec > summary { list-style:none; cursor:pointer; display:flex; align-items:center; gap:10px; }
@@ -2214,7 +2214,7 @@ var init_floorplan_card_editor = __esm({
           const sec = (key, n3, title, what, body, open = true) => `<details class="sec" data-sec="${key}" ${this._secOpen[key] ?? open ? "open" : ""}>
           <summary><span class="num">${n3}</span><h3>${title}<span class="what">${what}</span></h3></summary>${body}</details>`;
           this.shadowRoot.innerHTML = `
-        <style>${STYLE16}</style>
+        <style>${STYLE17}</style>
         ${sec("file", 1, "Plik i rodzaj karty", "", `
           <label class="field"><b>Plik Sweet Home 3D (.sh3d) <span class="ver">v${CARD_VERSION}</span></b>
             <input type="text" class="opt-model" value="${escapeHtml(model || "")}" placeholder="homeassistant/www/mieszkanie.sh3d"></label>
@@ -3607,7 +3607,11 @@ var STYLE2 = `
   ha-card::after { content:''; position:absolute; inset:0; z-index:0; pointer-events:none;
                    background: linear-gradient(180deg, transparent 0%, rgba(12,14,24,.25) 70%, rgba(12,14,24,.45) 100%); }
   .hero, .speakers, .alert-host, .browse { position:relative; z-index:1; }
-  .hero { padding: 12px 14px 4px; container-type: inline-size; }
+  ha-card { container: mh / inline-size; }
+  .hero { padding: 12px 14px 4px; display:grid; grid-template-columns: minmax(0,1fr) auto; grid-template-areas: "head icons" "deck deck"; column-gap:8px; }
+  .head { grid-area:head; min-width:0; }
+  .deck { grid-area:deck; min-width:0; }
+  .hero > .icons { grid-area:icons; }
 
   .head { display:flex; gap:12px; align-items:center; }
   .art { width:64px; height:64px; flex:none; border-radius:12px; background: rgba(255,255,255,.07) center/cover no-repeat;
@@ -3653,7 +3657,7 @@ var STYLE2 = `
   .bar.static .knob { display:none; }
   .progress.is-live .bar, .progress.is-live .times { visibility:hidden; }
 
-  .controls { display:flex; align-items:center; justify-content:center; gap: clamp(8px, 5cqw, 24px); margin-top:2px; }
+  .controls { display:flex; align-items:center; justify-content:center; gap: clamp(8px, 4cqw, 24px); margin-top:2px; }
   .controls button { flex:none; width:38px; height:38px; border-radius:50%; display:flex; align-items:center; justify-content:center;
                      color: rgba(255,255,255,.88); transition: background .15s, transform .1s; }
   .controls button:hover { background: rgba(255,255,255,.08); }
@@ -3692,7 +3696,7 @@ var STYLE2 = `
   input[type=range]::-moz-range-thumb { width:18px; height:18px; border:0; border-radius:50%; background:#fff; box-shadow: 0 1px 4px rgba(0,0,0,.45); }
   input[type=range]:active::-webkit-slider-thumb { transform: scale(1.15); }
 
-  @container (max-width: 340px) {
+  @container mh (max-width: 340px) {
     .art { width:56px; height:56px; }
     .controls button { width:34px; height:34px; }
     .controls .play { width:42px; height:42px; }
@@ -3786,6 +3790,41 @@ var STYLE2 = `
   .results { max-height:260px; overflow-y:auto; }
   .msg { color: var(--secondary-text-color, #9aa3ad); font-size:.78em; padding:10px 4px; text-align:center; }
   @keyframes shimmer { to { background-position: -200% 0; } }
+  /* Wide card: cover and title on the left, progress, controls and volume on the right;
+     below, the tabs as icons and the stations in one row, Music Assistant and more at its end. */
+  @container mh (min-width: 500px) {
+    .hero { grid-template-columns: minmax(0, 230px) minmax(0, 1fr); grid-template-areas: "head deck"; column-gap:16px; align-items:center;
+            padding: 8px 16px 5px; min-height:125px; box-sizing:border-box; }
+    :host(:not([data-browse])) .hero { grid-template-columns: minmax(0, 230px) minmax(0, 1fr) auto; grid-template-areas: "head deck icons"; }
+    /* the icons sit at the end of the browse row: placed against the card, not the hero */
+    :host([data-browse]) .hero { position:static; }
+    :host([data-browse]) .hero > .head, :host([data-browse]) .hero > .deck { position:relative; z-index:1; }
+    :host([data-browse]) .hero > .icons { position:absolute; right:10px; bottom:14px; z-index:2; }
+    .hero > .icons button { width:32px; height:36px; border-radius:10px; }
+    .art { width:76px; height:76px; }
+    .meta { min-height:0; }
+    .title { font-size:1.03em; }
+    .sub { white-space:normal; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; font-size:.82em; line-height:1.3; }
+    .speaker-btn { margin-top:4px; height:26px; }
+    .progress { margin-top:2px; }
+    .controls { gap:4px; margin-top:0; }
+    .controls button { width:36px; height:36px; }
+    .controls .play { width:42px; height:42px; }
+    .volume button { width:28px; height:28px; margin-left:0; }
+    .speakers { margin: 0 16px 10px; }
+    .browse { display:flex; align-items:center; gap:8px; padding: 8px 84px 12px 14px; border-top: 1px solid rgba(255,255,255,.07); }
+    .tabbar { flex:none; margin:0; }
+    .tabs { -webkit-mask-image:none; mask-image:none; padding-right:0; overflow:visible; }
+    .tab { width:36px; height:36px; padding:0; justify-content:center; border-radius:10px; }
+    .tab .tl { display:none; }
+    .tab ha-icon { --mdc-icon-size:19px; }
+    .pane { flex:1; min-width:0; min-height:0; }
+    .grid { padding:0; gap:6px; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent); }
+    .tile { height:40px; padding:3px 12px 3px 3px; border-radius:11px; }
+    .tile .cover { width:32px; height:32px; border-radius:8px; box-shadow:none; }
+    .tile .tn { font-size:.85em; }
+  }
+
   @media (prefers-reduced-motion: reduce) { * { animation:none !important; transition:none !important; } }
 `;
 var css = (v) => String(v).replace(/["\\]/g, "\\$&");
@@ -3883,11 +3922,12 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
                 <div class="hint"></div>
                 <button class="speaker-btn" aria-expanded="false" title="G\u0142o\u015Bniki"><ha-icon icon="mdi:speaker"></ha-icon><span class="sn"></span><span class="count"></span><ha-icon class="chev" icon="mdi:chevron-down"></ha-icon></button>
               </div>
-              <div class="icons">
-                <button class="ma" title="Otw\xF3rz Music Assistant" hidden><ha-icon icon="mdi:music-box-multiple-outline"></ha-icon></button>
-                <button class="more" title="Wi\u0119cej"><ha-icon icon="mdi:dots-vertical"></ha-icon></button>
-              </div>
             </div>
+            <div class="icons">
+              <button class="ma" title="Otw\xF3rz Music Assistant" hidden><ha-icon icon="mdi:music-box-multiple-outline"></ha-icon></button>
+              <button class="more" title="Wi\u0119cej"><ha-icon icon="mdi:dots-vertical"></ha-icon></button>
+            </div>
+            <div class="deck">
             <div class="progress">
               <div class="bar"><div class="fill"></div><div class="knob"></div></div>
               <span class="times"><span class="pos">0:00</span><span class="dur"></span></span>
@@ -3904,6 +3944,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
               <button class="mute" title="Wycisz"><ha-icon icon="mdi:volume-high"></ha-icon></button>
               <input class="vol" type="range" min="0" max="1" step="0.01" aria-label="G\u0142o\u015Bno\u015B\u0107">
               <span class="pct"></span>
+            </div>
             </div>
           </div>
           <div class="speakers"></div>
@@ -4045,7 +4086,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
       const can = (bit) => !feats || has(lead, bit);
       $(".prev").hidden = !can(F.PREVIOUS);
       $(".next").hidden = !can(F.NEXT);
-      $(".stop").hidden = !can(F.STOP);
+      $(".stop").hidden = !can(F.STOP) || !!feats && !has(lead, F.PAUSE) && np.playing;
       $(".ma").hidden = !maPanelUrl(this._hass, this._config.ma_url);
       $(".shuffle").hidden = !feats || !has(lead, F.SHUFFLE);
       $(".repeat").hidden = !feats || !has(lead, F.REPEAT);
@@ -4169,10 +4210,11 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
       const tabs = visibleTabs(this._config, { stations: this._stations.length, ma: !!this._ma });
       const browse = this.shadowRoot.querySelector(".browse");
       browse.style.display = tabs.length && this._config.browse !== false ? "" : "none";
+      this.toggleAttribute("data-browse", !!tabs.length && this._config.browse !== false);
       if (!tabs.includes(this._tab)) this._tab = tabs[0] || null;
       const bar = this.shadowRoot.querySelector(".tabbar");
       bar.style.display = tabs.length > 1 ? "" : "none";
-      const btn = (t) => t === "search" ? `<button class="tab icon ${t === this._tab ? "on" : ""}" data-tab="${t}" title="${TABS[t].label}" aria-label="${TABS[t].label}"><ha-icon icon="${TABS[t].icon}"></ha-icon></button>` : `<button class="tab ${t === this._tab ? "on" : ""}" data-tab="${t}"><ha-icon icon="${TABS[t].icon}"></ha-icon>${TABS[t].label}</button>`;
+      const btn = (t) => t === "search" ? `<button class="tab icon ${t === this._tab ? "on" : ""}" data-tab="${t}" title="${TABS[t].label}" aria-label="${TABS[t].label}"><ha-icon icon="${TABS[t].icon}"></ha-icon></button>` : `<button class="tab ${t === this._tab ? "on" : ""}" data-tab="${t}" title="${TABS[t].label}"><ha-icon icon="${TABS[t].icon}"></ha-icon><span class="tl">${TABS[t].label}</span></button>`;
       host.innerHTML = tabs.filter((t) => t !== "search").map(btn).join("");
       bar.querySelector(".tab-end").innerHTML = tabs.includes("search") ? btn("search") : "";
       bar.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => {
@@ -5033,6 +5075,16 @@ var num2 = (hass, id, digits = 1) => {
   return Number.isFinite(v) ? v.toFixed(digits).replace(".", ",") : null;
 };
 var VACUUM_WORDS = { cleaning: "sprz\u0105ta", returning: "wraca do stacji", paused: "wstrzymany", error: "b\u0142\u0105d" };
+function humidityNote(hass, room) {
+  const st = room.humidity && hass.states[room.humidity];
+  const v = st ? Number(st.state) : NaN;
+  if (!Number.isFinite(v)) return null;
+  const [lo, hi] = Array.isArray(room.humidity_range) ? room.humidity_range.map(Number) : [35, 60];
+  const pct = `${Math.round(v)}%`;
+  if (v < lo) return { text: `${pct} \xB7 sucho`, level: "low" };
+  if (v > hi) return { text: `${pct} \xB7 wilgotno`, level: "high" };
+  return room.humidity_always ? { text: `${pct} wilg.`, level: "ok" } : null;
+}
 function roomInfo(hass, room) {
   const lights = ids(room.lights).filter((id) => hass.states[id]);
   const on = lights.filter((id) => hass.states[id].state === "on");
@@ -5069,7 +5121,8 @@ function roomInfo(hass, room) {
     active: parts.length > 0,
     summary: parts.length ? parts.join(" \xB7 ") : lights.length ? "Cisza, \u015Bwiat\u0142a zgaszone" : "Cisza",
     temp: temp != null ? `${temp}\xB0` : "",
-    hum: hum != null ? `${hum}%` : ""
+    hum: hum != null ? `${hum}%` : "",
+    humNote: humidityNote(hass, room)
   };
 }
 function roomSegment(room, segments) {
@@ -5581,6 +5634,8 @@ var STYLE9 = BASE + `
   .clim { text-align:right; cursor:pointer; }
   .clim b { display:block; font-size:1.35em; font-weight:500; letter-spacing:-.03em; line-height:1; font-variant-numeric: tabular-nums; }
   .clim small { font-size:.72em; color: var(--h-muted); }
+  .clim small[data-level="low"] { color:#d98a2b; font-weight:600; }
+  .clim small[data-level="high"] { color:#4c8fe0; font-weight:600; }
   .graph { position:relative; height:46px; margin: -4px -2px 0; cursor:pointer; }
   .graph svg { width:100%; height:100%; display:block; overflow:visible; }
   .graph .t { fill:none; stroke: var(--h-accent); stroke-width:2; stroke-linejoin:round; vector-effect: non-scaling-stroke; }
@@ -5734,7 +5789,9 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-room-card"))
       const info = roomInfo(hass, { ...c, devices: [...c.devices || [], ...c.climate || []] });
       root.querySelector(".sum").textContent = info.summary;
       root.querySelector(".temp").textContent = info.temp;
-      root.querySelector(".hum").textContent = info.hum ? `${info.hum} wilg.` : "";
+      const humEl = root.querySelector(".hum");
+      humEl.textContent = info.humNote ? info.humNote.text : "";
+      humEl.dataset.level = info.humNote ? info.humNote.level : "";
       const climates = (c.climate || []).map((x) => climateRow(hass, x)).filter(Boolean);
       const vac = c.vacuum && hass.states[c.vacuum];
       const v = vac ? { ...vacuumInfo(vac), busy: ["cleaning", "returning"].includes(vac.state) } : null;
@@ -6171,6 +6228,106 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-tabs-card"))
   window.customCards.push({ type: "home-tabs-card", name: "Home \u2013 zak\u0142adki", description: "Prze\u0142\u0105cznik na g\xF3rze (np. wyb\xF3r telewizora) i wybrana karta pod nim" });
 }
 
+// www/floorplan/home/alerts-card.js
+var STYLE12 = BASE + `
+  :host([hidden]) { display:none; }
+  .strip { display:flex; flex-wrap:wrap; gap:8px; }
+  .chip { display:flex; align-items:center; gap:9px; min-height:44px; box-sizing:border-box; padding:5px 14px 5px 5px;
+          border-radius:22px; background: var(--ha-card-background, var(--card-background-color, #fff));
+          border: var(--ha-card-border-width, 1px) solid var(--ha-card-border-color, var(--divider-color, rgba(0,0,0,.06)));
+          -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
+          cursor:pointer; user-select:none; font-size:.9em; }
+  .chip .dot { width:34px; height:34px; color: var(--c, var(--h-accent-text, var(--h-accent)));
+               background: color-mix(in srgb, var(--c, var(--h-accent)) 18%, transparent); }
+  .chip b { font-weight:600; }
+  .chip.warn { --c: #e0892b; }
+  .chip.bad { --c: #e05555; }
+  .chip:focus-visible { outline:2px solid var(--h-accent); outline-offset:2px; }
+`;
+var NUMERIC = (v) => v === "" || v == null ? NaN : Number(v);
+function alertActive(alert, stateObj) {
+  if (!stateObj || ["unavailable", "unknown"].includes(stateObj.state)) return false;
+  const raw = alert.attribute ? stateObj.attributes[alert.attribute] : stateObj.state;
+  const want = alert.state != null ? [].concat(alert.state).map((s) => String(s).toLowerCase()) : null;
+  if (want && !want.includes(String(raw).toLowerCase())) return false;
+  const notWant = alert.state_not != null ? [].concat(alert.state_not).map((s) => String(s).toLowerCase()) : null;
+  if (notWant && notWant.includes(String(raw).toLowerCase())) return false;
+  const n3 = NUMERIC(raw);
+  if (alert.above != null && !(n3 > Number(alert.above))) return false;
+  if (alert.below != null && !(n3 < Number(alert.below))) return false;
+  return true;
+}
+function alertText(hass, alert, stateObj) {
+  const tpl = alert.text || "{name}: {state}";
+  return tpl.replace(/\{(name|state|attr\.([\w]+))\}/g, (_, k, attr) => {
+    if (k === "name") return nameOf(hass, alert);
+    if (k === "state") {
+      const v = stateObj.state;
+      const n3 = Number(v);
+      return Number.isFinite(n3) && String(v).includes(".") ? String(Math.round(n3)) : v;
+    }
+    const a = stateObj.attributes[attr];
+    return a == null ? "" : String(a);
+  });
+}
+if (typeof HTMLElement !== "undefined" && !customElements.get("home-alerts-card")) {
+  class HomeAlertsCard extends HomeCard {
+    static getStubConfig() {
+      return { alerts: [{ entity: "todo.lista_zakupow", above: 0, icon: "mdi:cart-outline", text: "Zakupy: {state}" }] };
+    }
+    validate(config) {
+      if (!Array.isArray(config.alerts) || !config.alerts.every((a) => a && a.entity)) throw new Error("Podaj `alerts`: list\u0119 z polem `entity`");
+    }
+    getCardSize() {
+      return this.hidden ? 0 : 1;
+    }
+    getGridOptions() {
+      return { columns: "full" };
+    }
+    watched() {
+      return this._config.alerts.map((a) => a.entity);
+    }
+    render() {
+      this.shadowRoot.innerHTML = `<style>${STYLE12}</style><div class="strip" role="list"></div>`;
+      this._key = null;
+      this.update();
+    }
+    update() {
+      const hass = this._hass;
+      const shown = this._config.alerts.map((a) => ({ a, st: hass.states[a.entity] })).filter(({ a, st }) => alertActive(a, st)).map(({ a, st }) => ({ a, text: alertText(hass, a, st) }));
+      const key = JSON.stringify(shown.map((s) => [s.a.entity, s.text]));
+      if (key === this._key) return;
+      this._key = key;
+      this.hidden = !shown.length && !this._config.show_empty;
+      if (this._config.show_empty && !shown.length) {
+        this.shadowRoot.querySelector(".strip").innerHTML = '<span class="muted">Wszystko w porz\u0105dku</span>';
+        return;
+      }
+      const strip = this.shadowRoot.querySelector(".strip");
+      strip.innerHTML = shown.map(({ a, text }, i) => `<div class="chip ${a.level === "bad" ? "bad" : a.level === "warn" ? "warn" : ""}" role="listitem" tabindex="0" data-i="${i}">
+        <span class="dot"><ha-icon icon="${escapeHtml(a.icon || "mdi:alert-circle-outline")}"></ha-icon></span><b>${escapeHtml(text)}</b></div>`).join("");
+      strip.querySelectorAll(".chip").forEach((el) => {
+        const { a } = shown[Number(el.dataset.i)];
+        const tap = () => {
+          const path = a.navigation_path || a.path;
+          if (path) navigate(targetPath(path, location.pathname));
+          else moreInfo(this, a.entity);
+        };
+        bindPress(el, tap, () => moreInfo(this, a.entity));
+        el.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            tap();
+          }
+        });
+      });
+    }
+  }
+  customElements.define("home-alerts-card", HomeAlertsCard);
+  window.customCards = window.customCards || [];
+  window.customCards.push({ type: "home-alerts-card", name: "Home \u2013 co wymaga uwagi", description: "Pasek alert\xF3w: widoczny tylko, gdy co\u015B wymaga uwagi" });
+}
+
 // www/floorplan/modules/light.js
 init_registry();
 init_plan_render();
@@ -6257,7 +6414,7 @@ var lightModule = {
   }
 };
 registerModule("light", lightModule);
-var STYLE12 = `
+var STYLE13 = `
   :host { display:block; color: var(--primary-text-color, #e6e9ee); }
   .head { display:flex; align-items:center; gap:12px; margin-right:36px; }
   .head h2 { flex:1; margin:0; font-size:1rem; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -6325,7 +6482,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-light-p
       };
       const multi = this._ids.length > 1;
       const name = multi ? `Zaznaczone \u015Bwiat\u0142a (${this._ids.length})` : this.conf.name || st && st.attributes.friendly_name || this.conf.entity;
-      this.shadowRoot.innerHTML = `<style>${STYLE12}</style>
+      this.shadowRoot.innerHTML = `<style>${STYLE13}</style>
         <div class="head"><h2>${escapeHtml(name)}<div class="sub"></div></h2><button class="power" aria-label="W\u0142\u0105cz / wy\u0142\u0105cz"></button></div>
         ${caps.brightness ? `<div class="row"><div class="label"><span>Jasno\u015B\u0107</span><span class="bri-val"></span></div>
           <input class="bri" type="range" min="1" max="100" step="1" aria-label="Jasno\u015B\u0107"></div>` : ""}
@@ -6512,7 +6669,7 @@ var climateModule = {
   }
 };
 registerModule("climate", climateModule);
-var STYLE13 = BASE_STYLE + HERO_STYLE + `
+var STYLE14 = BASE_STYLE + HERO_STYLE + `
   :host { --accent: rgb(255,120,60); }
   .temps { display:flex; align-items:center; justify-content:space-between; margin-top:14px; gap:10px; }
   .cur { font-size:.8rem; opacity:.7; }
@@ -6553,7 +6710,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-climate
       this.toggleAttribute("data-off", info.mode === "off");
       const name = this.conf.name || st && st.attributes.friendly_name || this.conf.entity;
       if (info.ac) this._renderAc(st, info, shown, name);
-      else this.shadowRoot.innerHTML = `<style>${STYLE13}</style>
+      else this.shadowRoot.innerHTML = `<style>${STYLE14}</style>
         <div class="head"><h2>${escapeHtml(name)}
           <div class="sub action ${info.heating ? "heating" : ""}">${info.heating ? "\u{1F525} Grzeje" : info.mode === "off" ? "Wy\u0142\u0105czony" : "Nie grzeje"}</div></h2>
           <button class="power ${info.mode !== "off" && info.mode !== "unavailable" ? "on" : ""}" aria-label="W\u0142\u0105cz / wy\u0142\u0105cz"></button></div>
@@ -6614,7 +6771,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-climate
         info.humidity !== null ? { icon: "mdi:water-percent", name: "Wilgotno\u015B\u0107", value: `${Math.round(info.humidity)}%` } : null
       ];
       const chips = (list, attr, current, label, names, icons) => list.length ? `<div class="label">${label}</div><div class="chips">${list.map((m) => `<button data-${attr}="${escapeHtml(m)}" class="${on && m === current ? "on" : ""}">${icons && icons[m] ? `<ha-icon icon="${icons[m]}"></ha-icon>` : ""}${escapeHtml(names(m))}</button>`).join("")}</div>` : "";
-      this.shadowRoot.innerHTML = `<style>${STYLE13}</style>
+      this.shadowRoot.innerHTML = `<style>${STYLE14}</style>
         <div class="head"><h2>${escapeHtml(name)}<div class="sub action ac">${escapeHtml(sub)}</div></h2>
           <button class="power ${on ? "on" : ""}" aria-label="W\u0142\u0105cz / wy\u0142\u0105cz"></button></div>
         ${heroHtml(ring, facts)}
@@ -6739,7 +6896,7 @@ var humidifierModule = {
 };
 registerModule("fan", fanModule);
 registerModule("humidifier", humidifierModule);
-var STYLE14 = BASE_STYLE + SIBLING_STYLE + HERO_STYLE + `
+var STYLE15 = BASE_STYLE + SIBLING_STYLE + HERO_STYLE + `
   .speed { display:flex; align-items:center; gap:10px; }
   .speed input { flex:1; accent-color: var(--primary-color, #4fa3ff); margin:0; }
   .speed .pct { width:38px; text-align:right; font-size:.8rem; opacity:.7; }
@@ -6815,7 +6972,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-fan-pop
         purifier && info.percentage !== null && info.speed ? { icon: "mdi:fan", name: "Pr\u0119dko\u015B\u0107", value: `${info.percentage}%` } : null,
         filter ? { icon: "mdi:air-filter", name: "Filtr", value: `${Math.round(Number(filter.value))}%`, warn: Number(filter.value) < 10 } : null
       ];
-      this.shadowRoot.innerHTML = `<style>${STYLE14}</style>
+      this.shadowRoot.innerHTML = `<style>${STYLE15}</style>
         ${this._head(name, sub, info.on)}
         ${heroHtml(ring, facts)}
         ${info.presets.length ? `<div class="label">Tryb</div><div class="chips">${info.presets.map((p) => `<button data-preset="${escapeHtml(p)}" class="${info.on && p === info.preset ? "on" : ""}">${escapeHtml(modeName(p))}</button>`).join("")}</div>` : ""}
@@ -6876,7 +7033,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-humidif
         info.mode ? { icon: "mdi:tune-variant", name: "Tryb", value: modeName(info.mode) } : null,
         waterV === null ? null : { icon: "mdi:cup-water", name: "Woda", value: `${Math.round(waterV)}%`, warn: waterV < 15 }
       ];
-      this.shadowRoot.innerHTML = `<style>${STYLE14}</style>
+      this.shadowRoot.innerHTML = `<style>${STYLE15}</style>
         ${this._head(name, sub, info.on)}
         ${heroHtml(ring, facts)}
         <div class="temps">
@@ -7064,7 +7221,7 @@ var applianceModule = {
 };
 registerModule("appliance", applianceModule);
 registerModule("dishwasher", applianceModule);
-var STYLE15 = BASE_STYLE + SIBLING_STYLE + HERO_STYLE + `
+var STYLE16 = BASE_STYLE + SIBLING_STYLE + HERO_STYLE + `
   .note { font-size:.75rem; opacity:.6; margin-top:6px; }
   .chips button.on { background: var(--primary-color, #4fa3ff); }
 `;
@@ -7131,7 +7288,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-applian
         switches: i.sib.switches.filter((x) => !i.power || x.id !== i.power.id),
         selects: i.sib.selects.filter((x) => x.id !== i.selectId)
       };
-      this.shadowRoot.innerHTML = `<style>${STYLE15}</style>
+      this.shadowRoot.innerHTML = `<style>${STYLE16}</style>
         <div class="head"><h2>${escapeHtml(name)}<div class="sub">${escapeHtml(i.label)}</div></h2>
           ${i.power ? `<button class="power main ${i.power.on ? "on" : ""}" aria-label="Zasilanie"></button>` : ""}</div>
         ${heroHtml(ring, facts)}

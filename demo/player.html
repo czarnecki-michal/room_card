@@ -11,7 +11,7 @@
                  --divider-color: rgba(0,0,0,.08); color-scheme: light; }
     body { margin: 0; padding: 24px; background: #0f1215; font-family: system-ui, sans-serif; }
     html.light body { background: #eef1f5; }
-    .wrap { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 460px)); gap: 24px; justify-content: center; }
+    .wrap { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, var(--card-w, 460px))); gap: 24px; justify-content: center; }
     @media (max-width: 600px) { body { padding: 8px; } }
   </style>
   <script type="module">
@@ -42,6 +42,7 @@
   <script type="module">
     const params = new URLSearchParams(location.search);
     if (params.get('light')) document.documentElement.classList.add('light');
+    if (params.get('w')) document.documentElement.style.setProperty('--card-w', params.get('w') + 'px');
     await customElements.whenDefined('media-hub-card');
     const config = {
       name: 'Muzyka',
