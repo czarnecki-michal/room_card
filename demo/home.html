@@ -63,9 +63,14 @@
     const col = (cls = '') => { const d = document.createElement('div'); d.className = 'col ' + cls; page.appendChild(d); return d; };
     // The dashboard's home page: weather, player and one section per room.
     page.style.gridTemplateColumns = window.innerWidth > 900 ? 'repeat(3, minmax(0,1fr))' : '1fr';
+    add('home-alerts-card', { alerts: [
+      { entity: 'todo.lista_zakupow', above: 0, icon: 'mdi:cart-outline', text: 'Zakupy: {state}', path: 'zakupki' },
+      { entity: 'plant.monstera', state: 'problem', icon: 'mdi:flower-outline', text: '{name}: podlej', level: 'warn' },
+      { entity: 'sensor.zamiokulkas_battery', below: 15, icon: 'mdi:battery-10', text: '{name}: bateria {state}%', level: 'bad' },
+      { entity: 'sensor.zmywarka_operation_state', state: 'finished', icon: 'mdi:dishwasher', text: 'Zmywarka skończyła' }] }, 'span3');
     add('home-weather-card', { entity: 'weather.dom', days: 0 });
     add('media-hub-card', { entities: [{ entity: 'media_player.salon', name: 'Salon' }, { entity: 'media_player.satellite1', name: 'Sypialnia' }],
-      stations: [{ name: 'Radio Szczecin', script: 'script.radio_szczecin', icon: 'mdi:radio-tower' }, { name: 'TOK FM', url: 'https://radiostream.pl/tuba10-1.mp3', icon: 'mdi:microphone-variant' }] });
+      stations: [{ name: 'Radio Szczecin', script: 'script.radio_szczecin', icon: 'mdi:radio-tower' }, { name: 'TOK FM', url: 'https://radiostream.pl/tuba10-1.mp3', icon: 'mdi:microphone-variant' }] }, 'span2');
     add('home-room-card', { name: 'Salon', icon: 'mdi:sofa', color: 'teal', temperature: 'sensor.salon_temperatura', humidity: 'sensor.salon_wilgotnosc',
       lights: [{ entity: 'light.salon', name: 'Sufit' }, 'light.kanapa', 'light.wyspa', { entity: 'light.lampa', subtitle: 'Gniazdko' }, { entity: 'light.led_lustro', name: 'LEDy' }],
       media: ['media_player.salon'], climate: [{ entity: 'climate.salon', name: 'Grzejnik' }, { entity: 'climate.klima', name: 'Klimatyzacja', icon: 'mdi:air-conditioner' }],

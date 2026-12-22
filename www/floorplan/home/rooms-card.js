@@ -13,6 +13,18 @@ const num = (hass, id, digits = 1) => {
 
 const VACUUM_WORDS = { cleaning: 'sprząta', returning: 'wraca do stacji', paused: 'wstrzymany', error: 'błąd' };
 
+// Humidity worth a word: only outside the comfortable range (`humidity_range`, default 35–60 %).
+export function humidityNote(hass, room) {
+  const st = room.humidity && hass.states[room.humidity];
+  const v = st ? Number(st.state) : NaN;
+  if (!Number.isFinite(v)) return null;
+  const [lo, hi] = Array.isArray(room.humidity_range) ? room.humidity_range.map(Number) : [35, 60];
+  const pct = `${Math.round(v)}%`;
+  if (v < lo) return { text: `${pct} · sucho`, level: 'low' };
+  if (v > hi) return { text: `${pct} · wilgotno`, level: 'high' };
+  return room.humidity_always ? { text: `${pct} wilg.`, level: 'ok' } : null;
+}
+
 // Everything a room row shows.
 export function roomInfo(hass, room) {
   const lights = ids(room.lights).filter((id) => hass.states[id]);
@@ -49,6 +61,7 @@ export function roomInfo(hass, room) {
     summary: parts.length ? parts.join(' · ') : lights.length ? 'Cisza, światła zgaszone' : 'Cisza',
     temp: temp != null ? `${temp}°` : '',
     hum: hum != null ? `${hum}%` : '',
+    humNote: humidityNote(hass, room),
   };
 }
 

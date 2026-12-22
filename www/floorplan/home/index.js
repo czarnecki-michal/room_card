@@ -7,3 +7,4 @@ import './device-card.js';
 import './room-card.js';
 import './dock-card.js';
 import './tabs-card.js';
+import './alerts-card.js';

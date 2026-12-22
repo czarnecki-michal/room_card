@@ -116,6 +116,8 @@ const STYLE = BASE + `
   .clim { text-align:right; cursor:pointer; }
   .clim b { display:block; font-size:1.35em; font-weight:500; letter-spacing:-.03em; line-height:1; font-variant-numeric: tabular-nums; }
   .clim small { font-size:.72em; color: var(--h-muted); }
+  .clim small[data-level="low"] { color:#d98a2b; font-weight:600; }
+  .clim small[data-level="high"] { color:#4c8fe0; font-weight:600; }
   .graph { position:relative; height:46px; margin: -4px -2px 0; cursor:pointer; }
   .graph svg { width:100%; height:100%; display:block; overflow:visible; }
   .graph .t { fill:none; stroke: var(--h-accent); stroke-width:2; stroke-linejoin:round; vector-effect: non-scaling-stroke; }
@@ -273,7 +275,10 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-room-card'))
       const info = roomInfo(hass, { ...c, devices: [...(c.devices || []), ...(c.climate || [])] });
             root.querySelector('.sum').textContent = info.summary;
       root.querySelector('.temp').textContent = info.temp;
-      root.querySelector('.hum').textContent = info.hum ? `${info.hum} wilg.` : '';
+      // Humidity only when it is outside the comfortable range.
+      const humEl = root.querySelector('.hum');
+      humEl.textContent = info.humNote ? info.humNote.text : '';
+      humEl.dataset.level = info.humNote ? info.humNote.level : '';
 
       // Thermostats as rows (two or more: side by side); the vacuum is a chip with the devices.
       const climates = (c.climate || []).map((x) => climateRow(hass, x)).filter(Boolean);

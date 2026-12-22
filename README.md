@@ -120,6 +120,10 @@ dla całego domu. Nie trzeba dodawać nowego zasobu, karta jest w
   album, pasek postępu z przewijaniem (albo „NA ŻYWO” dla radia).
 - **Sterowanie:** losowo, wstecz, pauza, stop, dalej, powtarzanie, głośność i
   wyciszenie. Przyciski, których odtwarzacz nie obsługuje, znikają.
+- **Układ:** na szerokiej karcie (od 500 px, np. `column_span: 2` w widoku
+  sekcji) okładka i tytuł są po lewej, a postęp, przyciski i głośność po
+  prawej; zakładki i stacje mieszczą się w jednym wierszu pod spodem. Na
+  wąskiej karcie wszystko stoi jedno pod drugim.
 - **Głośniki:** przycisk z nazwą głośnika rozwija listę. Klik wybiera
   głośnik, „Dołącz” gra razem z nim (grupa), każdy ma własny suwak głośności.
 - **Co zagrać:** zakładki Radio, Playlisty, Albumy, Wykonawcy i wyszukiwarka.
@@ -177,6 +181,7 @@ półprzezroczyste kafelki i jeden akcent (kolor motywu) dla tego, co działa.
 | `custom:home-device-card` | pełne sterowanie urządzeniem (zmywarka, odkurzacz, grzejnik, klima, oczyszczacz, nawilżacz) |
 | `custom:home-header-card` | powitanie, zegar i chipy wszystkiego, co teraz działa |
 | `custom:home-dock-card` | pływający pasek na dole ekranu: `items` z `name`, `icon`, `path` (ścieżka widoku); `more`: widoki w menu „Więcej”; `hide_header: true` ukrywa górny pasek zakładek HA (wraca w trybie edycji; edycja i menu HA są w „Więcej”) |
+| `custom:home-alerts-card` | pasek „co wymaga uwagi”: chip dla każdego alertu, którego warunek jest spełniony; gdy żaden nie jest, karta znika (przykład niżej) |
 | `custom:home-tabs-card` | przełącznik na górze i wybrana karta pod nim, np. jeden pilot dla kilku TV: `tabs` z `name`, `icon`, `card` |
 
 Pokój w `home-room-card` (te same pola przyjmuje lista `rooms` w `home-rooms-card`):
@@ -186,7 +191,8 @@ Pokój w `home-room-card` (te same pola przyjmuje lista `rooms` w `home-rooms-ca
   icon: mdi:sofa
   color: teal                    # kolor pokoju: delikatny odcień karty i ikony
   temperature: sensor.salon_temperatura
-  humidity: sensor.salon_wilgotnosc
+  humidity: sensor.salon_wilgotnosc   # widać tylko poza normą („31% · sucho”)
+  humidity_range: [35, 60]       # norma wilgotności; humidity_always: true pokazuje zawsze
   lights: [light.salon, light.kanapa]
   media: [media_player.salon]
   climate: [climate.grzejnik_salon]   # wiersz z +/−; klik w ikonę włącza/wyłącza
@@ -194,6 +200,30 @@ Pokój w `home-room-card` (te same pola przyjmuje lista `rooms` w `home-rooms-ca
   vacuum: vacuum.roborock        # 1. klik pyta, 2. sprząta tylko ten pokój
   vacuum_segment: 16             # opcjonalnie, gdy nazwy pokoi w Roborock są inne
   navigation_path: salon
+```
+
+Alerty w `home-alerts-card`: każdy ma `entity` i warunek (`state`, `state_not`,
+`above`, `below`, opcjonalnie `attribute`). `text` może zawierać `{name}`, `{state}`
+i `{attr.nazwa}`. Klik przenosi do `path` (widok), a bez niego otwiera
+szczegóły encji. `level: warn` lub `bad` barwi ikonę na pomarańczowo lub czerwono.
+
+```yaml
+type: custom:home-alerts-card
+alerts:
+  - entity: sensor.zmywarka_operation_state
+    state: finished
+    icon: mdi:dishwasher
+    text: Zmywarka skończyła
+  - entity: plant.monstera
+    state: problem
+    icon: mdi:flower-outline
+    text: "{name} potrzebuje uwagi"
+    level: warn
+    path: roslinki
+  - entity: todo.lista_zakupow
+    above: 0
+    icon: mdi:cart-outline
+    text: "Zakupy: {state}"
 ```
 
 **Motyw:** skopiuj [`themes/mgla.yaml`](themes/mgla.yaml) do
