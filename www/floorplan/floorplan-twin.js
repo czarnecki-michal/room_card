@@ -646,9 +646,9 @@ export function createTwin(host, { url, buffer: given, level = 'medium', shadows
   // Daylight: level 0 (night) .. 1 (day); the sun where Home Assistant's sun.sun says it is.
   const daylight = { level: 1, azimuth: null, elevation: null };
   const DAY_SKY = new THREE.Color(0xf4f6ff);
-  const NIGHT_SKY = new THREE.Color(0x5a6a9a);
+  const NIGHT_SKY = new THREE.Color(0x7484b8);
   const DAY_GROUND = new THREE.Color(0x6a6058);
-  const NIGHT_GROUND = new THREE.Color(0x1c1e26);
+  const NIGHT_GROUND = new THREE.Color(0x2e3040);
 
   function placeSun() {
     const r = homeRadius;
@@ -666,13 +666,14 @@ export function createTwin(host, { url, buffer: given, level = 'medium', shadows
 
   function applyDaylight() {
     const l = Math.min(1, Math.max(0, daylight.level));
-    hemi.intensity = 0.3 + 1.6 * l;
+    // Night keeps a soft fill light: rooms stay readable, lamps that are on still stand out.
+    hemi.intensity = 0.45 + 1.45 * l;
     hemi.color.copy(NIGHT_SKY).lerp(DAY_SKY, l);
     hemi.groundColor.copy(NIGHT_GROUND).lerp(DAY_GROUND, l);
     const up = typeof daylight.elevation !== 'number' || daylight.elevation > 0;
     sun.intensity = up ? 1.9 * l : 0;
     sun.visible = sun.intensity > 0.01;
-    renderer.toneMappingExposure = 0.8 + 0.25 * l;
+    renderer.toneMappingExposure = 0.88 + 0.17 * l;
     placeSun();
     refreshShadows();
   }

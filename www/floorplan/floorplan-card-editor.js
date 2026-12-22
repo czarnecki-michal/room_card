@@ -463,6 +463,8 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-card-ed
             Grupuj ikony leżące blisko siebie (2D, klik rozwija grupę)</label>
           ${model ? `<label class="opt"><input type="checkbox" class="opt-daylight" ${cfg.daylight === false ? '' : 'checked'}>
             Światło według słońca w 3D (noc: ciemno, świecą lampy)</label>
+          <label class="opt">Jasność w nocy <input type="range" class="opt-night" min="0" max="100" step="5"
+            value="${cfg.night_brightness ?? 35}"><span class="opt-night-val">${cfg.night_brightness ?? 35}%</span></label>
           <label class="opt"><input type="checkbox" class="opt-shadows" ${cfg.twin_shadows === false ? '' : 'checked'}>
             Cienie w 3D (wyłącz na słabym tablecie)</label>
           <label class="opt"><input type="checkbox" class="opt-full" ${cfg.full_height === false ? '' : 'checked'}>
@@ -526,6 +528,16 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-card-ed
       flag('.opt-shadows', 'twin_shadows', true);
       flag('.opt-intro', 'intro', true);
       flag('.opt-full', 'full_height', true);
+      const night = root.querySelector('.opt-night');
+      if (night) {
+        night.addEventListener('input', () => { root.querySelector('.opt-night-val').textContent = `${night.value}%`; });
+        night.addEventListener('change', () => {
+          const next = { ...this._config };
+          if (Number(night.value) === 35) delete next.night_brightness;
+          else next.night_brightness = Number(night.value);
+          this._fire(next, false);
+        });
+      }
       const furn = root.querySelector('.opt-furniture');
       if (furn) furn.addEventListener('change', () => {
         const next = { ...this._config };

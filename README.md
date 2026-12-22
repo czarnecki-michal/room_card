@@ -9,7 +9,9 @@ wyjątkiem: klik je włącza i wyłącza, a przytrzymanie otwiera popup.
 
 - **Plan 2D i model 3D z jednego pliku `.sh3d`.** Plan pokazuje pokoje i
   meble z góry. Model 3D ma tekstury, meble, cienie i światło dzienne według
-  słońca: po zmroku pokoje ciemnieją, a włączone lampy je oświetlają.
+  słońca: po zmroku pokoje przygasają, a włączone lampy je oświetlają.
+  Jak jasno ma być w nocy, ustawisz w edytorze suwakiem „Jasność w nocy”
+  (`night_brightness`, domyślnie 35%).
 - **Nawigacja w 3D.** Przy wczytaniu kamera nadlatuje nad mieszkanie po łuku i
   ustawia się tak, żeby mieszkanie było jak największe. Na telefonie karta 3D
   zajmuje całą wysokość ekranu, a na komputerze plan i model nie są wyższe
@@ -27,8 +29,8 @@ wyjątkiem: klik je włącza i wyłącza, a przytrzymanie otwiera popup.
     „dmucha” powietrzem w kolorze trybu, gdy klimatyzacja pracuje;
   - termostaty, oczyszczacze, nawilżacze;
   - AGD Home Connect (zmywarka, pralka): postęp programu i start zdalny.
-  - kamery: podgląd na żywo (odtwarzacz Home Assistant), przycisk do
-    szczegółów i nagrań.
+  - kamery: obraz na żywo (strumień MJPEG z Home Assistant, a gdy go nie ma,
+    zdjęcie odświeżane co 2 s), przycisk do szczegółów i nagrań.
 
   Popup sam dokłada pozostałe encje tego samego urządzenia, np. czujniki czy
   przełączniki.

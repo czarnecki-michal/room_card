@@ -43,3 +43,9 @@ test('camera: snapshot url and module', () => {
   assert.equal(snapshotUrl({ attributes: {} }), null);
   assert.equal(moduleFor({ entity: 'camera.a' }).badge({ state: 'streaming', attributes: {} }, {}).icon, 'mdi:cctv');
 });
+
+import { streamUrl } from '../../www/floorplan/modules/camera.js';
+test('camera: MJPEG stream url from the access token', () => {
+  assert.equal(streamUrl({ entity_id: 'camera.a', attributes: { access_token: 'ab c' } }), '/api/camera_proxy_stream/camera.a?token=ab%20c');
+  assert.equal(streamUrl({ entity_id: 'camera.a', attributes: {} }), null);
+});
