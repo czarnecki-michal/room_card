@@ -24,6 +24,12 @@ export const cameraModule = {
 
 registerModule('camera', cameraModule);
 
+// Home Assistant's MJPEG stream of the camera (works for every camera, no video player needed).
+export function streamUrl(stateObj) {
+  const token = stateObj && stateObj.attributes.access_token;
+  return token ? `/api/camera_proxy_stream/${stateObj.entity_id}?token=${encodeURIComponent(token)}` : null;
+}
+
 // The snapshot url, with a cache-busting stamp so the picture refreshes.
 export function snapshotUrl(stateObj, now = Date.now()) {
   const pic = stateObj && stateObj.attributes.entity_picture;
@@ -53,10 +59,6 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-camera-
       this._hass = hass;
       const st = hass.states[this.conf.entity];
       if (!this._built) this._build(st);
-      else if (this._stream && st !== this._st) {
-        this._stream.hass = hass;
-        this._stream.stateObj = st;
-      }
       this._st = st;
     }
 
@@ -76,32 +78,45 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-camera-
         view.innerHTML = '<div class="msg">Kamera jest niedostępna</div>';
         return;
       }
-      if (customElements.get('ha-camera-stream')) {
-        const s = document.createElement('ha-camera-stream');
-        s.hass = this._hass;
-        s.stateObj = st;
-        s.muted = true;
-        s.controls = true;
-        s.allowExoPlayer = true;
-        this._stream = s;
-        view.appendChild(s);
-        return;
-      }
-      // No stream player (outside Home Assistant): a snapshot every 2 s.
+      // The current snapshot at once, then the live MJPEG stream over it; if the stream fails,
+      // a fresh snapshot every 2 s.
       const img = document.createElement('img');
       img.alt = name;
-      const load = () => {
+      const snap = () => {
         const url = snapshotUrl(this._hass.states[this.conf.entity]);
         if (url) img.src = url;
       };
-      load();
-      this._timer = setInterval(load, 2000);
+      const live = streamUrl(st);
+      let mode = 'snap';
+      let triedLive = false;
+      const poll = () => { if (!this._timer) this._timer = setInterval(snap, 2000); };
+      // First snapshot painted: switch to the live stream (once).
+      img.addEventListener('load', () => {
+        if (mode !== 'snap' || triedLive || !live || this._timer) return;
+        triedLive = true;
+        mode = 'live';
+        img.src = live;
+      });
+      // The stream (or a snapshot) failed: fresh snapshots every 2 s.
+      img.addEventListener('error', () => {
+        if (mode === 'live') { mode = 'snap'; snap(); }
+        poll();
+      });
+      if (!snapshotUrl(st) && !live) {
+        view.innerHTML = '<div class="msg">Kamera nie podaje obrazu</div>';
+        return;
+      }
+      snap();
+      if (!live) poll();
       view.appendChild(img);
     }
 
     disconnectedCallback() {
       clearInterval(this._timer);
       this._timer = null;
+      // Close the stream: an <img> keeps an MJPEG connection open until its src goes.
+      const img = this.shadowRoot.querySelector('.view img');
+      if (img) img.removeAttribute('src');
     }
   }
   customElements.define('floorplan-camera-popup', FloorplanCameraPopup);

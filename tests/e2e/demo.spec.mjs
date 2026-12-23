@@ -848,7 +848,7 @@ try {
     assert.equal(await card(twin, '.v-light-auto.on').count(), 0);
     await card(twin, '.v-light-auto').click();
     assert.equal((await info()).daylight, 1);
-    // At night (sun below the horizon) it is dark and the sun is off; lamps that are on still shine.
+    // At night (sun below the horizon) it is dimmer (night_brightness, 35 % by default) and the sun is off; lamps that are on still shine.
     const night = await browser.newPage({ viewport: { width: 900, height: 800 } });
     await night.route((u) => new URL(u).pathname === '/local/twin-test.sh3d', (r) => r.fulfill({ path: twinFile }));
     if (DIST) {
@@ -863,7 +863,7 @@ try {
       return t && t.api && t.api.info().pieces === 6;
     }, null, { timeout: 30000 });
     const n = await night.evaluate(() => document.querySelector('floorplan-card')._twin.api.info());
-    assert.ok(n.daylight < 0.15, String(n.daylight));
+    assert.ok(n.daylight > 0.3 && n.daylight < 0.4, String(n.daylight)); // a soft night: rooms stay readable
     assert.equal(n.sun, 0);
     assert.ok(n.lights >= 1);
     if (shots) await night.screenshot({ path: path.join(shots, 'twin-night.png') });

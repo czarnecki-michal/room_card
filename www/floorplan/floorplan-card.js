@@ -946,7 +946,7 @@ class FloorplanCard extends HTMLElement {
   _updateDaylight() {
     const v = this._viewState();
     const sunState = this._hass && this._hass.states['sun.sun'];
-    const auto = this._config.daylight === false ? { level: 1, azimuth: null, elevation: null } : daylightFromSun(sunState);
+    const auto = this._config.daylight === false ? { level: 1, azimuth: null, elevation: null } : daylightFromSun(sunState, this._config.night_brightness != null ? Number(this._config.night_brightness) / 100 : undefined);
     const d = typeof v.light === 'number' ? { ...auto, level: v.light } : auto;
     const range = this.shadowRoot.querySelector('.v-light-range');
     if (range && this.shadowRoot.activeElement !== range) range.value = String(Math.round(d.level * 100));

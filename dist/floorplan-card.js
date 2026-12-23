@@ -409,7 +409,7 @@ var init_registry = __esm({
 var CARD_VERSION;
 var init_version = __esm({
   "www/floorplan/version.js"() {
-    CARD_VERSION = "0.30.0";
+    CARD_VERSION = "0.30.1";
   }
 });
 
@@ -2294,6 +2294,8 @@ var init_floorplan_card_editor = __esm({
             Grupuj ikony le\u017C\u0105ce blisko siebie (2D, klik rozwija grup\u0119)</label>
           ${model ? `<label class="opt"><input type="checkbox" class="opt-daylight" ${cfg.daylight === false ? "" : "checked"}>
             \u015Awiat\u0142o wed\u0142ug s\u0142o\u0144ca w 3D (noc: ciemno, \u015Bwiec\u0105 lampy)</label>
+          <label class="opt">Jasno\u015B\u0107 w nocy <input type="range" class="opt-night" min="0" max="100" step="5"
+            value="${cfg.night_brightness ?? 35}"><span class="opt-night-val">${cfg.night_brightness ?? 35}%</span></label>
           <label class="opt"><input type="checkbox" class="opt-shadows" ${cfg.twin_shadows === false ? "" : "checked"}>
             Cienie w 3D (wy\u0142\u0105cz na s\u0142abym tablecie)</label>
           <label class="opt"><input type="checkbox" class="opt-full" ${cfg.full_height === false ? "" : "checked"}>
@@ -2351,6 +2353,18 @@ var init_floorplan_card_editor = __esm({
           flag(".opt-shadows", "twin_shadows", true);
           flag(".opt-intro", "intro", true);
           flag(".opt-full", "full_height", true);
+          const night = root.querySelector(".opt-night");
+          if (night) {
+            night.addEventListener("input", () => {
+              root.querySelector(".opt-night-val").textContent = `${night.value}%`;
+            });
+            night.addEventListener("change", () => {
+              const next = { ...this._config };
+              if (Number(night.value) === 35) delete next.night_brightness;
+              else next.night_brightness = Number(night.value);
+              this._fire(next, false);
+            });
+          }
           const furn = root.querySelector(".opt-furniture");
           if (furn) furn.addEventListener("change", () => {
             const next = { ...this._config };
@@ -2797,8 +2811,8 @@ init_rooms();
 init_model_loader();
 
 // www/floorplan/daylight.js
-var NIGHT_LEVEL = 0.08;
-function daylightFromSun(sunState) {
+var NIGHT_LEVEL = 0.35;
+function daylightFromSun(sunState, night = NIGHT_LEVEL) {
   if (!sunState) return { level: 1, azimuth: null, elevation: null };
   const a = sunState.attributes || {};
   const elevation = typeof a.elevation === "number" ? a.elevation : null;
@@ -2809,7 +2823,8 @@ function daylightFromSun(sunState) {
     const x = Math.min(1, Math.max(0, (elevation + 6) / 14));
     t = x * x * (3 - 2 * x);
   }
-  return { level: Math.round((NIGHT_LEVEL + (1 - NIGHT_LEVEL) * t) * 1e3) / 1e3, azimuth, elevation };
+  const n3 = Math.min(1, Math.max(0, Number.isFinite(night) ? night : NIGHT_LEVEL));
+  return { level: Math.round((n3 + (1 - n3) * t) * 1e3) / 1e3, azimuth, elevation };
 }
 
 // www/floorplan/image-url.js
@@ -7338,6 +7353,10 @@ var cameraModule = {
   }
 };
 registerModule("camera", cameraModule);
+function streamUrl(stateObj) {
+  const token = stateObj && stateObj.attributes.access_token;
+  return token ? `/api/camera_proxy_stream/${stateObj.entity_id}?token=${encodeURIComponent(token)}` : null;
+}
 function snapshotUrl(stateObj, now = Date.now()) {
   const pic = stateObj && stateObj.attributes.entity_picture;
   if (!pic) return null;
@@ -7363,10 +7382,6 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-camera-
       this._hass = hass;
       const st = hass.states[this.conf.entity];
       if (!this._built) this._build(st);
-      else if (this._stream && st !== this._st) {
-        this._stream.hass = hass;
-        this._stream.stateObj = st;
-      }
       this._st = st;
     }
     _build(st) {
@@ -7385,30 +7400,44 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-camera-
         view.innerHTML = '<div class="msg">Kamera jest niedost\u0119pna</div>';
         return;
       }
-      if (customElements.get("ha-camera-stream")) {
-        const s = document.createElement("ha-camera-stream");
-        s.hass = this._hass;
-        s.stateObj = st;
-        s.muted = true;
-        s.controls = true;
-        s.allowExoPlayer = true;
-        this._stream = s;
-        view.appendChild(s);
-        return;
-      }
       const img = document.createElement("img");
       img.alt = name;
-      const load = () => {
+      const snap = () => {
         const url = snapshotUrl(this._hass.states[this.conf.entity]);
         if (url) img.src = url;
       };
-      load();
-      this._timer = setInterval(load, 2e3);
+      const live = streamUrl(st);
+      let mode = "snap";
+      let triedLive = false;
+      const poll = () => {
+        if (!this._timer) this._timer = setInterval(snap, 2e3);
+      };
+      img.addEventListener("load", () => {
+        if (mode !== "snap" || triedLive || !live || this._timer) return;
+        triedLive = true;
+        mode = "live";
+        img.src = live;
+      });
+      img.addEventListener("error", () => {
+        if (mode === "live") {
+          mode = "snap";
+          snap();
+        }
+        poll();
+      });
+      if (!snapshotUrl(st) && !live) {
+        view.innerHTML = '<div class="msg">Kamera nie podaje obrazu</div>';
+        return;
+      }
+      snap();
+      if (!live) poll();
       view.appendChild(img);
     }
     disconnectedCallback() {
       clearInterval(this._timer);
       this._timer = null;
+      const img = this.shadowRoot.querySelector(".view img");
+      if (img) img.removeAttribute("src");
     }
   }
   customElements.define("floorplan-camera-popup", FloorplanCameraPopup);
@@ -8289,7 +8318,7 @@ var FloorplanCard = class extends HTMLElement {
   _updateDaylight() {
     const v = this._viewState();
     const sunState = this._hass && this._hass.states["sun.sun"];
-    const auto = this._config.daylight === false ? { level: 1, azimuth: null, elevation: null } : daylightFromSun(sunState);
+    const auto = this._config.daylight === false ? { level: 1, azimuth: null, elevation: null } : daylightFromSun(sunState, this._config.night_brightness != null ? Number(this._config.night_brightness) / 100 : void 0);
     const d = typeof v.light === "number" ? { ...auto, level: v.light } : auto;
     const range = this.shadowRoot.querySelector(".v-light-range");
     if (range && this.shadowRoot.activeElement !== range) range.value = String(Math.round(d.level * 100));
