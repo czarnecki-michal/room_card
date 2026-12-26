@@ -120,7 +120,7 @@ Object.assign(states, {
     const run = mode === 'running' || mode === 'pause';
     const e = (id, state, attributes = {}) => ({ [id]: { entity_id: id, state, attributes } });
     return {
-      ...e(`sensor.${P}_print_status`, mode, { friendly_name: 'A1 mini Stan druku' }),
+      ...e(`sensor.${P}_print_status`, mode === 'done' ? 'finish' : mode, { friendly_name: 'A1 mini Stan druku' }),
       ...e(`sensor.${P}_current_stage`, run ? 'printing' : 'idle'),
       ...e(`sensor.${P}_print_progress`, run ? '64' : mode === 'done' ? '100' : '0', { unit_of_measurement: '%' }),
       ...e(`sensor.${P}_remaining_time`, run ? '47' : '0', { unit_of_measurement: 'min' }),
