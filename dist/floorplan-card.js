@@ -48,9 +48,9 @@ function boxFits(p, u, hw, hh, pts) {
   return true;
 }
 function labelLines(name) {
-  const words = String(name).trim().split(/\s+/);
-  const out = [[words.join(" ")]];
-  for (let i = 1; i < words.length; i++) out.push([words.slice(0, i).join(" "), words.slice(i).join(" ")]);
+  const words2 = String(name).trim().split(/\s+/);
+  const out = [[words2.join(" ")]];
+  for (let i = 1; i < words2.length; i++) out.push([words2.slice(0, i).join(" "), words2.slice(i).join(" ")]);
   return out;
 }
 function roomLabelLayout(room, { max = 26, min = 11, margin = 14 } = {}) {
@@ -409,7 +409,7 @@ var init_registry = __esm({
 var CARD_VERSION;
 var init_version = __esm({
   "www/floorplan/version.js"() {
-    CARD_VERSION = "0.30.1";
+    CARD_VERSION = "0.31.0";
   }
 });
 
@@ -745,7 +745,7 @@ function modelShape(model, opts = {}) {
 function outline(model, { rotation = null, mirrored = false, aspect = 1, grid = 56, maxFill = 0.95, band = null, tol = 0.7, maxPoints = 40 } = {}) {
   const { pos, tris } = model;
   if (!tris.length) return null;
-  const R2 = rotation && rotation.length === 9 ? rotation : null;
+  const R3 = rotation && rotation.length === 9 ? rotation : null;
   const n3 = pos.length / 3;
   const xs = new Float64Array(n3);
   const ys = new Float64Array(n3);
@@ -754,7 +754,7 @@ function outline(model, { rotation = null, mirrored = false, aspect = 1, grid = 
     let x = pos[i * 3];
     let y = pos[i * 3 + 1];
     let z = pos[i * 3 + 2];
-    if (R2) [x, y, z] = [R2[0] * x + R2[1] * y + R2[2] * z, R2[3] * x + R2[4] * y + R2[5] * z, R2[6] * x + R2[7] * y + R2[8] * z];
+    if (R3) [x, y, z] = [R3[0] * x + R3[1] * y + R3[2] * z, R3[3] * x + R3[4] * y + R3[5] * z, R3[6] * x + R3[7] * y + R3[8] * z];
     xs[i] = mirrored ? -x : x;
     ys[i] = y;
     zs[i] = z;
@@ -1163,10 +1163,10 @@ function withRoomNames(plan, config) {
 }
 function fingerprint(buffer) {
   const n3 = buffer.byteLength;
-  const words = new Uint32Array(buffer, 0, n3 >> 2);
+  const words2 = new Uint32Array(buffer, 0, n3 >> 2);
   let h = 2166136261 ^ n3;
-  for (let i = 0; i < words.length; i++) h = Math.imul(h ^ words[i], 16777619);
-  const tail2 = new Uint8Array(buffer, words.length * 4);
+  for (let i = 0; i < words2.length; i++) h = Math.imul(h ^ words2[i], 16777619);
+  const tail2 = new Uint8Array(buffer, words2.length * 4);
   for (let i = 0; i < tail2.length; i++) h = Math.imul(h ^ tail2[i], 16777619);
   return `${n3}:${(h >>> 0).toString(16)}`;
 }
@@ -2025,7 +2025,7 @@ function plural2(n3, [one, few, many]) {
   const dd = n3 % 100;
   return `${n3} ${d >= 2 && d <= 4 && (dd < 12 || dd > 14) ? few : many}`;
 }
-var clone, setRoomTemperature, setRoomHumidity, DRAG_SLOP, STYLE18;
+var clone, setRoomTemperature, setRoomHumidity, DRAG_SLOP, STYLE19;
 var init_floorplan_card_editor = __esm({
   "www/floorplan/floorplan-card-editor.js"() {
     init_plan_render();
@@ -2039,7 +2039,7 @@ var init_floorplan_card_editor = __esm({
     setRoomTemperature = (config, roomId, entityId) => setRoomSensor(config, "room_temperatures", roomId, entityId);
     setRoomHumidity = (config, roomId, entityId) => setRoomSensor(config, "room_humidities", roomId, entityId);
     DRAG_SLOP = 6;
-    STYLE18 = `
+    STYLE19 = `
   :host { display:block; color: var(--primary-text-color, #e6e9ee); --line: rgba(255,255,255,.12); --soft: rgba(255,255,255,.04); }
   .sec { border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:12px; background: var(--soft); }
   .sec > summary { list-style:none; cursor:pointer; display:flex; align-items:center; gap:10px; }
@@ -2217,7 +2217,7 @@ var init_floorplan_card_editor = __esm({
           const sec = (key, n3, title, what, body, open = true) => `<details class="sec" data-sec="${key}" ${this._secOpen[key] ?? open ? "open" : ""}>
           <summary><span class="num">${n3}</span><h3>${title}<span class="what">${what}</span></h3></summary>${body}</details>`;
           this.shadowRoot.innerHTML = `
-        <style>${STYLE18}</style>
+        <style>${STYLE19}</style>
         ${sec("file", 1, "Plik i rodzaj karty", "", `
           <label class="field"><b>Plik Sweet Home 3D (.sh3d) <span class="ver">v${CARD_VERSION}</span></b>
             <input type="text" class="opt-model" value="${escapeHtml(model || "")}" placeholder="homeassistant/www/mieszkanie.sh3d"></label>
@@ -3492,14 +3492,14 @@ function nowPlayingInfo(stateObj) {
 }
 function mediaProgress(stateObj, now = Date.now()) {
   const a = stateObj && stateObj.attributes || {};
-  const duration = Number(a.media_duration) || 0;
+  const duration2 = Number(a.media_duration) || 0;
   let position = Number(a.media_position) || 0;
   if (stateObj && stateObj.state === "playing" && a.media_position_updated_at) {
     const since = (now - new Date(a.media_position_updated_at).getTime()) / 1e3;
     if (since > 0) position += since;
   }
-  if (duration) position = Math.min(position, duration);
-  return { position, duration, pct: duration ? Math.max(0, Math.min(100, position / duration * 100)) : 0 };
+  if (duration2) position = Math.min(position, duration2);
+  return { position, duration: duration2, pct: duration2 ? Math.max(0, Math.min(100, position / duration2 * 100)) : 0 };
 }
 function formatTime(sec) {
   const s = Math.max(0, Math.floor(Number(sec) || 0));
@@ -4050,8 +4050,8 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
       const show = (f) => {
         bar.querySelector(".fill").style.width = `${f * 100}%`;
         bar.querySelector(".knob").style.left = `${f * 100}%`;
-        const { duration } = mediaProgress(this._hass.states[this._target]);
-        this.shadowRoot.querySelector(".pos").textContent = formatTime(f * duration);
+        const { duration: duration2 } = mediaProgress(this._hass.states[this._target]);
+        this.shadowRoot.querySelector(".pos").textContent = formatTime(f * duration2);
       };
       bar.addEventListener("pointerdown", (e) => {
         const st = this._hass.states[this._target];
@@ -4068,8 +4068,8 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
       });
       const end = () => {
         if (this._seeking == null) return;
-        const { duration } = mediaProgress(this._hass.states[this._target]);
-        const pos = Math.round(this._seeking * duration);
+        const { duration: duration2 } = mediaProgress(this._hass.states[this._target]);
+        const pos = Math.round(this._seeking * duration2);
         this._seeking = null;
         bar.classList.remove("drag");
         this._call("media_player", "media_seek", { seek_position: pos }, { entity_id: this._target });
@@ -6353,6 +6353,610 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-alerts-card"
   window.customCards.push({ type: "home-alerts-card", name: "Home \u2013 co wymaga uwagi", description: "Pasek alert\xF3w: widoczny tylko, gdy co\u015B wymaga uwagi" });
 }
 
+// www/floorplan/modules/camera.js
+init_registry();
+init_plan_render();
+init_popup_style();
+var cameraModule = {
+  badge(stateObj, conf) {
+    if (!stateObj) return { icon: "mdi:help", active: false, pulse: false, unavailable: true };
+    return {
+      icon: conf.icon || "mdi:cctv",
+      active: ["recording", "streaming"].includes(stateObj.state),
+      pulse: false,
+      unavailable: stateObj.state === "unavailable"
+    };
+  },
+  tap(ctx) {
+    const el = document.createElement("floorplan-camera-popup");
+    el.conf = ctx.conf;
+    el.card = ctx.card;
+    el.hass = ctx.hass;
+    ctx.card.openPopup(el, ctx.anchor);
+  }
+};
+registerModule("camera", cameraModule);
+function streamUrl(stateObj) {
+  const token = stateObj && stateObj.attributes.access_token;
+  return token ? `/api/camera_proxy_stream/${stateObj.entity_id}?token=${encodeURIComponent(token)}` : null;
+}
+function snapshotUrl(stateObj, now = Date.now()) {
+  const pic = stateObj && stateObj.attributes.entity_picture;
+  if (!pic) return null;
+  return `${pic}${pic.includes("?") ? "&" : "?"}t=${now}`;
+}
+var STYLE13 = BASE_STYLE + `
+  .view { position:relative; margin-top:12px; border-radius:14px; overflow:hidden; background:#000; aspect-ratio:16/9; }
+  .view > * { display:block; width:100%; height:100%; object-fit:contain; }
+  .view .msg { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:.85rem; opacity:.7; }
+  .actions { display:flex; justify-content:flex-end; margin-top:10px; }
+  .actions button { font:inherit; font-size:.8rem; color:inherit; border:0; cursor:pointer; border-radius:14px; padding:7px 12px;
+                    background: rgba(255,255,255,.08); }
+  .actions button:hover { background: rgba(255,255,255,.14); }
+`;
+if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-camera-popup")) {
+  class FloorplanCameraPopup extends HTMLElement {
+    constructor() {
+      super();
+      this.attachShadow({ mode: "open" });
+      this.wide = true;
+    }
+    set hass(hass) {
+      this._hass = hass;
+      const st = hass.states[this.conf.entity];
+      if (!this._built) this._build(st);
+      this._st = st;
+    }
+    _build(st) {
+      this._built = true;
+      const name = this.conf.name || st && st.attributes.friendly_name || this.conf.entity;
+      const state = !st ? "niedost\u0119pna" : { recording: "Nagrywa", streaming: "Na \u017Cywo", idle: "Gotowa", unavailable: "Niedost\u0119pna" }[st.state] || st.state;
+      this.shadowRoot.innerHTML = `<style>${STYLE13}</style>
+        <div class="head"><h2>${escapeHtml(name)}<div class="sub">${escapeHtml(state)}</div></h2></div>
+        <div class="view"></div>
+        <div class="actions"><button class="more">Szczeg\xF3\u0142y i nagrania</button></div>`;
+      this.shadowRoot.querySelector(".more").addEventListener("click", () => {
+        if (this.card && this.card.fireMoreInfo) this.card.fireMoreInfo(this.conf.entity);
+      });
+      const view = this.shadowRoot.querySelector(".view");
+      if (!st || st.state === "unavailable") {
+        view.innerHTML = '<div class="msg">Kamera jest niedost\u0119pna</div>';
+        return;
+      }
+      const img = document.createElement("img");
+      img.alt = name;
+      const snap = () => {
+        const url = snapshotUrl(this._hass.states[this.conf.entity]);
+        if (url) img.src = url;
+      };
+      const live = streamUrl(st);
+      let mode = "snap";
+      let triedLive = false;
+      const poll = () => {
+        if (!this._timer) this._timer = setInterval(snap, 2e3);
+      };
+      img.addEventListener("load", () => {
+        if (mode !== "snap" || triedLive || !live || this._timer) return;
+        triedLive = true;
+        mode = "live";
+        img.src = live;
+      });
+      img.addEventListener("error", () => {
+        if (mode === "live") {
+          mode = "snap";
+          snap();
+        }
+        poll();
+      });
+      if (!snapshotUrl(st) && !live) {
+        view.innerHTML = '<div class="msg">Kamera nie podaje obrazu</div>';
+        return;
+      }
+      snap();
+      if (!live) poll();
+      view.appendChild(img);
+    }
+    disconnectedCallback() {
+      clearInterval(this._timer);
+      this._timer = null;
+      const img = this.shadowRoot.querySelector(".view img");
+      if (img) img.removeAttribute("src");
+    }
+  }
+  customElements.define("floorplan-camera-popup", FloorplanCameraPopup);
+}
+
+// www/floorplan/home/printer-card.js
+var PARTS = {
+  status: ["sensor", ["print_status"]],
+  stage: ["sensor", ["current_stage", "stage"]],
+  progress: ["sensor", ["print_progress"]],
+  remaining: ["sensor", ["remaining_time"]],
+  end: ["sensor", ["end_time"]],
+  task: ["sensor", ["task_name", "subtask_name", "gcode_filename"]],
+  layer: ["sensor", ["current_layer"]],
+  layers: ["sensor", ["total_layer_count", "total_layers"]],
+  nozzle: ["sensor", ["nozzle_temperature", "nozzle_temp"]],
+  nozzle_target: ["sensor", ["target_nozzle_temperature", "nozzle_target_temperature", "target_nozzle_temp"]],
+  bed: ["sensor", ["bed_temperature", "bed_temp"]],
+  bed_target: ["sensor", ["target_bed_temperature", "bed_target_temperature", "target_bed_temp"]],
+  speed: ["select", ["printing_speed", "print_speed"]],
+  light: ["light", ["chamber_light"]],
+  camera: ["camera", ["camera", "chamber_camera"]],
+  cover: ["image", ["cover_image"]],
+  pause: ["button", ["pause_printing", "pause"]],
+  resume: ["button", ["resume_printing", "resume"]],
+  stop: ["button", ["stop_printing", "stop"]],
+  error: ["binary_sensor", ["hms_errors", "print_error"]],
+  weight: ["sensor", ["print_weight"]]
+};
+var STATUS2 = {
+  idle: ["Wolna", "idle"],
+  running: ["Drukuje", "run"],
+  printing: ["Drukuje", "run"],
+  prepare: ["Przygotowanie", "run"],
+  slicing: ["Ci\u0119cie modelu", "run"],
+  pause: ["Wstrzymana", "pause"],
+  paused: ["Wstrzymana", "pause"],
+  finish: ["Gotowe", "done"],
+  finished: ["Gotowe", "done"],
+  failed: ["B\u0142\u0105d druku", "bad"],
+  offline: ["Offline", "off"],
+  unavailable: ["Niedost\u0119pna", "off"],
+  unknown: ["Nieznany stan", "off"]
+};
+var STAGES = {
+  printing: "Drukowanie",
+  heatbed_preheating: "Grzanie sto\u0142u",
+  heating_hotend: "Grzanie dyszy",
+  auto_bed_leveling: "Poziomowanie sto\u0142u",
+  scanning_bed_surface: "Skanowanie sto\u0142u",
+  calibrating_extrusion: "Kalibracja ekstruzji",
+  calibrating_extrusion_flow: "Kalibracja przep\u0142ywu",
+  changing_filament: "Zmiana filamentu",
+  cleaning_nozzle_tip: "Czyszczenie dyszy",
+  homing_toolhead: "Bazowanie g\u0142owicy",
+  checking_extruder_temperature: "Sprawdzanie temperatury",
+  cooling_chamber: "Ch\u0142odzenie",
+  paused_user: "Wstrzymane",
+  paused_filament_runout: "Sko\u0144czy\u0142 si\u0119 filament",
+  paused_front_cover_falling: "Pauza: os\u0142ona",
+  paused_nozzle_temperature_malfunction: "Pauza: temperatura dyszy",
+  identifying_build_plate_type: "Rozpoznawanie p\u0142yty",
+  motor_noise_calibration: "Kalibracja silnik\xF3w",
+  idle: ""
+};
+var SPEEDS = { silent: "Cichy", standard: "Standard", sport: "Sport", ludicrous: "Turbo" };
+var num3 = (st) => {
+  const v = st ? Number(st.state) : NaN;
+  return Number.isFinite(v) ? v : null;
+};
+var words = (s) => String(s || "").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+function printerPrefix(hass, config) {
+  if (config.prefix) return config.prefix;
+  const id = config.entity || Object.keys(hass && hass.states || {}).find((e) => /^sensor\..+_print_status$/.test(e));
+  return id ? id.replace(/^\w+\./, "").replace(/_print_status$/, "") : null;
+}
+function findParts(hass, config) {
+  const prefix = printerPrefix(hass, config);
+  const states = hass && hass.states || {};
+  const reg = hass && hass.entities || {};
+  const over = config.entities || {};
+  const out = { prefix };
+  for (const [part, [domain, suffixes]] of Object.entries(PARTS)) {
+    if (over[part]) {
+      out[part] = over[part];
+      continue;
+    }
+    let hit = prefix ? suffixes.map((s) => `${domain}.${prefix}_${s}`).find((id) => states[id]) : void 0;
+    if (!hit && prefix) {
+      hit = Object.keys(states).find((id) => id.startsWith(`${domain}.${prefix}_`) && reg[id] && suffixes.includes(reg[id].translation_key));
+    }
+    out[part] = hit;
+  }
+  return out;
+}
+function spools(hass, config, prefix) {
+  const states = hass && hass.states || {};
+  const ids2 = config.trays || Object.keys(states).filter((id) => prefix && id.startsWith(`sensor.${prefix}_`) && (/_tray_\d+$/.test(id) || /external_?spool/.test(id))).sort((a, b) => /external/.test(a) - /external/.test(b) || a.localeCompare(b, "en", { numeric: true }));
+  return ids2.map((id) => states[id]).filter(Boolean).map((st) => {
+    const a = st.attributes;
+    const color = typeof a.color === "string" && /^#?[0-9a-f]{6}/i.test(a.color) ? `#${a.color.replace("#", "").slice(0, 6)}` : null;
+    const empty = a.empty === true || !a.type && !color || st.state === "empty";
+    return {
+      id: st.entity_id,
+      color,
+      type: a.type || (empty ? "" : String(st.state)),
+      name: a.name || a.filament_name || "",
+      remain: typeof a.remain === "number" && a.remain >= 0 ? a.remain : null,
+      active: a.active === true || a.in_use === true,
+      empty,
+      external: /external/.test(st.entity_id)
+    };
+  });
+}
+function remainingMinutes(st) {
+  const v = num3(st);
+  if (v === null) return null;
+  const u = String(st.attributes && st.attributes.unit_of_measurement || "min").toLowerCase();
+  return u.startsWith("h") ? v * 60 : u === "s" ? v / 60 : v;
+}
+function duration(min) {
+  if (min === null || min === void 0) return "";
+  const m = Math.max(0, Math.round(min));
+  const h = Math.floor(m / 60);
+  return h ? `${h} h ${String(m % 60).padStart(2, "0")} min` : `${m} min`;
+}
+function printerInfo(hass, parts, now = Date.now()) {
+  const s = (p) => parts[p] && hass.states[parts[p]];
+  const statusSt = s("status");
+  const raw = statusSt ? String(statusSt.state).toLowerCase() : "unavailable";
+  const [label, kind] = STATUS2[raw] || [words(raw), "idle"];
+  const stageSt = s("stage");
+  const stage = stageSt ? STAGES[stageSt.state] ?? words(stageSt.state) : "";
+  const min = remainingMinutes(s("remaining"));
+  let end = null;
+  const endSt = s("end");
+  if (endSt && Number.isFinite(Date.parse(endSt.state))) end = new Date(endSt.state);
+  else if (min !== null && min > 0) end = new Date(now + min * 6e4);
+  const busy = kind === "run" || kind === "pause";
+  const speedSt = s("speed");
+  const errorSt = s("error");
+  return {
+    raw,
+    label,
+    kind,
+    busy,
+    stage: stage && stage !== label ? stage : "",
+    progress: num3(s("progress")),
+    remaining: min,
+    end,
+    task: s("task") ? String(s("task").state).replace(/\.(gcode|3mf)$/i, "") : "",
+    layer: num3(s("layer")),
+    layers: num3(s("layers")),
+    nozzle: num3(s("nozzle")),
+    nozzleTarget: num3(s("nozzle_target")),
+    bed: num3(s("bed")),
+    bedTarget: num3(s("bed_target")),
+    speed: speedSt ? speedSt.state : null,
+    speeds: speedSt ? speedSt.attributes.options || [] : [],
+    light: s("light") ? s("light").state === "on" : null,
+    cover: s("cover") ? s("cover").attributes.entity_picture || null : null,
+    error: errorSt ? errorSt.state === "on" : false,
+    errorText: errorSt && errorSt.state === "on" ? errorSt.attributes.Error || errorSt.attributes["1-Error"] || errorSt.attributes.error || "" : ""
+  };
+}
+var STYLE14 = BASE + `
+  [hidden] { display:none !important; }
+  .card { padding:16px 16px 14px; position:relative; overflow:hidden; }
+  /* a soft glow in the colour of the filament being used */
+  .card::before { content:''; position:absolute; inset:-40% -20% auto auto; width:70%; aspect-ratio:1; border-radius:50%; pointer-events:none;
+                  background: radial-gradient(circle, color-mix(in srgb, var(--fil, var(--h-accent)) 30%, transparent), transparent 70%); opacity:.55; }
+  .card > * { position:relative; }
+  .top { display:flex; align-items:center; gap:10px; }
+  .top .dot { width:38px; height:38px; }
+  .top .dot ha-icon { --mdc-icon-size:21px; }
+  .name { flex:1; min-width:0; }
+  .name b { display:block; font-size:1.02em; font-weight:600; letter-spacing:-.01em; }
+  .pill { display:inline-flex; align-items:center; gap:6px; margin-top:2px; font-size:.76em; color: var(--h-muted); }
+  .pill i { width:7px; height:7px; border-radius:50%; background: var(--st, var(--h-muted)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--st, transparent) 22%, transparent); }
+  :host([data-kind="run"]) .pill i { animation: blink 1.6s ease-in-out infinite; }
+  @keyframes blink { 50% { opacity:.35; } }
+  .ib { width:38px; height:38px; border-radius:12px; display:flex; align-items:center; justify-content:center; color: var(--h-muted); flex:none;
+        background: rgba(127,127,127,.1); transition: background .15s, color .15s; }
+  .ib:hover { background: rgba(127,127,127,.18); color: var(--h-text); }
+  .ib.on { color:#f4b43a; background: color-mix(in srgb, #f4b43a 18%, transparent); }
+  .ib[hidden] { display:none; }
+
+  .hero { display:flex; align-items:center; gap:16px; margin-top:14px; }
+  .ring { position:relative; width:112px; height:112px; flex:none; }
+  .ring svg { position:absolute; inset:0; width:100%; height:100%; transform: rotate(-90deg); overflow:visible; }
+  .ring .track { stroke: rgba(127,127,127,.18); }
+  .ring .bar { stroke: var(--fil, var(--h-accent)); stroke-linecap:round; transition: stroke-dashoffset .6s ease; filter: drop-shadow(0 0 6px color-mix(in srgb, var(--fil, var(--h-accent)) 55%, transparent)); }
+  .model { position:absolute; inset:12px; border-radius:50%; overflow:hidden; display:flex; align-items:center; justify-content:center;
+           background: radial-gradient(circle at 50% 35%, rgba(127,127,127,.16), rgba(127,127,127,.06)); color: var(--h-muted); }
+  .model img { width:86%; height:86%; object-fit:contain; filter: drop-shadow(0 6px 10px rgba(0,0,0,.3)); }
+  .model ha-icon { --mdc-icon-size:38px; opacity:.8; }
+  .facts { flex:1; min-width:0; }
+  .pct { font-size:2.5em; font-weight:300; letter-spacing:-.04em; line-height:1; font-variant-numeric: tabular-nums; }
+  .pct small { font-size:.42em; font-weight:500; margin-left:2px; color: var(--h-muted); letter-spacing:0; }
+  .task { margin-top:6px; font-weight:600; font-size:.92em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .meta { margin-top:3px; font-size:.78em; color: var(--h-muted); line-height:1.45; }
+  .meta b { color: var(--h-text); font-weight:600; }
+  .stage { display:inline-block; margin-top:6px; font-size:.72em; font-weight:600; padding:3px 9px; border-radius:999px;
+           color: var(--h-accent-text, var(--h-accent)); background: color-mix(in srgb, var(--h-accent) 15%, transparent); }
+  .stage:empty { display:none; }
+  .idle-title { font-size:1.35em; font-weight:500; letter-spacing:-.02em; }
+
+  .layers { margin-top:12px; }
+  .layers .lt { display:flex; justify-content:space-between; font-size:.72em; color: var(--h-muted); margin-bottom:5px; font-variant-numeric: tabular-nums; }
+  .ticks { display:flex; gap:2px; height:8px; }
+  .ticks i { flex:1; border-radius:2px; background: rgba(127,127,127,.16); }
+  .ticks i.on { background: var(--fil, var(--h-accent)); }
+  .ticks i.now { background: var(--fil, var(--h-accent)); animation: blink 1.2s ease-in-out infinite; }
+
+  .temps { display:grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap:8px; margin-top:12px; }
+  .t { border-radius:16px; padding:10px 12px; background: rgba(127,127,127,.08); display:flex; align-items:center; gap:10px; cursor:pointer; }
+  .t ha-icon { --mdc-icon-size:20px; color: var(--h-muted); }
+  .t.hot ha-icon { color:#f08a3c; }
+  .t .tv { flex:1; min-width:0; }
+  .t small { display:block; font-size:.7em; color: var(--h-muted); }
+  .t b { font-size:1.15em; font-weight:500; font-variant-numeric: tabular-nums; }
+  .t b span { font-size:.68em; color: var(--h-muted); font-weight:400; }
+  .t .tb { height:3px; margin-top:5px; border-radius:2px; background: rgba(127,127,127,.18); overflow:hidden; }
+  .t .tb i { display:block; height:100%; border-radius:2px; background: linear-gradient(90deg, #f2b544, #f08a3c); }
+  .t:not(.hot) .tb i { background: rgba(127,127,127,.45); }
+
+  .spools { display:flex; gap:8px; margin-top:12px; }
+  .sp { flex:1; min-width:0; display:flex; flex-direction:column; align-items:center; gap:4px; padding:9px 4px 8px; border-radius:14px; cursor:pointer;
+        background: rgba(127,127,127,.06); border:1px solid transparent; transition: background .15s; }
+  .sp:hover { background: rgba(127,127,127,.12); }
+  .sp.active { border-color: color-mix(in srgb, var(--c) 70%, transparent); background: color-mix(in srgb, var(--c) 12%, transparent); }
+  .reel { width:30px; height:30px; border-radius:50%; position:relative; background: var(--c);
+          box-shadow: inset 0 0 0 2px rgba(255,255,255,.25), inset 0 -6px 10px rgba(0,0,0,.22), 0 3px 8px rgba(0,0,0,.25); }
+  .reel::after { content:''; position:absolute; inset:10px; border-radius:50%; background: var(--ha-card-background, var(--card-background-color, #1c1f26)); box-shadow: inset 0 1px 2px rgba(0,0,0,.4); }
+  .sp.empty .reel { background:none; box-shadow:none; border:2px dashed rgba(127,127,127,.4); }
+  .sp.empty .reel::after { display:none; }
+  .sp b { font-size:.72em; font-weight:600; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .sp small { font-size:.64em; color: var(--h-muted); font-variant-numeric: tabular-nums; }
+  .sp.active small { color: var(--h-text); }
+
+  .ctl { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; align-items:center; }
+  .btn { height:40px; padding:0 16px; border-radius:13px; display:inline-flex; align-items:center; justify-content:center; gap:7px; font-weight:600; font-size:.86em;
+         background: rgba(127,127,127,.12); }
+  .btn:hover { background: rgba(127,127,127,.2); }
+  .btn ha-icon { --mdc-icon-size:19px; }
+  .btn.primary { background: var(--h-accent); color:#fff; }
+  .btn.primary:hover { filter: brightness(1.08); background: var(--h-accent); }
+  .btn.stop.confirm { background:#d94848; color:#fff; }
+  .btn[hidden] { display:none; }
+  .speed { flex:1 1 210px; display:flex; padding:3px; border-radius:13px; background: rgba(127,127,127,.1); }
+  .speed button { flex:1; height:34px; padding:0 6px; border-radius:10px; font-size:.72em; font-weight:600; color: var(--h-muted); }
+  .speed button.on { background: var(--ha-card-background, var(--card-background-color, #fff)); color: var(--h-text); box-shadow: 0 1px 4px rgba(0,0,0,.15); }
+  .speed[hidden] { display:none; }
+
+  .err { margin-top:12px; padding:10px 12px; border-radius:14px; font-size:.8em; display:flex; gap:8px; align-items:flex-start;
+         background: color-mix(in srgb, #e05555 14%, transparent); border:1px solid color-mix(in srgb, #e05555 40%, transparent); }
+  .err ha-icon { color:#e05555; --mdc-icon-size:19px; flex:none; }
+  .err[hidden] { display:none; }
+
+  .cam { margin-top:12px; border-radius:16px; overflow:hidden; background:#000; aspect-ratio:16/9; position:relative; }
+  .cam img { display:block; width:100%; height:100%; object-fit:cover; }
+  .cam[hidden] { display:none; }
+  .cam .live { position:absolute; left:10px; top:10px; font-size:.66em; font-weight:700; letter-spacing:.06em; color:#fff;
+               padding:3px 8px; border-radius:8px; background: rgba(0,0,0,.45); }
+
+  @container (max-width: 330px) {
+    .ring { width:92px; height:92px; }
+    .pct { font-size:2.1em; }
+    .speed button { padding:0 6px; }
+  }
+  :host { container-type: inline-size; }
+`;
+var KIND_COLOR = { run: "#4caf7d", pause: "#f2b544", done: "var(--h-accent)", bad: "#e05555", off: "rgba(127,127,127,.7)", idle: "rgba(127,127,127,.7)" };
+var R2 = 50;
+var C2 = 2 * Math.PI * R2;
+if (typeof HTMLElement !== "undefined" && !customElements.get("home-printer-card")) {
+  class HomePrinterCard extends HomeCard {
+    static getStubConfig(hass) {
+      const id = Object.keys(hass && hass.states || {}).find((e) => /^sensor\..+_print_status$/.test(e));
+      return { entity: id || "sensor.a1mini_print_status", name: "A1 mini" };
+    }
+    validate(config) {
+      if (!config.entity && !config.prefix) throw new Error("Podaj `entity` (sensor.\u2026_print_status) albo `prefix` drukarki");
+    }
+    getCardSize() {
+      return 6;
+    }
+    // The printer's entities, looked up once (and again every minute, for new spools or a renamed printer).
+    _resolve(force) {
+      if (!force && this._parts && Date.now() - this._resolvedAt < 6e4) return this._parts;
+      this._parts = findParts(this._hass, this._config);
+      this._trayIds = spools(this._hass, this._config, this._parts.prefix).map((t) => t.id);
+      this._resolvedAt = Date.now();
+      return this._parts;
+    }
+    watched() {
+      const parts = this._resolve();
+      return [...Object.entries(parts).filter(([k, v]) => k !== "prefix" && v).map(([, v]) => v), ...this._trayIds];
+    }
+    render() {
+      this._resolve(true);
+      this.shadowRoot.innerHTML = `<style>${STYLE14}</style>
+        <div class="card">
+          <div class="top">
+            <span class="dot"><ha-icon icon="mdi:printer-3d-nozzle"></ha-icon></span>
+            <div class="name"><b>${escapeHtml(this._config.name || "Drukarka 3D")}</b><span class="pill"><i></i><span class="st"></span></span></div>
+            <button class="ib light" title="\u015Awiat\u0142o w drukarce" aria-label="\u015Awiat\u0142o w drukarce"><ha-icon icon="mdi:lightbulb-outline"></ha-icon></button>
+            <button class="ib camb" title="Podgl\u0105d z kamery" aria-label="Podgl\u0105d z kamery" aria-pressed="false"><ha-icon icon="mdi:cctv"></ha-icon></button>
+          </div>
+          <div class="cam" hidden><img alt="Kamera drukarki"><span class="live">NA \u017BYWO</span></div>
+          <div class="hero">
+            <div class="ring">
+              <svg viewBox="0 0 112 112" aria-hidden="true"><circle class="track" cx="56" cy="56" r="${R2}" fill="none" stroke-width="7"/>
+                <circle class="bar" cx="56" cy="56" r="${R2}" fill="none" stroke-width="7" stroke-dasharray="${C2.toFixed(1)}" stroke-dashoffset="${C2.toFixed(1)}"/></svg>
+              <div class="model"><ha-icon icon="mdi:cube-outline"></ha-icon></div>
+            </div>
+            <div class="facts"></div>
+          </div>
+          <div class="layers" hidden><div class="lt"><span class="ln"></span><span class="lp"></span></div><div class="ticks"></div></div>
+          <div class="err" hidden><ha-icon icon="mdi:alert-circle"></ha-icon><span></span></div>
+          <div class="temps">
+            <div class="t noz" role="button" tabindex="0"><ha-icon icon="mdi:printer-3d-nozzle-heat-outline"></ha-icon><div class="tv"><small>Dysza</small><b></b><div class="tb"><i></i></div></div></div>
+            <div class="t bed" role="button" tabindex="0"><ha-icon icon="mdi:radiator"></ha-icon><div class="tv"><small>St\xF3\u0142</small><b></b><div class="tb"><i></i></div></div></div>
+          </div>
+          <div class="spools"></div>
+          <div class="ctl">
+            <button class="btn primary pr"><ha-icon icon="mdi:pause"></ha-icon><span>Pauza</span></button>
+            <button class="btn stop"><ha-icon icon="mdi:stop"></ha-icon><span>Stop</span></button>
+            <div class="speed" role="group" aria-label="Pr\u0119dko\u015B\u0107 druku"></div>
+          </div>
+        </div>`;
+      const $ = (q) => this.shadowRoot.querySelector(q);
+      const press = (id) => id && this.call("button", "press", {}, { entity_id: id });
+      $(".light").addEventListener("click", () => this._parts.light && this.call("light", "toggle", {}, { entity_id: this._parts.light }));
+      $(".camb").addEventListener("click", () => this._toggleCamera());
+      $(".pr").addEventListener("click", () => press(this._info && this._info.kind === "pause" ? this._parts.resume : this._parts.pause));
+      $(".stop").addEventListener("click", (e) => {
+        const b = e.currentTarget;
+        if (!b.classList.contains("confirm")) {
+          b.classList.add("confirm");
+          b.querySelector("span").textContent = "Na pewno?";
+          clearTimeout(this._stopTimer);
+          this._stopTimer = setTimeout(() => {
+            b.classList.remove("confirm");
+            b.querySelector("span").textContent = "Stop";
+          }, 4e3);
+          return;
+        }
+        clearTimeout(this._stopTimer);
+        b.classList.remove("confirm");
+        b.querySelector("span").textContent = "Stop";
+        press(this._parts.stop);
+      });
+      $(".noz").addEventListener("click", () => moreInfo(this, this._parts.nozzle));
+      $(".bed").addEventListener("click", () => moreInfo(this, this._parts.bed));
+      $(".ring").addEventListener("click", () => moreInfo(this, this._parts.status));
+      this._key = null;
+      this.update();
+    }
+    _toggleCamera() {
+      const cam = this.shadowRoot.querySelector(".cam");
+      const btn = this.shadowRoot.querySelector(".camb");
+      const img = cam.querySelector("img");
+      const open = cam.hidden;
+      cam.hidden = !open;
+      btn.setAttribute("aria-pressed", String(open));
+      btn.classList.toggle("on", false);
+      clearInterval(this._camTimer);
+      this._camTimer = null;
+      if (!open) {
+        img.removeAttribute("src");
+        return;
+      }
+      const st = this._hass.states[this._parts.camera];
+      const snap = () => {
+        const u = snapshotUrl(this._hass.states[this._parts.camera]);
+        if (u) img.src = u;
+      };
+      const live = streamUrl(st);
+      let tried = false;
+      img.onload = () => {
+        if (!tried && live && !this._camTimer) {
+          tried = true;
+          img.src = live;
+        }
+      };
+      img.onerror = () => {
+        snap();
+        if (!this._camTimer) this._camTimer = setInterval(snap, 2e3);
+      };
+      snap();
+      if (!live) this._camTimer = setInterval(snap, 2e3);
+    }
+    disconnectedCallback() {
+      clearInterval(this._camTimer);
+      this._camTimer = null;
+      const img = this.shadowRoot.querySelector(".cam img");
+      if (img) img.removeAttribute("src");
+    }
+    update() {
+      const hass = this._hass;
+      const root = this.shadowRoot;
+      if (!root.querySelector(".card")) return;
+      const p = this._resolve();
+      const info = printerInfo(hass, p);
+      const trays = spools(hass, this._config, p.prefix);
+      const key = JSON.stringify([info, trays, Math.floor(Date.now() / 6e4)]);
+      if (key === this._key) return;
+      this._key = key;
+      this._info = info;
+      const $ = (q) => root.querySelector(q);
+      this.dataset.kind = info.kind;
+      const card = $(".card");
+      const active = trays.find((t) => t.active && t.color);
+      card.style.setProperty("--fil", active ? active.color : "");
+      card.style.setProperty("--st", KIND_COLOR[info.kind]);
+      $(".pill").style.setProperty("--st", KIND_COLOR[info.kind]);
+      $(".st").textContent = info.label;
+      const light = $(".light");
+      light.hidden = info.light === null;
+      light.classList.toggle("on", !!info.light);
+      light.querySelector("ha-icon").setAttribute("icon", info.light ? "mdi:lightbulb-on" : "mdi:lightbulb-outline");
+      $(".camb").hidden = !p.camera;
+      const model = $(".model");
+      const pic = info.cover && (info.busy || info.kind === "done") ? info.cover : null;
+      if (pic !== this._pic) {
+        this._pic = pic;
+        model.innerHTML = pic ? `<img src="${escapeHtml(pic)}" alt="">` : `<ha-icon icon="${info.kind === "off" ? "mdi:printer-3d-off" : "mdi:cube-outline"}"></ha-icon>`;
+      }
+      const pct = info.busy || info.kind === "done" ? Math.max(0, Math.min(100, info.progress ?? (info.kind === "done" ? 100 : 0))) : 0;
+      $(".bar").setAttribute("stroke-dashoffset", (C2 * (1 - pct / 100)).toFixed(1));
+      const facts = $(".facts");
+      if (info.busy) {
+        const left = info.remaining !== null && info.remaining > 0 ? `Zosta\u0142o <b>${duration(info.remaining)}</b>` : "";
+        const end = info.end ? ` \xB7 koniec <b>${clock(info.end)}</b>` : "";
+        facts.innerHTML = `<div class="pct">${Math.round(pct)}<small>%</small></div>
+          <div class="task" title="${escapeHtml(info.task)}">${escapeHtml(info.task || "Wydruk")}</div>
+          <div class="meta">${left}${end}</div>
+          <span class="stage">${escapeHtml(info.kind === "pause" ? "Wstrzymane" : info.stage)}</span>`;
+      } else if (info.kind === "done") {
+        facts.innerHTML = `<div class="idle-title">Wydruk gotowy</div>
+          <div class="task">${escapeHtml(info.task)}</div><div class="meta">Zdejmij model ze sto\u0142u</div>`;
+      } else if (info.kind === "bad") {
+        facts.innerHTML = `<div class="idle-title">Druk przerwany</div><div class="task">${escapeHtml(info.task)}</div>`;
+      } else {
+        const last = info.task ? `<div class="meta">Ostatnio: <b>${escapeHtml(info.task)}</b></div>` : "";
+        facts.innerHTML = `<div class="idle-title">${info.kind === "off" ? escapeHtml(info.label) : "Gotowa do druku"}</div>${last}`;
+      }
+      const lay = $(".layers");
+      const hasLayers = info.busy && info.layers > 0 && info.layer !== null;
+      lay.hidden = !hasLayers;
+      if (hasLayers) {
+        const n3 = Math.min(40, info.layers);
+        const done = Math.floor(info.layer / info.layers * n3);
+        $(".ticks").innerHTML = Array.from({ length: n3 }, (_, i) => `<i class="${i < done ? "on" : i === done && info.kind === "run" ? "now" : ""}"></i>`).join("");
+        $(".ln").textContent = `Warstwa ${info.layer} z ${info.layers}`;
+        $(".lp").textContent = info.speed ? `Pr\u0119dko\u015B\u0107: ${SPEEDS[info.speed] || words(info.speed)}` : "";
+      }
+      const err = $(".err");
+      err.hidden = !info.error;
+      err.querySelector("span").textContent = info.errorText || "Drukarka zg\u0142asza b\u0142\u0105d: sprawd\u017A j\u0105 w aplikacji Bambu Handy.";
+      const temp = (sel, cur, target) => {
+        const el = $(sel);
+        const hot = target !== null && target > 0;
+        el.classList.toggle("hot", hot);
+        el.querySelector("b").innerHTML = cur === null ? "\u2013" : `${Math.round(cur)}\xB0${hot ? `<span> / ${Math.round(target)}\xB0</span>` : ""}`;
+        const fill = hot && cur !== null ? Math.min(100, cur / target * 100) : cur !== null ? Math.min(100, cur / 120 * 100) : 0;
+        el.querySelector(".tb i").style.width = `${fill}%`;
+        el.hidden = cur === null && target === null;
+      };
+      temp(".noz", info.nozzle, info.nozzleTarget);
+      temp(".bed", info.bed, info.bedTarget);
+      const sp = $(".spools");
+      sp.hidden = !trays.length;
+      sp.innerHTML = trays.map((t, i) => `<div class="sp ${t.active ? "active" : ""} ${t.empty ? "empty" : ""}" data-i="${i}" style="--c:${escapeHtml(t.color || "#888")}"
+          role="button" tabindex="0" title="${escapeHtml([t.name, t.type].filter(Boolean).join(" \xB7 ") || "Pusto")}">
+          <span class="reel"></span><b>${escapeHtml(t.empty ? "Pusto" : t.type || "\u2014")}</b><small>${t.external ? "zewn." : t.remain !== null ? `${t.remain}%` : `#${i + 1}`}</small></div>`).join("");
+      sp.querySelectorAll(".sp").forEach((el) => el.addEventListener("click", () => moreInfo(this, trays[Number(el.dataset.i)].id)));
+      const ctl = $(".ctl");
+      ctl.hidden = !info.busy && !info.speeds.length;
+      const pr = $(".pr");
+      pr.hidden = !info.busy || !(info.kind === "pause" ? p.resume : p.pause);
+      pr.querySelector("ha-icon").setAttribute("icon", info.kind === "pause" ? "mdi:play" : "mdi:pause");
+      pr.querySelector("span").textContent = info.kind === "pause" ? "Wzn\xF3w" : "Pauza";
+      $(".stop").hidden = !info.busy || !p.stop;
+      const speed = $(".speed");
+      speed.hidden = !info.busy || !info.speeds.length;
+      speed.innerHTML = info.speeds.map((o) => `<button class="${o === info.speed ? "on" : ""}" data-o="${escapeHtml(o)}">${escapeHtml(SPEEDS[o] || words(o))}</button>`).join("");
+      speed.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => this.call("select", "select_option", { option: b.dataset.o }, { entity_id: p.speed })));
+    }
+  }
+  customElements.define("home-printer-card", HomePrinterCard);
+  window.customCards = window.customCards || [];
+  window.customCards.push({ type: "home-printer-card", name: "Home \u2013 drukarka 3D", description: "Bambu Lab (A1 mini i inne): post\u0119p z podgl\u0105dem modelu, temperatury, filamenty, pauza, pr\u0119dko\u015B\u0107, \u015Bwiat\u0142o i kamera" });
+}
+
 // www/floorplan/modules/light.js
 init_registry();
 init_plan_render();
@@ -6439,7 +7043,7 @@ var lightModule = {
   }
 };
 registerModule("light", lightModule);
-var STYLE13 = `
+var STYLE15 = `
   :host { display:block; color: var(--primary-text-color, #e6e9ee); }
   .head { display:flex; align-items:center; gap:12px; margin-right:36px; }
   .head h2 { flex:1; margin:0; font-size:1rem; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -6507,7 +7111,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-light-p
       };
       const multi = this._ids.length > 1;
       const name = multi ? `Zaznaczone \u015Bwiat\u0142a (${this._ids.length})` : this.conf.name || st && st.attributes.friendly_name || this.conf.entity;
-      this.shadowRoot.innerHTML = `<style>${STYLE13}</style>
+      this.shadowRoot.innerHTML = `<style>${STYLE15}</style>
         <div class="head"><h2>${escapeHtml(name)}<div class="sub"></div></h2><button class="power" aria-label="W\u0142\u0105cz / wy\u0142\u0105cz"></button></div>
         ${caps.brightness ? `<div class="row"><div class="label"><span>Jasno\u015B\u0107</span><span class="bri-val"></span></div>
           <input class="bri" type="range" min="1" max="100" step="1" aria-label="Jasno\u015B\u0107"></div>` : ""}
@@ -6694,7 +7298,7 @@ var climateModule = {
   }
 };
 registerModule("climate", climateModule);
-var STYLE14 = BASE_STYLE + HERO_STYLE + `
+var STYLE16 = BASE_STYLE + HERO_STYLE + `
   :host { --accent: rgb(255,120,60); }
   .temps { display:flex; align-items:center; justify-content:space-between; margin-top:14px; gap:10px; }
   .cur { font-size:.8rem; opacity:.7; }
@@ -6735,7 +7339,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-climate
       this.toggleAttribute("data-off", info.mode === "off");
       const name = this.conf.name || st && st.attributes.friendly_name || this.conf.entity;
       if (info.ac) this._renderAc(st, info, shown, name);
-      else this.shadowRoot.innerHTML = `<style>${STYLE14}</style>
+      else this.shadowRoot.innerHTML = `<style>${STYLE16}</style>
         <div class="head"><h2>${escapeHtml(name)}
           <div class="sub action ${info.heating ? "heating" : ""}">${info.heating ? "\u{1F525} Grzeje" : info.mode === "off" ? "Wy\u0142\u0105czony" : "Nie grzeje"}</div></h2>
           <button class="power ${info.mode !== "off" && info.mode !== "unavailable" ? "on" : ""}" aria-label="W\u0142\u0105cz / wy\u0142\u0105cz"></button></div>
@@ -6796,7 +7400,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-climate
         info.humidity !== null ? { icon: "mdi:water-percent", name: "Wilgotno\u015B\u0107", value: `${Math.round(info.humidity)}%` } : null
       ];
       const chips = (list, attr, current, label, names, icons) => list.length ? `<div class="label">${label}</div><div class="chips">${list.map((m) => `<button data-${attr}="${escapeHtml(m)}" class="${on && m === current ? "on" : ""}">${icons && icons[m] ? `<ha-icon icon="${icons[m]}"></ha-icon>` : ""}${escapeHtml(names(m))}</button>`).join("")}</div>` : "";
-      this.shadowRoot.innerHTML = `<style>${STYLE14}</style>
+      this.shadowRoot.innerHTML = `<style>${STYLE16}</style>
         <div class="head"><h2>${escapeHtml(name)}<div class="sub action ac">${escapeHtml(sub)}</div></h2>
           <button class="power ${on ? "on" : ""}" aria-label="W\u0142\u0105cz / wy\u0142\u0105cz"></button></div>
         ${heroHtml(ring, facts)}
@@ -6921,7 +7525,7 @@ var humidifierModule = {
 };
 registerModule("fan", fanModule);
 registerModule("humidifier", humidifierModule);
-var STYLE15 = BASE_STYLE + SIBLING_STYLE + HERO_STYLE + `
+var STYLE17 = BASE_STYLE + SIBLING_STYLE + HERO_STYLE + `
   .speed { display:flex; align-items:center; gap:10px; }
   .speed input { flex:1; accent-color: var(--primary-color, #4fa3ff); margin:0; }
   .speed .pct { width:38px; text-align:right; font-size:.8rem; opacity:.7; }
@@ -6997,7 +7601,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-fan-pop
         purifier && info.percentage !== null && info.speed ? { icon: "mdi:fan", name: "Pr\u0119dko\u015B\u0107", value: `${info.percentage}%` } : null,
         filter ? { icon: "mdi:air-filter", name: "Filtr", value: `${Math.round(Number(filter.value))}%`, warn: Number(filter.value) < 10 } : null
       ];
-      this.shadowRoot.innerHTML = `<style>${STYLE15}</style>
+      this.shadowRoot.innerHTML = `<style>${STYLE17}</style>
         ${this._head(name, sub, info.on)}
         ${heroHtml(ring, facts)}
         ${info.presets.length ? `<div class="label">Tryb</div><div class="chips">${info.presets.map((p) => `<button data-preset="${escapeHtml(p)}" class="${info.on && p === info.preset ? "on" : ""}">${escapeHtml(modeName(p))}</button>`).join("")}</div>` : ""}
@@ -7058,7 +7662,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-humidif
         info.mode ? { icon: "mdi:tune-variant", name: "Tryb", value: modeName(info.mode) } : null,
         waterV === null ? null : { icon: "mdi:cup-water", name: "Woda", value: `${Math.round(waterV)}%`, warn: waterV < 15 }
       ];
-      this.shadowRoot.innerHTML = `<style>${STYLE15}</style>
+      this.shadowRoot.innerHTML = `<style>${STYLE17}</style>
         ${this._head(name, sub, info.on)}
         ${heroHtml(ring, facts)}
         <div class="temps">
@@ -7149,8 +7753,8 @@ function programName(option) {
   const raw = String(option || "");
   const key = raw.replace(/^.*program[._]/i, "").toLowerCase().replace(/[^a-z0-9]/g, "");
   if (PROGRAMS[key]) return PROGRAMS[key];
-  const words = raw.replace(/^.*program[._]/i, "").split(/[._\s]+/).filter(Boolean);
-  const t = words.join(" ").replace(/([a-z])(\d)/gi, "$1 $2");
+  const words2 = raw.replace(/^.*program[._]/i, "").split(/[._\s]+/).filter(Boolean);
+  const t = words2.join(" ").replace(/([a-z])(\d)/gi, "$1 $2");
   return t ? t.charAt(0).toUpperCase() + t.slice(1) : raw;
 }
 var find = (list, re) => list.find((x) => re.test(x.id)) || null;
@@ -7246,7 +7850,7 @@ var applianceModule = {
 };
 registerModule("appliance", applianceModule);
 registerModule("dishwasher", applianceModule);
-var STYLE16 = BASE_STYLE + SIBLING_STYLE + HERO_STYLE + `
+var STYLE18 = BASE_STYLE + SIBLING_STYLE + HERO_STYLE + `
   .note { font-size:.75rem; opacity:.6; margin-top:6px; }
   .chips button.on { background: var(--primary-color, #4fa3ff); }
 `;
@@ -7313,7 +7917,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-applian
         switches: i.sib.switches.filter((x) => !i.power || x.id !== i.power.id),
         selects: i.sib.selects.filter((x) => x.id !== i.selectId)
       };
-      this.shadowRoot.innerHTML = `<style>${STYLE16}</style>
+      this.shadowRoot.innerHTML = `<style>${STYLE18}</style>
         <div class="head"><h2>${escapeHtml(name)}<div class="sub">${escapeHtml(i.label)}</div></h2>
           ${i.power ? `<button class="power main ${i.power.on ? "on" : ""}" aria-label="Zasilanie"></button>` : ""}</div>
         ${heroHtml(ring, facts)}
@@ -7328,119 +7932,6 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-applian
       bindSiblings(root, (d, s, data) => this._call(d, s, data));
     }
   });
-}
-
-// www/floorplan/modules/camera.js
-init_registry();
-init_plan_render();
-init_popup_style();
-var cameraModule = {
-  badge(stateObj, conf) {
-    if (!stateObj) return { icon: "mdi:help", active: false, pulse: false, unavailable: true };
-    return {
-      icon: conf.icon || "mdi:cctv",
-      active: ["recording", "streaming"].includes(stateObj.state),
-      pulse: false,
-      unavailable: stateObj.state === "unavailable"
-    };
-  },
-  tap(ctx) {
-    const el = document.createElement("floorplan-camera-popup");
-    el.conf = ctx.conf;
-    el.card = ctx.card;
-    el.hass = ctx.hass;
-    ctx.card.openPopup(el, ctx.anchor);
-  }
-};
-registerModule("camera", cameraModule);
-function streamUrl(stateObj) {
-  const token = stateObj && stateObj.attributes.access_token;
-  return token ? `/api/camera_proxy_stream/${stateObj.entity_id}?token=${encodeURIComponent(token)}` : null;
-}
-function snapshotUrl(stateObj, now = Date.now()) {
-  const pic = stateObj && stateObj.attributes.entity_picture;
-  if (!pic) return null;
-  return `${pic}${pic.includes("?") ? "&" : "?"}t=${now}`;
-}
-var STYLE17 = BASE_STYLE + `
-  .view { position:relative; margin-top:12px; border-radius:14px; overflow:hidden; background:#000; aspect-ratio:16/9; }
-  .view > * { display:block; width:100%; height:100%; object-fit:contain; }
-  .view .msg { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:.85rem; opacity:.7; }
-  .actions { display:flex; justify-content:flex-end; margin-top:10px; }
-  .actions button { font:inherit; font-size:.8rem; color:inherit; border:0; cursor:pointer; border-radius:14px; padding:7px 12px;
-                    background: rgba(255,255,255,.08); }
-  .actions button:hover { background: rgba(255,255,255,.14); }
-`;
-if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-camera-popup")) {
-  class FloorplanCameraPopup extends HTMLElement {
-    constructor() {
-      super();
-      this.attachShadow({ mode: "open" });
-      this.wide = true;
-    }
-    set hass(hass) {
-      this._hass = hass;
-      const st = hass.states[this.conf.entity];
-      if (!this._built) this._build(st);
-      this._st = st;
-    }
-    _build(st) {
-      this._built = true;
-      const name = this.conf.name || st && st.attributes.friendly_name || this.conf.entity;
-      const state = !st ? "niedost\u0119pna" : { recording: "Nagrywa", streaming: "Na \u017Cywo", idle: "Gotowa", unavailable: "Niedost\u0119pna" }[st.state] || st.state;
-      this.shadowRoot.innerHTML = `<style>${STYLE17}</style>
-        <div class="head"><h2>${escapeHtml(name)}<div class="sub">${escapeHtml(state)}</div></h2></div>
-        <div class="view"></div>
-        <div class="actions"><button class="more">Szczeg\xF3\u0142y i nagrania</button></div>`;
-      this.shadowRoot.querySelector(".more").addEventListener("click", () => {
-        if (this.card && this.card.fireMoreInfo) this.card.fireMoreInfo(this.conf.entity);
-      });
-      const view = this.shadowRoot.querySelector(".view");
-      if (!st || st.state === "unavailable") {
-        view.innerHTML = '<div class="msg">Kamera jest niedost\u0119pna</div>';
-        return;
-      }
-      const img = document.createElement("img");
-      img.alt = name;
-      const snap = () => {
-        const url = snapshotUrl(this._hass.states[this.conf.entity]);
-        if (url) img.src = url;
-      };
-      const live = streamUrl(st);
-      let mode = "snap";
-      let triedLive = false;
-      const poll = () => {
-        if (!this._timer) this._timer = setInterval(snap, 2e3);
-      };
-      img.addEventListener("load", () => {
-        if (mode !== "snap" || triedLive || !live || this._timer) return;
-        triedLive = true;
-        mode = "live";
-        img.src = live;
-      });
-      img.addEventListener("error", () => {
-        if (mode === "live") {
-          mode = "snap";
-          snap();
-        }
-        poll();
-      });
-      if (!snapshotUrl(st) && !live) {
-        view.innerHTML = '<div class="msg">Kamera nie podaje obrazu</div>';
-        return;
-      }
-      snap();
-      if (!live) poll();
-      view.appendChild(img);
-    }
-    disconnectedCallback() {
-      clearInterval(this._timer);
-      this._timer = null;
-      const img = this.shadowRoot.querySelector(".view img");
-      if (img) img.removeAttribute("src");
-    }
-  }
-  customElements.define("floorplan-camera-popup", FloorplanCameraPopup);
 }
 
 // www/floorplan/floorplan-card.js

@@ -100,6 +100,13 @@
         { entity: 'light.lampa', subtitle: 'Gniazdko' }, 'light.led_lustro'] }, 'span3');
       add('home-device-card', { entity: 'vacuum.robot', name: 'Odkurzacz' });
       add('home-device-card', { entity: 'sensor.zmywarka_operation_state', name: 'Zmywarka' });
+      add('home-printer-card', { entity: 'sensor.a1mini_0309ca_print_status', name: 'A1 mini' });
+    }
+    // ?printer=running|pause|idle|done: the 3D printer card alone.
+    if (new URLSearchParams(location.search).get('printer')) {
+      page.innerHTML = '';
+      page.style.gridTemplateColumns = `minmax(0, ${new URLSearchParams(location.search).get('w') || 420}px)`;
+      add('home-printer-card', { entity: 'sensor.a1mini_0309ca_print_status', name: 'A1 mini' });
     }
   </script>
 </body>
