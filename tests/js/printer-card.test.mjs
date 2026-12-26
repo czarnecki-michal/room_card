@@ -54,3 +54,14 @@ test('printer: info while printing; times', () => {
   const off = printerInfo({ states: {} }, {});
   assert.equal(off.kind, 'off');
 });
+
+test('printer: the little printer climbs with the print', async () => {
+  const { miniGeometry } = await import('../../www/floorplan/home/printer-card.js');
+  const a = miniGeometry(10, 'run');
+  const b = miniGeometry(90, 'run');
+  assert.ok(b.h > a.h && b.gantry < a.gantry);
+  assert.equal(a.moving, true);
+  assert.equal(miniGeometry(50, 'idle').h, 0);
+  assert.equal(miniGeometry(100, 'done').h, 30);
+  assert.equal(miniGeometry(50, 'pause').moving, false);
+});

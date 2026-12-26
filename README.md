@@ -187,7 +187,7 @@ półprzezroczyste kafelki i jeden akcent (kolor motywu) dla tego, co działa.
 | `custom:home-device-card` | pełne sterowanie urządzeniem (zmywarka, odkurzacz, grzejnik, klima, oczyszczacz, nawilżacz) |
 | `custom:home-header-card` | powitanie, zegar i chipy wszystkiego, co teraz działa |
 | `custom:home-dock-card` | pływający pasek na dole ekranu: `items` z `name`, `icon`, `path` (ścieżka widoku); `more`: widoki w menu „Więcej”; `hide_header: true` ukrywa górny pasek zakładek HA (wraca w trybie edycji; edycja i menu HA są w „Więcej”) |
-| `custom:home-printer-card` | drukarka 3D Bambu Lab (A1 mini, A1, P1, X1) z integracji ha-bambulab: postęp w pierścieniu z podglądem modelu, czas do końca, warstwy, dysza i stół, szpule AMS w ich kolorach, pauza/wznów, stop (z potwierdzeniem), prędkość, światło i kamera (przykład niżej) |
+| `custom:home-printer-card` | drukarka 3D Bambu Lab (A1 mini, A1, P1, X1) z integracji ha-bambulab: postęp w pierścieniu z małą drukarką, na której rośnie wydruk w kolorze filamentu (i miniaturką modelu przy nazwie), czas do końca, warstwy, dysza i stół, szpule AMS w ich kolorach, pauza/wznów, stop (z potwierdzeniem), prędkość, światło i kamera (przykład niżej) |
 | `custom:home-alerts-card` | pasek „co wymaga uwagi”: chip dla każdego alertu, którego warunek jest spełniony; gdy żaden nie jest, karta znika (przykład niżej) |
 | `custom:home-tabs-card` | przełącznik na górze i wybrana karta pod nim, np. jeden pilot dla kilku TV: `tabs` z `name`, `icon`, `card` |
 

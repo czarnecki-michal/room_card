@@ -409,7 +409,7 @@ var init_registry = __esm({
 var CARD_VERSION;
 var init_version = __esm({
   "www/floorplan/version.js"() {
-    CARD_VERSION = "0.31.0";
+    CARD_VERSION = "0.31.1";
   }
 });
 
@@ -6626,6 +6626,29 @@ function printerInfo(hass, parts, now = Date.now()) {
     errorText: errorSt && errorSt.state === "on" ? errorSt.attributes.Error || errorSt.attributes["1-Error"] || errorSt.attributes.error || "" : ""
   };
 }
+var PRINTER_SVG = `<svg class="mini" viewBox="0 0 100 100" aria-hidden="true">
+  <rect class="pf" x="21" y="77" width="58" height="7" rx="3"/>
+  <rect class="pf dim" x="25" y="84" width="6" height="2.5" rx="1"/><rect class="pf dim" x="69" y="84" width="6" height="2.5" rx="1"/>
+  <rect class="pb" x="33" y="71.5" width="42" height="4" rx="1.6"/>
+  <rect class="po" x="47" y="71.5" width="14" height="0" rx="1.4"/>
+  <rect class="pf" x="22" y="24" width="7" height="54" rx="2.2"/>
+  <g class="spool"><circle class="sp-c" cx="33" cy="19" r="8.5"/><circle class="sp-h" cx="33" cy="19" r="3"/></g>
+  <g class="gantry">
+    <rect class="pf" x="24" y="0" width="54" height="3.6" rx="1.8"/>
+    <g class="head"><rect class="ph" x="49" y="-4" width="10" height="11" rx="2.6"/><rect class="pfan" x="51" y="-1" width="6" height="2" rx="1"/>
+      <path class="pn" d="M52.2 7 h3.6 l-1 2.4 h-1.6 z"/></g>
+  </g>
+</svg>`;
+function miniGeometry(pct, kind) {
+  const bedTop = 71.5;
+  const maxH = 30;
+  const busy = kind === "run" || kind === "pause";
+  const shown = busy || kind === "done" || kind === "bad";
+  const h = shown ? Math.max(busy ? 1 : 0, Math.min(100, Math.max(0, pct)) / 100 * maxH) : 0;
+  const top = bedTop - h;
+  const gantry = busy ? top - 9.4 : Math.min(30, top - 14);
+  return { h: +h.toFixed(2), y: +top.toFixed(2), gantry: +gantry.toFixed(2), moving: kind === "run" };
+}
 var STYLE14 = BASE + `
   [hidden] { display:none !important; }
   .card { padding:16px 16px 14px; position:relative; overflow:hidden; }
@@ -6650,11 +6673,29 @@ var STYLE14 = BASE + `
 
   .hero { display:flex; align-items:center; gap:16px; margin-top:14px; }
   .ring { position:relative; width:112px; height:112px; flex:none; }
-  .ring svg { position:absolute; inset:0; width:100%; height:100%; transform: rotate(-90deg); overflow:visible; }
+  .ring > svg { position:absolute; inset:0; width:100%; height:100%; transform: rotate(-90deg); overflow:visible; }
   .ring .track { stroke: rgba(127,127,127,.18); }
   .ring .bar { stroke: var(--fil, var(--h-accent)); stroke-linecap:round; transition: stroke-dashoffset .6s ease; filter: drop-shadow(0 0 6px color-mix(in srgb, var(--fil, var(--h-accent)) 55%, transparent)); }
-  .model { position:absolute; inset:12px; border-radius:50%; overflow:hidden; display:flex; align-items:center; justify-content:center;
+  .model { position:absolute; inset:10px; border-radius:50%; overflow:hidden; display:flex; align-items:center; justify-content:center;
            background: radial-gradient(circle at 50% 35%, rgba(127,127,127,.16), rgba(127,127,127,.06)); color: var(--h-muted); }
+  .mini { width:100%; height:100%; overflow:visible; }
+  .mini .pf { fill: color-mix(in srgb, var(--h-text) 62%, transparent); }
+  .mini .pf.dim { opacity:.6; }
+  .mini .pb { fill: color-mix(in srgb, var(--h-text) 38%, transparent); }
+  .mini .ph { fill: color-mix(in srgb, var(--h-text) 85%, transparent); }
+  .mini .pfan { fill: color-mix(in srgb, var(--ha-card-background, var(--card-background-color, #1c1f26)) 70%, transparent); }
+  .mini .pn { fill:#f08a3c; }
+  .mini .po { fill: var(--fil, var(--h-accent)); transition: height .6s ease, y .6s ease; }
+  .mini .sp-c { fill: var(--fil, color-mix(in srgb, var(--h-text) 40%, transparent)); }
+  .mini .sp-h { fill: var(--ha-card-background, var(--card-background-color, #1c1f26)); }
+  .mini .gantry { transition: transform .6s ease; }
+  .mini .head { transform-box: view-box; }
+  :host([data-kind="run"]) .mini .head { animation: sweep 2.6s ease-in-out infinite alternate; }
+  :host([data-kind="run"]) .mini .spool { transform-origin: 33px 19px; animation: spin 6s linear infinite; }
+  :host([data-kind="off"]) .mini { opacity:.45; }
+  @keyframes sweep { from { transform: translateX(-9px); } to { transform: translateX(9px); } }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .thumb { width:22px; height:22px; border-radius:7px; object-fit:cover; vertical-align:-6px; margin-right:6px; background: rgba(127,127,127,.15); }
   .model img { width:86%; height:86%; object-fit:contain; filter: drop-shadow(0 6px 10px rgba(0,0,0,.3)); }
   .model ha-icon { --mdc-icon-size:38px; opacity:.8; }
   .facts { flex:1; min-width:0; }
@@ -6775,7 +6816,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-printer-card
             <div class="ring">
               <svg viewBox="0 0 112 112" aria-hidden="true"><circle class="track" cx="56" cy="56" r="${R2}" fill="none" stroke-width="7"/>
                 <circle class="bar" cx="56" cy="56" r="${R2}" fill="none" stroke-width="7" stroke-dasharray="${C2.toFixed(1)}" stroke-dashoffset="${C2.toFixed(1)}"/></svg>
-              <div class="model"><ha-icon icon="mdi:cube-outline"></ha-icon></div>
+              <div class="model">${PRINTER_SVG}</div>
             </div>
             <div class="facts"></div>
           </div>
@@ -6884,25 +6925,25 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-printer-card
       light.classList.toggle("on", !!info.light);
       light.querySelector("ha-icon").setAttribute("icon", info.light ? "mdi:lightbulb-on" : "mdi:lightbulb-outline");
       $(".camb").hidden = !p.camera;
-      const model = $(".model");
-      const pic = info.cover && (info.busy || info.kind === "done") ? info.cover : null;
-      if (pic !== this._pic) {
-        this._pic = pic;
-        model.innerHTML = pic ? `<img src="${escapeHtml(pic)}" alt="">` : `<ha-icon icon="${info.kind === "off" ? "mdi:printer-3d-off" : "mdi:cube-outline"}"></ha-icon>`;
-      }
       const pct = info.busy || info.kind === "done" ? Math.max(0, Math.min(100, info.progress ?? (info.kind === "done" ? 100 : 0))) : 0;
       $(".bar").setAttribute("stroke-dashoffset", (C2 * (1 - pct / 100)).toFixed(1));
+      const g = miniGeometry(pct, info.kind);
+      const part = $(".mini .po");
+      part.setAttribute("height", g.h);
+      part.setAttribute("y", g.y);
+      $(".mini .gantry").setAttribute("transform", `translate(0 ${g.gantry})`);
+      const pic = info.cover && (info.busy || info.kind === "done") ? `<img class="thumb" src="${escapeHtml(info.cover)}" alt="">` : "";
       const facts = $(".facts");
       if (info.busy) {
         const left = info.remaining !== null && info.remaining > 0 ? `Zosta\u0142o <b>${duration(info.remaining)}</b>` : "";
         const end = info.end ? ` \xB7 koniec <b>${clock(info.end)}</b>` : "";
         facts.innerHTML = `<div class="pct">${Math.round(pct)}<small>%</small></div>
-          <div class="task" title="${escapeHtml(info.task)}">${escapeHtml(info.task || "Wydruk")}</div>
+          <div class="task" title="${escapeHtml(info.task)}">${pic}${escapeHtml(info.task || "Wydruk")}</div>
           <div class="meta">${left}${end}</div>
           <span class="stage">${escapeHtml(info.kind === "pause" ? "Wstrzymane" : info.stage)}</span>`;
       } else if (info.kind === "done") {
         facts.innerHTML = `<div class="idle-title">Wydruk gotowy</div>
-          <div class="task">${escapeHtml(info.task)}</div><div class="meta">Zdejmij model ze sto\u0142u</div>`;
+          <div class="task">${pic}${escapeHtml(info.task)}</div><div class="meta">Zdejmij model ze sto\u0142u</div>`;
       } else if (info.kind === "bad") {
         facts.innerHTML = `<div class="idle-title">Druk przerwany</div><div class="task">${escapeHtml(info.task)}</div>`;
       } else {
