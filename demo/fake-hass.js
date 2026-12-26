@@ -113,6 +113,37 @@ Object.assign(states, {
   'light.led_lustro': { entity_id: 'light.led_lustro', state: 'off', attributes: { friendly_name: 'LED lustro', supported_color_modes: ['brightness'] } },
   'media_player.tv': { entity_id: 'media_player.tv', state: 'on', attributes: { friendly_name: 'TV salon', app_name: 'Netflix' } },
   'sensor.salon_temperatura': { entity_id: 'sensor.salon_temperatura', state: '21.4', attributes: { unit_of_measurement: '°C', device_class: 'temperature' } },
+  // Bambu Lab A1 mini (ha-bambulab); ?printer=pause|idle|done for the other states.
+  ...(() => {
+    const P = 'a1mini_0309ca';
+    const mode = params.get('printer') || 'running';
+    const run = mode === 'running' || mode === 'pause';
+    const e = (id, state, attributes = {}) => ({ [id]: { entity_id: id, state, attributes } });
+    return {
+      ...e(`sensor.${P}_print_status`, mode, { friendly_name: 'A1 mini Stan druku' }),
+      ...e(`sensor.${P}_current_stage`, run ? 'printing' : 'idle'),
+      ...e(`sensor.${P}_print_progress`, run ? '64' : mode === 'done' ? '100' : '0', { unit_of_measurement: '%' }),
+      ...e(`sensor.${P}_remaining_time`, run ? '47' : '0', { unit_of_measurement: 'min' }),
+      ...e(`sensor.${P}_task_name`, 'Uchwyt na słuchawki v2'),
+      ...e(`sensor.${P}_current_layer`, run ? '142' : '0'),
+      ...e(`sensor.${P}_total_layer_count`, run ? '221' : '0'),
+      ...e(`sensor.${P}_nozzle_temperature`, run ? '219.6' : '31', { unit_of_measurement: '°C' }),
+      ...e(`sensor.${P}_target_nozzle_temperature`, run ? '220' : '0', { unit_of_measurement: '°C' }),
+      ...e(`sensor.${P}_bed_temperature`, run ? '64.8' : '27', { unit_of_measurement: '°C' }),
+      ...e(`sensor.${P}_target_bed_temperature`, run ? '65' : '0', { unit_of_measurement: '°C' }),
+      ...e(`select.${P}_printing_speed`, 'standard', { options: ['silent', 'standard', 'sport', 'ludicrous'] }),
+      ...e(`light.${P}_chamber_light`, 'on', { friendly_name: 'A1 mini Światło' }),
+      ...e(`camera.${P}_camera`, 'streaming', { friendly_name: 'A1 mini Kamera', entity_picture: '../themes/tlo-mgla-ciemne.jpg', access_token: 'demo' }),
+      ...e(`button.${P}_pause_printing`, 'unknown'),
+      ...e(`button.${P}_resume_printing`, 'unknown'),
+      ...e(`button.${P}_stop_printing`, 'unknown'),
+      ...e(`binary_sensor.${P}_hms_errors`, 'off'),
+      ...e(`sensor.${P}_ams_1_tray_1`, 'PLA Basic', { color: '#F2F2F2FF', type: 'PLA', name: 'Bambu PLA Basic', remain: 72, active: false }),
+      ...e(`sensor.${P}_ams_1_tray_2`, 'PLA Matte', { color: '#E86A4AFF', type: 'PLA', name: 'Bambu PLA Matte', remain: 41, active: run }),
+      ...e(`sensor.${P}_ams_1_tray_3`, 'PETG', { color: '#2E3A59FF', type: 'PETG', name: 'Bambu PETG HF', remain: 88, active: false }),
+      ...e(`sensor.${P}_ams_1_tray_4`, 'Empty', { color: '#00000000', type: '', empty: true }),
+    };
+  })(),
   'camera.wejscie': { entity_id: 'camera.wejscie', state: 'streaming', attributes: { friendly_name: 'Wejście', entity_picture: '../themes/tlo-mgla-ciemne.jpg', access_token: 'demo' } },
   'todo.lista_zakupow': { entity_id: 'todo.lista_zakupow', state: '3', attributes: { friendly_name: 'Lista zakupów' } },
   'plant.monstera': { entity_id: 'plant.monstera', state: 'problem', attributes: { friendly_name: 'Monstera', moisture_status: 'Low' } },
