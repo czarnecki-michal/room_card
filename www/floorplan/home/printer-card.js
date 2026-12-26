@@ -1,6 +1,6 @@
 // 3D printer (Bambu Lab A1 / A1 mini / P1 / X1 through the ha-bambulab integration):
-// the model being printed inside a progress ring, time left and layers, nozzle and bed, the
-// filament spools, pause / stop, print speed, the chamber light and the camera.
+// the printer drawn from the front with the print growing on its bed, time left and layers, nozzle
+// and bed, the filament (one external spool, or the AMS trays), pause / stop, print speed, the chamber light and the camera.
 import { BASE, HomeCard, escapeHtml, moreInfo, clock } from './common.js';
 import { snapshotUrl, streamUrl } from '../modules/camera.js';
 
@@ -11,7 +11,7 @@ export const PARTS = {
   progress: ['sensor', ['print_progress']],
   remaining: ['sensor', ['remaining_time']],
   end: ['sensor', ['end_time']],
-  task: ['sensor', ['task_name', 'subtask_name', 'gcode_filename']],
+  task: ['sensor', ['task_name', 'subtask_name', 'gcode_filename', 'gcode_file']],
   layer: ['sensor', ['current_layer']],
   layers: ['sensor', ['total_layer_count', 'total_layers']],
   nozzle: ['sensor', ['nozzle_temperature', 'nozzle_temp']],
@@ -27,11 +27,12 @@ export const PARTS = {
   stop: ['button', ['stop_printing', 'stop']],
   error: ['binary_sensor', ['hms_errors', 'print_error']],
   weight: ['sensor', ['print_weight']],
+  length: ['sensor', ['print_length']],
 };
 
 export const STATUS = {
   idle: ['Wolna', 'idle'], running: ['Drukuje', 'run'], printing: ['Drukuje', 'run'], prepare: ['Przygotowanie', 'run'],
-  slicing: ['Cięcie modelu', 'run'], pause: ['Wstrzymana', 'pause'], paused: ['Wstrzymana', 'pause'],
+  init: ['Przygotowanie', 'run'], slicing: ['Cięcie modelu', 'run'], pause: ['Wstrzymana', 'pause'], paused: ['Wstrzymana', 'pause'],
   finish: ['Gotowe', 'done'], finished: ['Gotowe', 'done'], failed: ['Błąd druku', 'bad'], offline: ['Offline', 'off'],
   unavailable: ['Niedostępna', 'off'], unknown: ['Nieznany stan', 'off'],
 };
@@ -42,6 +43,8 @@ const STAGES = {
   changing_filament: 'Zmiana filamentu', cleaning_nozzle_tip: 'Czyszczenie dyszy', homing_toolhead: 'Bazowanie głowicy',
   checking_extruder_temperature: 'Sprawdzanie temperatury', cooling_chamber: 'Chłodzenie', paused_user: 'Wstrzymane',
   paused_filament_runout: 'Skończył się filament', paused_front_cover_falling: 'Pauza: osłona', paused_nozzle_temperature_malfunction: 'Pauza: temperatura dyszy',
+  filament_loading: 'Ładowanie filamentu', filament_unloading: 'Wysuwanie filamentu', calibrating_motor_noise: 'Kalibracja silników',
+  inspecting_first_layer: 'Kontrola pierwszej warstwy', sweeping_xy_mech_mode: 'Kompensacja drgań', waiting_for_heatbed_temperature: 'Grzanie stołu',
   identifying_build_plate_type: 'Rozpoznawanie płyty', motor_noise_calibration: 'Kalibracja silników', idle: '',
 };
 
@@ -53,52 +56,89 @@ const num = (st) => {
 };
 const words = (s) => String(s || '').replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
 
-// The printer's prefix: from the config, else from its print status sensor (sensor.<prefix>_print_status).
-export function printerPrefix(hass, config) {
-  if (config.prefix) return config.prefix;
-  const id = config.entity || Object.keys((hass && hass.states) || {}).find((e) => /^sensor\..+_print_status$/.test(e));
-  return id ? id.replace(/^\w+\./, '').replace(/_print_status$/, '') : null;
+const STATUS_ID = /^sensor\..+_(print_status|status_druku)$/;
+
+// The print status sensor: from the config, else the first one of the integration. Entity ids follow
+// Home Assistant's language (…_status_druku), so the registry's translation key decides first.
+export function statusEntity(hass, config) {
+  if (config.entity) return config.entity;
+  const states = (hass && hass.states) || {};
+  const reg = (hass && hass.entities) || {};
+  if (config.prefix) return [`sensor.${config.prefix}_print_status`, `sensor.${config.prefix}_status_druku`].find((id) => states[id]);
+  return Object.keys(states).find((id) => reg[id] && reg[id].platform === 'bambu_lab' && reg[id].translation_key === 'print_status')
+    || Object.keys(states).find((id) => STATUS_ID.test(id));
 }
 
-// part -> entity id (or undefined), for the printer with `prefix`.
+export function printerPrefix(hass, config) {
+  if (config.prefix) return config.prefix;
+  const id = statusEntity(hass, config);
+  return id ? id.replace(/^\w+\./, '').replace(/_(print_status|status_druku)$/, '') : null;
+}
+
+// part -> entity id (or undefined): from `entities`, else the same device's entity with that
+// translation key, else by name.
 export function findParts(hass, config) {
   const prefix = printerPrefix(hass, config);
   const states = (hass && hass.states) || {};
   const reg = (hass && hass.entities) || {};
   const over = config.entities || {};
-  const out = { prefix };
-  for (const [part, [domain, suffixes]] of Object.entries(PARTS)) {
-    if (over[part]) { out[part] = over[part]; continue; }
-    let hit = prefix ? suffixes.map((s) => `${domain}.${prefix}_${s}`).find((id) => states[id]) : undefined;
-    if (!hit && prefix) {
-      hit = Object.keys(states).find((id) => id.startsWith(`${domain}.${prefix}_`) && reg[id] && suffixes.includes(reg[id].translation_key));
+  const status = statusEntity(hass, config);
+  const device = (reg[status] && reg[status].device_id) || null;
+  const out = { prefix, device };
+  const ids = Object.keys(states);
+  const find = (domain, keys) => {
+    const mine = ids.filter((id) => id.startsWith(`${domain}.`) && reg[id]
+      && (device ? reg[id].device_id === device : prefix && id.startsWith(`${domain}.${prefix}_`)));
+    for (const k of keys) {
+      const hit = mine.find((id) => reg[id].translation_key === k);
+      if (hit) return hit;
     }
-    out[part] = hit;
-  }
+    return prefix ? keys.map((k) => `${domain}.${prefix}_${k}`).find((id) => states[id]) : undefined;
+  };
+  for (const [part, [domain, keys]] of Object.entries(PARTS)) out[part] = over[part] || find(domain, keys);
+  if (!over.status && status) out.status = status;
+  // Some printers give the camera as a picture only.
+  if (!out.camera) out.camera = find('image', ['p1p_camera', 'camera']);
   return out;
 }
 
-// The spools: AMS (lite) trays in order, then the external spool. Each { id, color, type, name, remain, active, empty }.
-export function spools(hass, config, prefix) {
+// The spools: AMS trays in order, then the external spool. Each { id, color, type, name, remain, active, empty, external }.
+// Without an AMS (or with `ams: false`) that is the external spool alone, and it is the one in use.
+export function spools(hass, config, parts) {
   const states = (hass && hass.states) || {};
-  const ids = config.trays || Object.keys(states)
-    .filter((id) => prefix && id.startsWith(`sensor.${prefix}_`) && (/_tray_\d+$/.test(id) || /external_?spool/.test(id)))
-    .sort((a, b) => (/external/.test(a) - /external/.test(b)) || a.localeCompare(b, 'en', { numeric: true }));
-  return ids.map((id) => states[id]).filter(Boolean).map((st) => {
+  const reg = (hass && hass.entities) || {};
+  const devices = (hass && hass.devices) || {};
+  const { prefix, device } = parts;
+  const keyOf = (id) => reg[id] && reg[id].translation_key;
+  const isExternal = (id) => keyOf(id) === 'external_spool' || /external_?spool/.test(id);
+  const mine = (id) => {
+    const d = reg[id] && reg[id].device_id;
+    if (device && d) return d === device || Boolean(devices[d] && devices[d].via_device_id === device);
+    return Boolean(prefix) && id.startsWith(`sensor.${prefix}_`);
+  };
+  let ids = config.trays || Object.keys(states)
+    .filter((id) => id.startsWith('sensor.') && (keyOf(id) === 'tray' || /_tray_\d+$/.test(id) || isExternal(id)) && mine(id))
+    .sort((a, b) => (isExternal(a) - isExternal(b)) || a.localeCompare(b, 'en', { numeric: true }));
+  if (config.ams === false) ids = ids.filter(isExternal);
+  const list = ids.map((id) => states[id]).filter(Boolean).map((st) => {
     const a = st.attributes;
-    const color = typeof a.color === 'string' && /^#?[0-9a-f]{6}/i.test(a.color) ? `#${a.color.replace('#', '').slice(0, 6)}` : null;
-    const empty = a.empty === true || (!a.type && !color) || st.state === 'empty';
+    const m = typeof a.color === 'string' && /^#?([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(a.color);
+    const color = m && m[2] !== '00' ? `#${m[1]}` : null;
+    const type = a.type && a.type !== 'Empty' ? a.type : '';
+    const empty = a.empty === true || (!type && !color) || st.state === 'empty';
     return {
       id: st.entity_id,
       color,
-      type: a.type || (empty ? '' : String(st.state)),
+      type: type || (empty ? '' : String(st.state)),
       name: a.name || a.filament_name || '',
       remain: typeof a.remain === 'number' && a.remain >= 0 ? a.remain : null,
       active: a.active === true || a.in_use === true,
       empty,
-      external: /external/.test(st.entity_id),
+      external: isExternal(st.entity_id),
     };
   });
+  if (list.length === 1 && list[0].external) list[0].active = !list[0].empty;
+  return list;
 }
 
 // Minutes from the remaining time sensor (its unit may be h, min or s).
@@ -148,37 +188,67 @@ export function printerInfo(hass, parts, now = Date.now()) {
     speeds: speedSt ? speedSt.attributes.options || [] : [],
     light: s('light') ? s('light').state === 'on' : null,
     cover: s('cover') ? s('cover').attributes.entity_picture || null : null,
+    weight: num(s('weight')),
+    length: num(s('length')),
     error: errorSt ? errorSt.state === 'on' : false,
     errorText: errorSt && errorSt.state === 'on' ? (errorSt.attributes.Error || errorSt.attributes['1-Error'] || errorSt.attributes.error || '') : '',
   };
 }
 
-// The little printer in the ring (an open-frame bed slinger with the spool on top): the gantry
-// climbs as the print grows, the part on the bed is drawn in the filament's colour.
-export const PRINTER_SVG = `<svg class="mini" viewBox="0 0 100 100" aria-hidden="true">
-  <rect class="pf" x="21" y="77" width="58" height="7" rx="3"/>
-  <rect class="pf dim" x="25" y="84" width="6" height="2.5" rx="1"/><rect class="pf dim" x="69" y="84" width="6" height="2.5" rx="1"/>
-  <rect class="pb" x="33" y="71.5" width="42" height="4" rx="1.6"/>
-  <rect class="po" x="47" y="71.5" width="14" height="0" rx="1.4"/>
-  <rect class="pf" x="22" y="24" width="7" height="54" rx="2.2"/>
-  <g class="spool"><circle class="sp-c" cx="33" cy="19" r="8.5"/><circle class="sp-h" cx="33" cy="19" r="3"/></g>
+// The printer from the front, in the proportions of an A1 mini: the column on the right, the arm
+// reaching left from its drive box, the bed on a low base with the screen in its corner, the spool
+// hung on the column. The arm climbs with the print, which fills in from the bed up.
+const PART = 'M136 357 C124 330 122 312 138 292 C146 281 145 268 138 254 L178 254 C171 268 170 281 178 292 C194 312 192 330 180 357 Z';
+export const PRINTER_SVG = `<svg class="mini" viewBox="0 0 388 451" aria-hidden="true">
+  <defs>
+    <linearGradient id="g-body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fbfbfc"/><stop offset="1" stop-color="#d3d6db"/></linearGradient>
+    <linearGradient id="g-col" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#9da1a8"/><stop offset=".16" stop-color="#c9ccd1"/><stop offset=".8" stop-color="#dfe1e5"/><stop offset="1" stop-color="#a9adb4"/></linearGradient>
+    <linearGradient id="g-arm" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#eceef0"/><stop offset=".5" stop-color="#c3c7cc"/><stop offset="1" stop-color="#a4a8af"/></linearGradient>
+    <pattern id="g-lay" width="8" height="5" patternUnits="userSpaceOnUse"><rect width="8" height="1.2" fill="#000" opacity=".16"/></pattern>
+    <clipPath id="g-cut"><rect class="cut" x="100" y="357" width="120" height="0"/></clipPath>
+  </defs>
+  <ellipse cx="222" cy="443" rx="128" ry="6" fill="#000" opacity=".22"/>
+  <g class="spool"><circle class="sp-c" cx="318" cy="222" r="58"/><circle cx="318" cy="222" r="57" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="3"/>
+    <circle cx="318" cy="222" r="44" fill="none" stroke="#000" stroke-opacity=".14" stroke-width="2"/><circle cx="318" cy="222" r="26" fill="#3a3d44"/>
+    <path d="M318 199v46M295 222h46" stroke="#6a6e76" stroke-width="5"/></g>
+  <rect x="262" y="54" width="51" height="340" rx="5" fill="url(#g-col)"/><rect x="262" y="52" width="51" height="13" rx="5" fill="#5d6067"/>
+  <path d="M277 68V388M299 68V388" stroke="#8d9198" stroke-width="1.5" opacity=".55"/>
+  <g fill="#8a8e95"><circle cx="288" cy="190" r="3"/><circle cx="288" cy="232" r="3"/><circle cx="288" cy="274" r="3"/><circle cx="288" cy="316" r="3"/></g>
+  <path d="M232 372h7v26h-7z" fill="#4a4d54"/>
+  <path d="M118 437V405q0-10 10-10h10l3-14q1-7 8-7h38q7 0 8 7l3 14h54v42q0 2-2 2H120q-2 0-2-2z" fill="url(#g-body)"/>
+  <rect x="248" y="386" width="80" height="53" rx="6" fill="url(#g-body)"/><rect x="253" y="391" width="70" height="40" rx="3.5" fill="#0c0d10"/>
+  <text class="scr" x="288" y="419" text-anchor="middle"></text>
+  <rect x="122" y="364" width="98" height="11" rx="3" fill="#33363c"/>
+  <rect class="plate" x="60" y="357" width="197" height="7.5" rx="2.5"/>
+  <path class="ghost" d="${PART}"/>
+  <g clip-path="url(#g-cut)"><path class="po" d="${PART}"/><path d="${PART}" fill="url(#g-lay)"/></g>
   <g class="gantry">
-    <rect class="pf" x="24" y="0" width="54" height="3.6" rx="1.8"/>
-    <g class="head"><rect class="ph" x="49" y="-4" width="10" height="11" rx="2.6"/><rect class="pfan" x="51" y="-1" width="6" height="2" rx="1"/>
-      <path class="pn" d="M52.2 7 h3.6 l-1 2.4 h-1.6 z"/></g>
+    <path d="M6 143h13v28h38v21H11q-5 0-5-5z" fill="#6d7178"/>
+    <rect x="3" y="117" width="26" height="33" rx="6" fill="#84888f"/>
+    <rect x="22" y="120" width="292" height="26" fill="url(#g-arm)"/><path d="M22 133h292" stroke="#8f939a" stroke-width="1.5" opacity=".6"/>
+    <rect x="306" y="98" width="64" height="61" rx="8" fill="url(#g-body)"/><rect x="370" y="104" width="13" height="20" rx="4" fill="#5d6067"/>
+    <path d="M292 82h27q8 0 8 8v9h-14v-7h-21z" fill="#d9dbdf"/>
+    <g class="head">
+      <rect x="150" y="17" width="16" height="56" rx="3" fill="#c5c8cd"/><rect x="149" y="13" width="18" height="9" rx="3" fill="#5d6067"/>
+      <path d="M130 146h57v18l-9 5h-39l-9-5z" fill="#3c3f45"/>
+      <path d="M133 76q0-9 9-9h37q6 0 8 6l5 13v55q0 9-9 9h-41q-9 0-9-9z" fill="url(#g-body)"/>
+      <circle cx="165" cy="103" r="15.5" fill="#34363b"/><circle cx="165" cy="103" r="6.5" fill="#d8a93c"/>
+      <path d="M150 166h16l-5 8v4h-6v-4z" fill="#c98f2e"/>
+    </g>
   </g>
 </svg>`;
 
-// Where the gantry and the part sit, for `pct` (0–100) and the printer's state.
+// Where the arm and the print's edge sit, for `pct` (0–100) and the printer's state (SVG units).
 export function miniGeometry(pct, kind) {
-  const bedTop = 71.5;
-  const maxH = 30;
+  const bedTop = 357;
+  const maxH = 103;
+  const nozzle = 178;
   const busy = kind === 'run' || kind === 'pause';
   const shown = busy || kind === 'done' || kind === 'bad';
   const h = shown ? Math.max(busy ? 1 : 0, (Math.min(100, Math.max(0, pct)) / 100) * maxH) : 0;
   const top = bedTop - h;
-  // The nozzle tip rests on the part while printing; parked high otherwise.
-  const gantry = busy ? top - 9.4 : Math.min(30, top - 14);
+  // The nozzle tip rests on the print while printing; parked high otherwise.
+  const gantry = busy ? top - nozzle : 12;
   return { h: +h.toFixed(2), y: +top.toFixed(2), gantry: +gantry.toFixed(2), moving: kind === 'run' };
 }
 
@@ -205,32 +275,26 @@ const STYLE = BASE + `
   .ib[hidden] { display:none; }
 
   .hero { display:flex; align-items:center; gap:16px; margin-top:14px; }
-  .ring { position:relative; width:112px; height:112px; flex:none; }
-  .ring > svg { position:absolute; inset:0; width:100%; height:100%; transform: rotate(-90deg); overflow:visible; }
-  .ring .track { stroke: rgba(127,127,127,.18); }
-  .ring .bar { stroke: var(--fil, var(--h-accent)); stroke-linecap:round; transition: stroke-dashoffset .6s ease; filter: drop-shadow(0 0 6px color-mix(in srgb, var(--fil, var(--h-accent)) 55%, transparent)); }
-  .model { position:absolute; inset:10px; border-radius:50%; overflow:hidden; display:flex; align-items:center; justify-content:center;
-           background: radial-gradient(circle at 50% 35%, rgba(127,127,127,.16), rgba(127,127,127,.06)); color: var(--h-muted); }
-  .mini { width:100%; height:100%; overflow:visible; }
-  .mini .pf { fill: color-mix(in srgb, var(--h-text) 62%, transparent); }
-  .mini .pf.dim { opacity:.6; }
-  .mini .pb { fill: color-mix(in srgb, var(--h-text) 38%, transparent); }
-  .mini .ph { fill: color-mix(in srgb, var(--h-text) 85%, transparent); }
-  .mini .pfan { fill: color-mix(in srgb, var(--ha-card-background, var(--card-background-color, #1c1f26)) 70%, transparent); }
-  .mini .pn { fill:#f08a3c; }
-  .mini .po { fill: var(--fil, var(--h-accent)); transition: height .6s ease, y .6s ease; }
-  .mini .sp-c { fill: var(--fil, color-mix(in srgb, var(--h-text) 40%, transparent)); }
-  .mini .sp-h { fill: var(--ha-card-background, var(--card-background-color, #1c1f26)); }
+  .view { flex:0 0 44%; max-width:210px; padding:10px 8px 6px; border-radius:20px; cursor:pointer;
+          background: radial-gradient(circle at 45% 55%, color-mix(in srgb, var(--fil, var(--h-accent)) 16%, transparent), transparent 72%), rgba(127,127,127,.09); }
+  .mini { display:block; width:100%; height:auto; overflow:visible; }
+  .mini .plate { fill:#26282d; stroke:#6b6f77; stroke-width:1; }
+  .mini.hot .plate { stroke:#f08a3c; stroke-width:2; }
+  .mini .po { fill: var(--fil, var(--h-accent)); }
+  .mini .ghost { fill: none; stroke: color-mix(in srgb, var(--h-text) 38%, transparent); stroke-width:2; stroke-dasharray:5 5; display:none; }
+  :host([data-kind="run"]) .mini .ghost, :host([data-kind="pause"]) .mini .ghost { display:inline; }
+  .mini .cut { transition: height .6s ease, y .6s ease; }
+  .mini .sp-c { fill: var(--reel, #8d9199); }
+  .mini .spool.none { display:none; }
+  .mini .scr { font: 600 23px/1 var(--ha-font-family-body, system-ui, sans-serif); fill:#fff; }
   .mini .gantry { transition: transform .6s ease; }
-  .mini .head { transform-box: view-box; }
   :host([data-kind="run"]) .mini .head { animation: sweep 2.6s ease-in-out infinite alternate; }
-  :host([data-kind="run"]) .mini .spool { transform-origin: 33px 19px; animation: spin 6s linear infinite; }
+  :host([data-kind="run"]) .mini .spool { transform-origin: 318px 222px; animation: spin 14s linear infinite; }
   :host([data-kind="off"]) .mini { opacity:.45; }
-  @keyframes sweep { from { transform: translateX(-9px); } to { transform: translateX(9px); } }
+  @keyframes sweep { from { transform: translateX(-24px); } to { transform: translateX(24px); } }
   @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .mini .head, .mini .spool, .pill i, .ticks i { animation:none !important; } }
   .thumb { width:22px; height:22px; border-radius:7px; object-fit:cover; vertical-align:-6px; margin-right:6px; background: rgba(127,127,127,.15); }
-  .model img { width:86%; height:86%; object-fit:contain; filter: drop-shadow(0 6px 10px rgba(0,0,0,.3)); }
-  .model ha-icon { --mdc-icon-size:38px; opacity:.8; }
   .facts { flex:1; min-width:0; }
   .pct { font-size:2.5em; font-weight:300; letter-spacing:-.04em; line-height:1; font-variant-numeric: tabular-nums; }
   .pct small { font-size:.42em; font-weight:500; margin-left:2px; color: var(--h-muted); letter-spacing:0; }
@@ -275,6 +339,16 @@ const STYLE = BASE + `
   .sp small { font-size:.64em; color: var(--h-muted); font-variant-numeric: tabular-nums; }
   .sp.active small { color: var(--h-text); }
 
+  /* one external spool: a row of its own */
+  .sp.one { flex-direction:row; gap:12px; padding:10px 14px 10px 12px; border-color:transparent; background: rgba(127,127,127,.08); }
+  .sp.one .reel { width:36px; height:36px; flex:none; }
+  .sp.one .reel::after { inset:12px; }
+  .sp.one .fn { flex:1; min-width:0; }
+  .sp.one b { display:block; font-size:.9em; }
+  .sp.one small { display:block; font-size:.72em; margin-top:1px; color: var(--h-muted); }
+  .sp.one .use { text-align:right; flex:none; }
+  .sp.one .use b { font-weight:500; font-variant-numeric: tabular-nums; }
+
   .ctl { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; align-items:center; }
   .btn { height:40px; padding:0 16px; border-radius:13px; display:inline-flex; align-items:center; justify-content:center; gap:7px; font-weight:600; font-size:.86em;
          background: rgba(127,127,127,.12); }
@@ -301,7 +375,7 @@ const STYLE = BASE + `
                padding:3px 8px; border-radius:8px; background: rgba(0,0,0,.45); }
 
   @container (max-width: 330px) {
-    .ring { width:92px; height:92px; }
+    .hero { gap:12px; }
     .pct { font-size:2.1em; }
     .speed button { padding:0 6px; }
   }
@@ -309,18 +383,18 @@ const STYLE = BASE + `
 `;
 
 const KIND_COLOR = { run: '#4caf7d', pause: '#f2b544', done: 'var(--h-accent)', bad: '#e05555', off: 'rgba(127,127,127,.7)', idle: 'rgba(127,127,127,.7)' };
-const R = 50;
-const C = 2 * Math.PI * R;
+
+// Very dark or very pale filament would vanish on the card: lean it towards the text colour.
+export function visibleColor(hex) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  const l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return l < 0.16 || l > 0.88 ? `color-mix(in srgb, ${hex} 62%, var(--h-text))` : hex;
+}
 
 if (typeof HTMLElement !== 'undefined' && !customElements.get('home-printer-card')) {
   class HomePrinterCard extends HomeCard {
     static getStubConfig(hass) {
-      const id = Object.keys((hass && hass.states) || {}).find((e) => /^sensor\..+_print_status$/.test(e));
-      return { entity: id || 'sensor.a1mini_print_status', name: 'A1 mini' };
-    }
-
-    validate(config) {
-      if (!config.entity && !config.prefix) throw new Error('Podaj `entity` (sensor.…_print_status) albo `prefix` drukarki');
+      return { entity: statusEntity(hass, {}) || 'sensor.a1mini_print_status', name: 'A1 mini' };
     }
 
     getCardSize() {
@@ -331,14 +405,14 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-printer-card
     _resolve(force) {
       if (!force && this._parts && Date.now() - this._resolvedAt < 60000) return this._parts;
       this._parts = findParts(this._hass, this._config);
-      this._trayIds = spools(this._hass, this._config, this._parts.prefix).map((t) => t.id);
+      this._trayIds = spools(this._hass, this._config, this._parts).map((t) => t.id);
       this._resolvedAt = Date.now();
       return this._parts;
     }
 
     watched() {
       const parts = this._resolve();
-      return [...Object.entries(parts).filter(([k, v]) => k !== 'prefix' && v).map(([, v]) => v), ...this._trayIds];
+      return [...Object.entries(parts).filter(([k, v]) => k !== 'prefix' && k !== 'device' && v).map(([, v]) => v), ...this._trayIds];
     }
 
     render() {
@@ -353,11 +427,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-printer-card
           </div>
           <div class="cam" hidden><img alt="Kamera drukarki"><span class="live">NA ŻYWO</span></div>
           <div class="hero">
-            <div class="ring">
-              <svg viewBox="0 0 112 112" aria-hidden="true"><circle class="track" cx="56" cy="56" r="${R}" fill="none" stroke-width="7"/>
-                <circle class="bar" cx="56" cy="56" r="${R}" fill="none" stroke-width="7" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${C.toFixed(1)}"/></svg>
-              <div class="model">${PRINTER_SVG}</div>
-            </div>
+            <div class="view">${PRINTER_SVG}</div>
             <div class="facts"></div>
           </div>
           <div class="layers" hidden><div class="lt"><span class="ln"></span><span class="lp"></span></div><div class="ticks"></div></div>
@@ -395,9 +465,20 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-printer-card
       });
       $('.noz').addEventListener('click', () => moreInfo(this, this._parts.nozzle));
       $('.bed').addEventListener('click', () => moreInfo(this, this._parts.bed));
-      $('.ring').addEventListener('click', () => moreInfo(this, this._parts.status));
+      $('.view').addEventListener('click', () => moreInfo(this, this._parts.status));
       this._key = null;
       this.update();
+    }
+
+    // No AMS: the spool on the printer, with what this print takes from it.
+    _oneSpool(t, info) {
+      const grams = (info.busy || info.kind === 'done') && info.weight > 0 ? `${info.weight.toLocaleString('pl-PL', { maximumFractionDigits: 1 })} g` : '';
+      const metres = grams && info.length > 0 ? ` · ${info.length.toLocaleString('pl-PL', { maximumFractionDigits: 1 })} m` : '';
+      const title = t.empty ? 'Nie ustawiono filamentu' : t.name || t.type;
+      const sub = t.empty ? 'Wybierz go w Bambu Studio lub Handy' : ['Szpula na drukarce', t.name && !t.name.includes(t.type) ? t.type : ''].filter(Boolean).join(' · ');
+      return `<div class="sp one ${t.empty ? 'empty' : ''}" data-i="0" style="--c:${escapeHtml(t.color || '#888')}" role="button" tabindex="0">
+          <span class="reel"></span><span class="fn"><b>${escapeHtml(title)}</b><small>${escapeHtml(sub)}</small></span>
+          ${grams ? `<span class="use"><b>${grams}${metres}</b><small>na ten wydruk</small></span>` : ''}</div>`;
     }
 
     _toggleCamera() {
@@ -413,7 +494,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-printer-card
       if (!open) { img.removeAttribute('src'); return; }
       const st = this._hass.states[this._parts.camera];
       const snap = () => { const u = snapshotUrl(this._hass.states[this._parts.camera]); if (u) img.src = u; };
-      const live = streamUrl(st);
+      const live = this._parts.camera.startsWith('camera.') ? streamUrl(st) : null;
       let tried = false;
       img.onload = () => { if (!tried && live && !this._camTimer) { tried = true; img.src = live; } };
       img.onerror = () => { snap(); if (!this._camTimer) this._camTimer = setInterval(snap, 2000); };
@@ -434,7 +515,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-printer-card
       if (!root.querySelector('.card')) return;
       const p = this._resolve();
       const info = printerInfo(hass, p);
-      const trays = spools(hass, this._config, p.prefix);
+      const trays = spools(hass, this._config, p);
       const key = JSON.stringify([info, trays, Math.floor(Date.now() / 60000)]);
       if (key === this._key) return;
       this._key = key;
@@ -443,7 +524,8 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-printer-card
       this.dataset.kind = info.kind;
       const card = $('.card');
       const active = trays.find((t) => t.active && t.color);
-      card.style.setProperty('--fil', active ? active.color : '');
+      card.style.setProperty('--fil', active ? visibleColor(active.color) : '');
+      card.style.setProperty('--reel', active ? active.color : '');
       card.style.setProperty('--st', KIND_COLOR[info.kind]);
       $('.pill').style.setProperty('--st', KIND_COLOR[info.kind]);
       $('.st').textContent = info.label;
@@ -455,12 +537,16 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-printer-card
       $('.camb').hidden = !p.camera;
 
       const pct = info.busy || info.kind === 'done' ? Math.max(0, Math.min(100, info.progress ?? (info.kind === 'done' ? 100 : 0))) : 0;
-      $('.bar').setAttribute('stroke-dashoffset', (C * (1 - pct / 100)).toFixed(1));
       const g = miniGeometry(pct, info.kind);
-      const part = $('.mini .po');
-      part.setAttribute('height', g.h);
-      part.setAttribute('y', g.y);
+      const edge = $('.mini .cut');
+      edge.setAttribute('height', g.h);
+      edge.setAttribute('y', g.y);
       $('.mini .gantry').setAttribute('transform', `translate(0 ${g.gantry})`);
+      $('.mini').classList.toggle('hot', info.bedTarget > 0);
+      // An AMS stands beside the printer: only the external spool hangs on the column.
+      const reel = trays.find((t) => t.external && !t.empty);
+      $('.mini .spool').classList.toggle('none', !reel || (trays.length > 1 && !reel.active));
+      $('.mini .scr').textContent = info.kind === 'pause' ? 'II' : info.busy ? `${Math.round(pct)}%` : info.kind === 'done' ? '✓' : info.kind === 'bad' ? '!' : '';
       const pic = info.cover && (info.busy || info.kind === 'done') ? `<img class="thumb" src="${escapeHtml(info.cover)}" alt="">` : '';
 
       const facts = $('.facts');
@@ -511,7 +597,8 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-printer-card
 
       const sp = $('.spools');
       sp.hidden = !trays.length;
-      sp.innerHTML = trays.map((t, i) => `<div class="sp ${t.active ? 'active' : ''} ${t.empty ? 'empty' : ''}" data-i="${i}" style="--c:${escapeHtml(t.color || '#888')}"
+      const one = trays.length === 1 && trays[0].external;
+      sp.innerHTML = one ? this._oneSpool(trays[0], info) : trays.map((t, i) => `<div class="sp ${t.active ? 'active' : ''} ${t.empty ? 'empty' : ''}" data-i="${i}" style="--c:${escapeHtml(t.color || '#888')}"
           role="button" tabindex="0" title="${escapeHtml([t.name, t.type].filter(Boolean).join(' · ') || 'Pusto')}">
           <span class="reel"></span><b>${escapeHtml(t.empty ? 'Pusto' : t.type || '—')}</b><small>${t.external ? 'zewn.' : t.remain !== null ? `${t.remain}%` : `#${i + 1}`}</small></div>`).join('');
       sp.querySelectorAll('.sp').forEach((el) => el.addEventListener('click', () => moreInfo(this, trays[Number(el.dataset.i)].id)));

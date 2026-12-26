@@ -29,6 +29,30 @@ const PLAYLISTS = [
   ['Jazz na kolację', cover('#34d399', '#065f46')],
 ].map(([name, image], i) => ({ media_type: 'playlist', uri: `library://playlist/${i + 1}`, name, image }));
 
+// Proxmox VE (Home Assistant's integration): a node, machines, containers and storages; ?proxmox=1.
+const PVE = (() => {
+  const out = { states: {}, entities: {}, devices: {} };
+  const dev = (id, name, model, vals, via) => {
+    out.devices[id] = { id, name, model, via_device_id: via };
+    for (const [key, [state, unit, dc]] of Object.entries(vals)) {
+      const e = `sensor.${id}_${key}`;
+      out.states[e] = { entity_id: e, state: String(state), attributes: { friendly_name: `${name} ${key}`, unit_of_measurement: unit, device_class: dc } };
+      out.entities[e] = { entity_id: e, device_id: id, platform: 'proxmoxve', translation_key: key === 'uptime' ? undefined : key };
+    }
+  };
+  const guest = (p, id, name, model, on, cpu, mem) => dev(id, name, model, { [`${p}_status`]: [on ? 'running' : 'stopped'], [`${p}_cpu`]: [cpu, '%'], [`${p}_memory_percentage`]: [mem, '%'] }, 'pve');
+  dev('pve', 'pve', 'Node', { node_status: ['online'], node_cpu: [14.2, '%'], node_memory_percentage: [61.8, '%'], node_memory: [19.8, 'GiB'], node_max_memory: [32, 'GiB'],
+    node_disk: [38, 'GiB'], node_max_disk: [94, 'GiB'], uptime: [new Date(Date.now() - 23 * 864e5).toISOString(), undefined, 'uptime'] });
+  guest('vm', 'haos', 'haos', 'VM', true, 7.1, 54);
+  guest('vm', 'win11', 'windows-11', 'VM', false, 0, 0);
+  guest('container', 'ct_ma', 'music-assistant', 'Container', true, 3.4, 41);
+  guest('container', 'ct_adguard', 'adguard', 'Container', true, 0.6, 18);
+  guest('container', 'ct_frigate', 'frigate', 'Container', true, 32, 78);
+  dev('st_local', 'Storage (local)', 'Storage', { storage_used: [38, 'GiB'], storage_total: [94, 'GiB'], storage_used_percentage: [40.4, '%'] }, 'pve');
+  dev('st_lvm', 'Storage (local-lvm)', 'Storage', { storage_used: [702, 'GiB'], storage_total: [793, 'GiB'], storage_used_percentage: [88.5, '%'] }, 'pve');
+  return out;
+})();
+
 let states = {
   'media_player.salon': {
     entity_id: 'media_player.salon', state: 'playing',
@@ -138,12 +162,19 @@ Object.assign(states, {
       ...e(`button.${P}_resume_printing`, 'unknown'),
       ...e(`button.${P}_stop_printing`, 'unknown'),
       ...e(`binary_sensor.${P}_hms_errors`, 'off'),
-      ...e(`sensor.${P}_ams_1_tray_1`, 'PLA Basic', { color: '#F2F2F2FF', type: 'PLA', name: 'Bambu PLA Basic', remain: 72, active: false }),
-      ...e(`sensor.${P}_ams_1_tray_2`, 'PLA Matte', { color: '#E86A4AFF', type: 'PLA', name: 'Bambu PLA Matte', remain: 41, active: run }),
-      ...e(`sensor.${P}_ams_1_tray_3`, 'PETG', { color: '#2E3A59FF', type: 'PETG', name: 'Bambu PETG HF', remain: 88, active: false }),
-      ...e(`sensor.${P}_ams_1_tray_4`, 'Empty', { color: '#00000000', type: '', empty: true }),
+      ...e(`sensor.${P}_print_weight`, '38.4', { unit_of_measurement: 'g' }),
+      ...e(`sensor.${P}_print_length`, '12.7', { unit_of_measurement: 'm' }),
+      // No AMS: the external spool alone; ?ams=1 adds an AMS lite.
+      ...e(`sensor.${P}_externalspool_external_spool`, 'Bambu PLA Matte', { color: `#${params.get('fil') || 'E86A4A'}FF`, type: 'PLA', name: 'Bambu PLA Matte', remain: -1, active: false, empty: false }),
+      ...(params.get('ams') ? {
+        ...e(`sensor.${P}_ams_1_tray_1`, 'PLA Basic', { color: '#F2F2F2FF', type: 'PLA', name: 'Bambu PLA Basic', remain: 72, active: false }),
+        ...e(`sensor.${P}_ams_1_tray_2`, 'PLA Matte', { color: '#E86A4AFF', type: 'PLA', name: 'Bambu PLA Matte', remain: 41, active: run }),
+        ...e(`sensor.${P}_ams_1_tray_3`, 'PETG', { color: '#2E3A59FF', type: 'PETG', name: 'Bambu PETG HF', remain: 88, active: false }),
+        ...e(`sensor.${P}_ams_1_tray_4`, 'Empty', { color: '#00000000', type: '', empty: true }),
+      } : {}),
     };
   })(),
+  ...PVE.states,
   'camera.wejscie': { entity_id: 'camera.wejscie', state: 'streaming', attributes: { friendly_name: 'Wejście', entity_picture: '../themes/tlo-mgla-ciemne.jpg', access_token: 'demo' } },
   'todo.lista_zakupow': { entity_id: 'todo.lista_zakupow', state: '3', attributes: { friendly_name: 'Lista zakupów' } },
   'plant.monstera': { entity_id: 'plant.monstera', state: 'problem', attributes: { friendly_name: 'Monstera', moisture_status: 'Low' } },
@@ -153,6 +184,7 @@ Object.assign(states, {
 
 const reg = (device, ids, extra = {}) => Object.fromEntries(ids.map((id) => [id, { entity_id: id, device_id: device, ...(extra[id] || {}) }]));
 const ENTITIES = {
+  ...PVE.entities,
   ...reg('dev_klarta', ['fan.klarta', 'sensor.klarta_pm2_5', 'sensor.klarta_filter_life', 'switch.klarta_child_lock', 'switch.klarta_light'],
     { 'sensor.klarta_filter_life': { entity_category: 'diagnostic' } }),
   ...reg('dev_smartmi', ['humidifier.smartmi', 'sensor.smartmi_humidity', 'sensor.smartmi_water_level', 'sensor.smartmi_temperature',
@@ -162,7 +194,7 @@ const ENTITIES = {
     'switch.zmywarka_power', 'select.zmywarka_active_program', 'button.zmywarka_pause_program', 'button.zmywarka_resume_program',
     'button.zmywarka_stop_program']),
 };
-const DEVICES = { dev_klarta: { id: 'dev_klarta', name: 'Klarta' }, dev_smartmi: { id: 'dev_smartmi', name: 'Smartmi' },
+const DEVICES = { ...PVE.devices, dev_klarta: { id: 'dev_klarta', name: 'Klarta' }, dev_smartmi: { id: 'dev_smartmi', name: 'Smartmi' },
   dev_zmywarka: { id: 'dev_zmywarka', name: 'Zmywarka' } };
 
 function makeHass() {

@@ -89,6 +89,7 @@
       add('home-dock-card', { hide_header: true, more: [{ name: 'Plan', icon: 'mdi:floor-plan', path: 'plan' }, { name: 'Zakupy', icon: 'mdi:cart-outline', path: 'zakupki' }], items: [
         { name: 'Dom', icon: 'mdi:home-variant-outline', path: 'home.html' }, { name: 'Kamera', icon: 'mdi:cctv', path: 'kamera' },
         { name: 'Pilot', icon: 'mdi:remote-tv', path: 'pilot' }, { name: 'Niebo', icon: 'mdi:weather-night', path: 'niebo' },
+        { name: 'Admin', icon: 'mdi:monitor-dashboard', path: 'admin' },
       ] }, 'span3');
     }
     // ?all=1: the other home cards (room pages use them).
@@ -101,6 +102,11 @@
       add('home-device-card', { entity: 'vacuum.robot', name: 'Odkurzacz' });
       add('home-device-card', { entity: 'sensor.zmywarka_operation_state', name: 'Zmywarka' });
       add('home-printer-card', { entity: 'sensor.a1mini_0309ca_print_status', name: 'A1 mini' });
+    }
+    if (new URLSearchParams(location.search).get('proxmox')) {
+      page.innerHTML = '';
+      page.style.gridTemplateColumns = `minmax(0, ${new URLSearchParams(location.search).get('w') || 420}px)`;
+      add('home-proxmox-card', {});
     }
     // ?printer=running|pause|idle|done: the 3D printer card alone.
     if (new URLSearchParams(location.search).get('printer')) {

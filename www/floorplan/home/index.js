@@ -9,3 +9,4 @@ import './dock-card.js';
 import './tabs-card.js';
 import './alerts-card.js';
 import './printer-card.js';
+import './proxmox-card.js';
