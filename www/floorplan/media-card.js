@@ -9,7 +9,7 @@ import { friendlyError, GROUPING } from './modules/speaker.js';
 // MediaPlayerEntityFeature bits.
 export const F = {
   PAUSE: 1, SEEK: 2, VOLUME_SET: 4, VOLUME_MUTE: 8, PREVIOUS: 16, NEXT: 32,
-  PLAY_MEDIA: 512, STOP: 4096, PLAY: 16384, SHUFFLE: 32768, REPEAT: 262144, GROUPING,
+  PLAY_MEDIA: 512, STOP: 4096, CLEAR_PLAYLIST: 8192, PLAY: 16384, SHUFFLE: 32768, REPEAT: 262144, GROUPING,
 };
 
 export const has = (stateObj, bit) => !!stateObj && ((stateObj.attributes.supported_features || 0) & bit) !== 0;
@@ -669,13 +669,14 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
           if (this._stations.length && (!st || !st.attributes.media_title)) return this._playStation(0);
           return media('media_play');
         }
-        return media(has(st, F.PAUSE) || st.state !== 'playing' ? 'media_play_pause' : 'media_stop');
+        if (has(st, F.PAUSE) || st.state !== 'playing') return media('media_play_pause');
+        return this._turnOff();
       });
       $('.prev').addEventListener('click', () => media('media_previous_track'));
       $('.more').addEventListener('click', () => this.dispatchEvent(new CustomEvent('hass-more-info', { detail: { entityId: this._entity }, bubbles: true, composed: true })));
       $('.next').addEventListener('click', () => media('media_next_track'));
       // Stop (not pause): the speaker and the ones grouped with it.
-      $('.stop').addEventListener('click', () => media('media_stop'));
+      $('.stop').addEventListener('click', () => this._turnOff());
       $('.ma').addEventListener('click', () => {
         const url = maPanelUrl(this._hass, this._config.ma_url);
         if (!url) return;
@@ -1043,6 +1044,19 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
         const icon = b.querySelector('.badge ha-icon');
         if (icon) icon.setAttribute('icon', on && nowPlayingInfo(this._hass.states[this._target]).playing ? 'mdi:equalizer' : 'mdi:play');
       });
+    }
+
+    // Music off. Music Assistant's stop keeps the queue, so the track stays there as if paused:
+    // clearing the queue ends it and the card goes back to its idle look.
+    async _turnOff() {
+      const id = this._target;
+      const ok = await this._call('media_player', 'media_stop', {}, { entity_id: id });
+      if (!ok || !has(this._hass.states[id], F.CLEAR_PLAYLIST)) return;
+      try {
+        await this._hass.callService('media_player', 'clear_playlist', {}, { entity_id: id }, false);
+      } catch (err) {
+        console.warn('media-hub-card: clear_playlist failed', err); // stopped already, the queue just stays
+      }
     }
 
     // One thing at a time: stop the other speakers (and `stop_also` players) that play

@@ -187,7 +187,8 @@ półprzezroczyste kafelki i jeden akcent (kolor motywu) dla tego, co działa.
 | `custom:home-device-card` | pełne sterowanie urządzeniem (zmywarka, odkurzacz, grzejnik, klima, oczyszczacz, nawilżacz) |
 | `custom:home-header-card` | powitanie, zegar i chipy wszystkiego, co teraz działa |
 | `custom:home-dock-card` | pływający pasek na dole ekranu: `items` z `name`, `icon`, `path` (ścieżka widoku); `more`: widoki w menu „Więcej”; `hide_header: true` ukrywa górny pasek zakładek HA (wraca w trybie edycji; edycja i menu HA są w „Więcej”) |
-| `custom:home-printer-card` | drukarka 3D Bambu Lab (A1 mini, A1, P1, X1) z integracji ha-bambulab: postęp w pierścieniu z małą drukarką, na której rośnie wydruk w kolorze filamentu (i miniaturką modelu przy nazwie), czas do końca, warstwy, dysza i stół, szpule AMS w ich kolorach, pauza/wznów, stop (z potwierdzeniem), prędkość, światło i kamera (przykład niżej) |
+| `custom:home-printer-card` | drukarka 3D Bambu Lab (A1 mini, A1, P1, X1) z integracji ha-bambulab: rysunek A1 mini od przodu, na którym rośnie wydruk w kolorze filamentu, procent i czas do końca, warstwy, dysza i stół, filament (jedna szpula na drukarce albo szpule AMS), pauza/wznów, stop (z potwierdzeniem), prędkość, światło i kamera (przykład niżej) |
+| `custom:home-proxmox-card` | serwer Proxmox VE: procesor i pamięć z wykresem ostatniej doby, dysk, maszyny, kontenery i magazyny. Bez konfiguracji: znajduje wszystko z integracji Proxmox VE (wbudowanej lub z HACS). Opcje: `hide` (lista nazw), `storage: false`, `hours_to_show` |
 | `custom:home-alerts-card` | pasek „co wymaga uwagi”: chip dla każdego alertu, którego warunek jest spełniony; gdy żaden nie jest, karta znika (przykład niżej) |
 | `custom:home-tabs-card` | przełącznik na górze i wybrana karta pod nim, np. jeden pilot dla kilku TV: `tabs` z `name`, `icon`, `card` |
 
@@ -210,7 +211,9 @@ Pokój w `home-room-card` (te same pola przyjmuje lista `rooms` w `home-rooms-ca
 ```
 
 Drukarka w `home-printer-card`: wystarczy jej czujnik stanu druku, resztę
-encji karta znajduje sama po tym samym przedrostku (także szpule AMS i kamerę).
+encji karta znajduje sama po tym samym przedrostku (także szpulę i kamerę),
+również gdy Home Assistant nadał im polskie nazwy. Bez AMS karta pokazuje jedną
+szpulę i zużycie na bieżący wydruk; `ams: false` ukrywa szpule AMS.
 Encję o innej nazwie wskażesz w `entities`:
 
 ```yaml

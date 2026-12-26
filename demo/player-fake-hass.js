@@ -42,7 +42,7 @@ const LIB = {
   ].map(([n, img], i) => item('radio', i + 1, n, img)),
 };
 
-const ALL_F = 1 | 2 | 4 | 8 | 16 | 32 | 512 | 4096 | 16384 | 32768 | 262144 | 524288 | 128 | 256;
+const ALL_F = 1 | 2 | 4 | 8 | 16 | 32 | 512 | 4096 | 8192 | 16384 | 32768 | 262144 | 524288 | 128 | 256;
 const player = (id, name, extra = {}) => ({
   entity_id: id, state: 'idle',
   attributes: { friendly_name: name, supported_features: ALL_F, volume_level: 0.4, group_members: [id], ...extra },
@@ -127,7 +127,8 @@ function makeHass() {
         const p = s.state === 'playing' && service !== 'media_play';
         const pos = Number(s.attributes.media_position || 0) + (s.state === 'playing' ? (Date.now() - new Date(s.attributes.media_position_updated_at)) / 1000 : 0);
         set(id, { state: p ? 'paused' : 'playing' }, { media_position: pos, media_position_updated_at: now() });
-      } else if (service === 'media_stop') set(id, { state: 'idle' }, { media_title: undefined, media_artist: undefined, entity_picture: undefined });
+      } else if (service === 'media_stop') set(id, { state: 'paused' });
+      else if (service === 'clear_playlist') set(id, { state: 'idle' }, { media_title: undefined, media_artist: undefined, entity_picture: undefined });
       else if (service === 'media_seek') set(id, {}, { media_position: data.seek_position, media_position_updated_at: now() });
       else if (service === 'media_next_track' || service === 'media_previous_track') {
         const t = LIB.track[Math.floor(Math.random() * LIB.track.length)];

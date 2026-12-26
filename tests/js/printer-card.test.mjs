@@ -31,7 +31,7 @@ test('printer: finds its entities by prefix, alternate names and translation key
 });
 
 test('printer: spools in tray order, external last, colour without alpha', () => {
-  const t = spools(hass, {}, 'a1mini_x');
+  const t = spools(hass, {}, { prefix: 'a1mini_x' });
   assert.deepEqual(t.map((x) => x.id.split('_').pop()), ['1', '2', 'spool']);
   assert.equal(t[1].color, '#E86A4A');
   assert.equal(t[1].active, true);
@@ -62,6 +62,47 @@ test('printer: the little printer climbs with the print', async () => {
   assert.ok(b.h > a.h && b.gantry < a.gantry);
   assert.equal(a.moving, true);
   assert.equal(miniGeometry(50, 'idle').h, 0);
-  assert.equal(miniGeometry(100, 'done').h, 30);
+  assert.equal(miniGeometry(100, 'done').h, 103);
   assert.equal(miniGeometry(50, 'pause').moving, false);
+});
+
+test('printer: Polish entity ids and no AMS, found through the device registry', () => {
+  const P = 'a1mini_0309';
+  const e = (id, key, device_id = 'dev', platform = 'bambu_lab') => [id, { entity_id: id, translation_key: key, device_id, platform }];
+  const h = {
+    states: Object.fromEntries([
+      st(`sensor.${P}_status_druku`, 'running'),
+      st(`sensor.${P}_postep_drukowania`, '20'),
+      st(`button.${P}_wstrzymaj_drukowanie`, 'unknown'),
+      st(`image.${P}_kamera`, 'x'),
+      st(`sensor.${P}_externalspool_zewnetrzna_szpula`, 'PETG', { color: '#101010FF', type: 'PETG', name: 'PETG HF', remain: -1, active: false, empty: false }),
+      st('sensor.inna_slot_1', 'PLA', { color: '#FFFFFFFF', type: 'PLA' }),
+    ]),
+    entities: Object.fromEntries([
+      e(`sensor.${P}_status_druku`, 'print_status'),
+      e(`sensor.${P}_postep_drukowania`, 'print_progress'),
+      e(`button.${P}_wstrzymaj_drukowanie`, 'pause'),
+      e(`image.${P}_kamera`, 'p1p_camera'),
+      e(`sensor.${P}_externalspool_zewnetrzna_szpula`, 'external_spool', 'spool'),
+      e('sensor.inna_slot_1', 'tray', 'other'),
+    ]),
+    devices: { spool: { via_device_id: 'dev' }, other: { via_device_id: 'dev2' } },
+  };
+  const p = findParts(h, {});
+  assert.equal(p.status, `sensor.${P}_status_druku`);
+  assert.equal(p.progress, `sensor.${P}_postep_drukowania`);
+  assert.equal(p.pause, `button.${P}_wstrzymaj_drukowanie`);
+  assert.equal(p.camera, `image.${P}_kamera`);
+  const t = spools(h, {}, p);
+  assert.equal(t.length, 1);
+  assert.equal(t[0].external, true);
+  assert.equal(t[0].active, true);
+  assert.equal(t[0].remain, null);
+});
+
+test('printer: ams: false leaves the external spool; an unset spool is empty', () => {
+  const t = spools(hass, { ams: false }, { prefix: 'a1mini_x' });
+  assert.equal(t.length, 1);
+  assert.equal(t[0].empty, true);
+  assert.equal(t[0].active, false);
 });

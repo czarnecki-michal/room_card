@@ -77,7 +77,8 @@ const STYLE = `
   button.on { color: var(--home-accent-text, var(--primary-color, #7f8fff)); background: color-mix(in srgb, var(--home-accent, var(--primary-color, #7f8fff)) 18%, transparent); }
   ha-icon { --mdc-icon-size:22px; display:inline-flex; }
   span { font-size:11px; font-weight:600; letter-spacing:.01em; white-space:nowrap; }
-  @media (max-width: 380px) { button { min-width:54px; padding:0 6px; } }
+  /* phone: the buttons share the width, however many there are */
+  @media (max-width: 480px) { nav { width: calc(100vw - 24px); gap:2px; } nav button { flex:1 1 0; min-width:0; padding:0 2px; } nav span { max-width:100%; overflow:hidden; text-overflow:ellipsis; } }
   .menu { ${TILE} position:fixed; z-index:6; right: max(12px, calc(50vw - 260px)); bottom: calc(86px + env(safe-area-inset-bottom, 0px));
           min-width:200px; padding:6px; border-radius:18px; display:none; flex-direction:column; gap:2px;
           background: var(--home-dock-background, color-mix(in srgb, var(--card-background-color, #1c2030) 94%, transparent)); }
