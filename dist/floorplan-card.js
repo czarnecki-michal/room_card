@@ -409,7 +409,7 @@ var init_registry = __esm({
 var CARD_VERSION;
 var init_version = __esm({
   "www/floorplan/version.js"() {
-    CARD_VERSION = "0.33.0";
+    CARD_VERSION = "0.34.0";
   }
 });
 
@@ -4931,9 +4931,9 @@ function dailyRows(forecast, today = /* @__PURE__ */ new Date()) {
   return days.map((d, i) => {
     const date = new Date(d.datetime);
     const low = lows[i];
-    const sameDay = date.toDateString() === today.toDateString();
+    const sameDay2 = date.toDateString() === today.toDateString();
     return {
-      label: sameDay ? "Dzi\u015B" : DAYS[date.getDay()],
+      label: sameDay2 ? "Dzi\u015B" : DAYS[date.getDay()],
       condition: d.condition,
       high: Math.round(d.temperature),
       low: Math.round(low),
@@ -7459,7 +7459,7 @@ function verdict(config, hours, current, now = /* @__PURE__ */ new Date(), windT
   const back = rides.find((r) => r.kind === "back");
   const bad = rides.some((r) => r.level === "bad");
   let detail;
-  if (!out) detail = `O ${back.start.getHours()}:${String(back.start.getMinutes()).padStart(2, "0")} ${back.level === "dry" ? "bez deszczu" : say(back)}`;
+  if (!out) detail = `O ${back.start.getHours()}:${String(back.start.getMinutes()).padStart(2, "0")}${back.level === "dry" ? " bez deszczu" : `: ${say(back)}`}`;
   else if (out.level === "dry" && back.level === "dry") {
     let allDry = true;
     for (let t = hourOf(+out.start); t < +back.end; t += HOUR) {
@@ -7485,6 +7485,107 @@ function verdict(config, hours, current, now = /* @__PURE__ */ new Date(), windT
     title = out ? `Jed\u017A ${plan.inDays ? `${when} ` : ""}rowerem, we\u017A kurtk\u0119` : "Na powr\xF3t za\u0142\xF3\u017C kurtk\u0119";
   } else if (notes.length) level2 = "care";
   return { ...base, level: level2, title, detail: [detail, ...notes].join(" \xB7 ") };
+}
+
+// www/floorplan/home/mercator.js
+var ZOOM = 7;
+var TILE2 = 256;
+function project(lat, lon, z = ZOOM) {
+  const size = 2 ** z * TILE2;
+  const rad = Math.max(-85, Math.min(85, lat)) * Math.PI / 180;
+  return [(lon + 180) / 360 * size, (1 - Math.asinh(Math.tan(rad)) / Math.PI) / 2 * size];
+}
+function unproject(x, y, z = ZOOM) {
+  const size = 2 ** z * TILE2;
+  return [Math.atan(Math.sinh(Math.PI * (1 - 2 * y / size))) * 180 / Math.PI, x / size * 360 - 180];
+}
+
+// www/floorplan/home/rain-forecast.js
+var API = "https://api.open-meteo.com/v1/forecast";
+var HOUR2 = 36e5;
+var KEEP = HOUR2;
+var STALE = 6 * HOUR2;
+var POINTS = 130;
+var STORE = "home-commute:rain";
+var pending = /* @__PURE__ */ new Map();
+function gridAround(lat, lon, w, h, points = POINTS) {
+  const step = Math.max(12, Math.ceil(Math.sqrt(w * h / points)));
+  const cols = Math.ceil(w / step) + 1;
+  const rows = Math.ceil(h / step) + 1;
+  const [cx, cy] = project(lat, lon);
+  const x0 = -((cols - 1) * step - w) / 2;
+  const y0 = -((rows - 1) * step - h) / 2;
+  const at = [];
+  for (let r = 0; r < rows; r += 1) for (let c = 0; c < cols; c += 1) at.push(unproject(cx - w / 2 + x0 + c * step, cy - h / 2 + y0 + r * step));
+  return { step, cols, rows, x0, y0, at };
+}
+function hoursFrom(json, count) {
+  const list = Array.isArray(json) ? json : [json];
+  if (list.length !== count || !list[0] || !list[0].hourly || !Array.isArray(list[0].hourly.time)) return [];
+  return list[0].hourly.time.map((t, i) => ({ time: t * 1e3 - HOUR2, values: list.map((p) => Number(p.hourly.precipitation[i]) || 0) }));
+}
+async function fetchRain(key, grid) {
+  let kept = null;
+  try {
+    kept = JSON.parse(localStorage.getItem(STORE));
+  } catch (err) {
+  }
+  if (!kept || kept.key !== key || !Array.isArray(kept.hours)) kept = null;
+  if (kept && Date.now() - kept.at < KEEP) return kept.hours;
+  try {
+    const q = (i) => grid.at.map((p) => p[i].toFixed(2)).join(",");
+    const res = await fetch(`${API}?latitude=${q(0)}&longitude=${q(1)}&hourly=precipitation&forecast_hours=49&timeformat=unixtime`);
+    if (!res.ok) throw new Error(`Open-Meteo ${res.status}`);
+    const hours = hoursFrom(await res.json(), grid.at.length);
+    if (!hours.length) throw new Error("Open-Meteo: empty answer");
+    try {
+      localStorage.setItem(STORE, JSON.stringify({ key, at: Date.now(), hours }));
+    } catch (err) {
+    }
+    return hours;
+  } catch (err) {
+    if (kept && Date.now() - kept.at < STALE) return kept.hours;
+    throw err;
+  }
+}
+async function loadRain(lat, lon, w, h) {
+  const grid = gridAround(lat, lon, w, h);
+  const key = [lat, lon, w, h, grid.at.length].join();
+  if (!pending.has(key)) pending.set(key, fetchRain(key, grid).finally(() => pending.delete(key)));
+  return { grid, hours: await pending.get(key) };
+}
+function valueAt2(grid, values, x, y) {
+  const gx = Math.max(0, Math.min(grid.cols - 1.001, (x - grid.x0) / grid.step));
+  const gy = Math.max(0, Math.min(grid.rows - 1.001, (y - grid.y0) / grid.step));
+  const c = Math.floor(gx);
+  const r = Math.floor(gy);
+  const fx = gx - c;
+  const fy = gy - r;
+  const v = (i, j) => values[j * grid.cols + i];
+  return (v(c, r) * (1 - fx) + v(c + 1, r) * fx) * (1 - fy) + (v(c, r + 1) * (1 - fx) + v(c + 1, r + 1) * fx) * fy;
+}
+var SCALE = [[0.05, 136, 221, 238, 0], [0.2, 120, 208, 232, 150], [1, 0, 153, 204, 205], [3, 0, 90, 150, 230], [7, 255, 224, 0, 235], [15, 255, 68, 0, 240]];
+function rainColor(mm2) {
+  if (!(mm2 > SCALE[0][0])) return [0, 0, 0, 0];
+  for (let i = 1; i < SCALE.length; i += 1) {
+    if (mm2 <= SCALE[i][0]) {
+      const [a, b] = [SCALE[i - 1], SCALE[i]];
+      const k = (mm2 - a[0]) / (b[0] - a[0]);
+      return [1, 2, 3, 4].map((n3) => Math.round(a[n3] + (b[n3] - a[n3]) * k));
+    }
+  }
+  return SCALE[SCALE.length - 1].slice(1);
+}
+function paintRain(canvas, grid, values, w, h) {
+  const px = 3;
+  canvas.width = Math.ceil(w / px);
+  canvas.height = Math.ceil(h / px);
+  const ctx = canvas.getContext("2d");
+  const img = ctx.createImageData(canvas.width, canvas.height);
+  for (let y = 0; y < canvas.height; y += 1) {
+    for (let x = 0; x < canvas.width; x += 1) img.data.set(rainColor(valueAt2(grid, values, (x + 0.5) * px, (y + 0.5) * px)), (y * canvas.width + x) * 4);
+  }
+  ctx.putImageData(img, 0, 0);
 }
 
 // www/floorplan/home/radar-map.js
@@ -7601,16 +7702,9 @@ var CITIES = [
 ];
 
 // www/floorplan/home/radar.js
-var API = "https://api.rainviewer.com/public/weather-maps.json";
-var ZOOM = 7;
-var TILE2 = 256;
+var API2 = "https://api.rainviewer.com/public/weather-maps.json";
 var FRAMES = 6;
 var REFRESH = 10 * 6e4;
-function project(lat, lon, z = ZOOM) {
-  const size = 2 ** z * TILE2;
-  const rad = Math.max(-85, Math.min(85, lat)) * Math.PI / 180;
-  return [(lon + 180) / 360 * size, (1 - Math.asinh(Math.tan(rad)) / Math.PI) / 2 * size];
-}
 function tilesAround(lat, lon, w, h, z = ZOOM) {
   const n3 = 2 ** z;
   const [cx, cy] = project(lat, lon, z);
@@ -7664,12 +7758,34 @@ function framesOf(json, count = FRAMES) {
   if (!json || !/^https:\/\//.test(json.host || "")) return [];
   return past.filter((f) => f && f.path && f.time).slice(-count).map((f) => ({ time: f.time * 1e3, base: json.host + f.path }));
 }
+var HOUR3 = 36e5;
+var hm = (t) => new Date(t).toLocaleTimeString("pl-PL", { hour: "numeric", minute: "2-digit" });
+var sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
+function stepsOf(frames, hours, rides, now = Date.now()) {
+  const last = hours.length ? hours[hours.length - 1].time : 0;
+  const target = rides.length && rides[0] <= last ? rides[0] : now;
+  const until = Math.max(new Date(target).setHours(22, 0, 0, 0), now + 6 * HOUR3);
+  return [
+    ...frames.map((f, i) => ({ kind: "radar", i, time: f.time })),
+    ...hours.map((h, i) => ({ kind: "forecast", i, time: h.time })).filter((h) => h.time + HOUR3 > now && h.time <= until)
+  ];
+}
+function stepAt(steps, time) {
+  const i = steps.findIndex((s) => s.kind === "forecast" && s.time <= time && time < s.time + HOUR3);
+  return i;
+}
+var nowStep = (steps) => {
+  const n3 = steps.filter((s) => s.kind === "radar").length;
+  return n3 ? n3 - 1 : 0;
+};
 var RADAR_STYLE = `
   .radar { position:relative; height:240px; border-radius:18px; overflow:hidden; background: color-mix(in srgb, var(--card-background-color, #fff) 78%, var(--h-accent)); }
   .radar .layer { position:absolute; inset:0; }
   .radar .frame { opacity:0; }
   .radar .frame.on { opacity:.75; }
   .radar img { position:absolute; width:256px; height:256px; max-width:none; }
+  .radar canvas { position:absolute; inset:0; width:100%; height:100%; opacity:.8; filter:blur(4px); }
+  .radar canvas[hidden] { display:none; }
   .radar svg { position:absolute; inset:0; width:100%; height:100%; }
   .radar .land { fill: color-mix(in srgb, var(--card-background-color, #fff) 92%, var(--h-muted)); stroke: var(--h-muted); stroke-width:.8; stroke-opacity:.6; }
   .radar .border { fill:none; stroke: var(--h-muted); stroke-width:1; stroke-dasharray:4 3; }
@@ -7683,50 +7799,124 @@ var RADAR_STYLE = `
   .radar .by { position:absolute; right:0; bottom:0; padding:2px 7px; border-radius:8px 0 0 0; font-size:10px; color:#3a4054; background:rgba(255,255,255,.8); }
   .radar .by a { color:inherit; }
   .radar .msg { position:absolute; left:10px; right:10px; bottom:26px; text-align:center; font-size:.8em; }
+  .map-bar { display:flex; align-items:center; flex-wrap:wrap; gap:8px 10px; margin-top:10px; }
+  .map-bar[hidden] { display:none; }
+  .map-bar .play { width:40px; height:40px; border-radius:50%; display:flex; align-items:center; justify-content:center; flex:none;
+                   color:var(--h-accent-text); background: color-mix(in srgb, var(--h-accent) 18%, transparent); }
+  .map-bar input { flex:1; min-width:120px; height:32px; margin:0; accent-color: var(--h-accent); cursor:pointer; }
+  .map-bar .jump { display:flex; gap:6px; }
+  .map-bar .jump button { min-height:36px; padding:0 13px; border-radius:18px; font-size:.82em; font-weight:600; background: var(--home-tile, rgba(127,127,127,.1)); }
+  .map-bar .jump button.on { color:var(--h-accent-text); background: color-mix(in srgb, var(--h-accent) 20%, transparent); }
+  .map-bar button:focus-visible { outline:2px solid var(--h-accent); outline-offset:2px; }
   .radar .msg span { padding:5px 11px; border-radius:999px; color:#1d2233; background:rgba(255,255,255,.88); }
 `;
-function startRadar(el, { latitude, longitude }) {
+function startRadar(el, { latitude, longitude, rides }) {
   let stopped = false;
   let anim = null;
-  let shown = "";
-  const size = [el.clientWidth || 360, el.clientHeight || 240];
+  let frames = [];
+  let rain = null;
+  let steps = [];
+  let step = 0;
+  let follow = true;
+  let shownFrames = "";
+  el.innerHTML = `<div class="radar"></div><div class="map-bar" hidden><button class="play" type="button"><ha-icon></ha-icon></button>
+    <input type="range" min="0" step="1" aria-label="Godzina na mapie"><span class="jump"></span></div>`;
+  const map = el.querySelector(".radar");
+  const bar = el.querySelector(".map-bar");
+  const input = bar.querySelector("input");
+  const size = [map.clientWidth || 360, map.clientHeight || 240];
   const tiles = tilesAround(latitude, longitude, ...size);
   const imgs = (url) => tiles.map((t) => `<img alt="" src="${escapeHtml(url(t))}" style="left:${t.left}px;top:${t.top}px">`).join("");
-  el.innerHTML = `${mapSvg(latitude, longitude, ...size)}<div class="layer frames"></div>${mapSvg(latitude, longitude, ...size, true)}
+  map.innerHTML = `${mapSvg(latitude, longitude, ...size)}<div class="layer frames"></div><canvas hidden></canvas>${mapSvg(latitude, longitude, ...size, true)}
     <div class="me"></div><div class="time"></div><div class="msg"></div>
-    <div class="by">Radar: <a href="https://www.rainviewer.com/" target="_blank" rel="noopener">RainViewer</a></div>`;
-  const load = async () => {
-    let frames = [];
-    try {
-      const res = await fetch(API);
-      if (res.ok) frames = framesOf(await res.json());
-    } catch (err) {
+    <div class="by"><a href="https://www.rainviewer.com/" target="_blank" rel="noopener">RainViewer</a> \xB7
+      <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a></div>`;
+  const canvas = map.querySelector("canvas");
+  const show = (i) => {
+    step = Math.max(0, Math.min(steps.length - 1, i));
+    const s = steps[step];
+    if (!s) return;
+    const radar = s.kind === "radar";
+    map.querySelectorAll(".frame").forEach((l, k) => l.classList.toggle("on", radar && k === s.i));
+    canvas.hidden = radar;
+    let label = `Radar ${hm(s.time)}`;
+    if (!radar) {
+      const { values } = rain.hours[s.i];
+      paintRain(canvas, rain.grid, values, ...size);
+      const here = Math.round(valueAt2(rain.grid, values, size[0] / 2, size[1] / 2) * 10) / 10;
+      const day = sameDay(s.time, Date.now()) ? "" : `${new Date(s.time).toLocaleDateString("pl-PL", { weekday: "short" })} `;
+      label = `Prognoza ${day}${hm(s.time)} \xB7 u ciebie ${here ? `${here.toLocaleString("pl-PL")} mm` : "sucho"}`;
     }
-    if (stopped) return;
-    if (!frames.length) {
-      if (!shown) el.querySelector(".msg").innerHTML = "<span>Radar chwilowo niedost\u0119pny</span>";
-      return;
-    }
-    const key = frames[frames.length - 1].base;
-    if (key === shown) return;
-    shown = key;
-    el.querySelector(".msg").textContent = "";
-    el.querySelector(".frames").innerHTML = frames.map((f) => `<div class="layer frame">${imgs((t) => `${f.base}/256/${ZOOM}/${t.x}/${t.y}/2/1_1.png`)}</div>`).join("");
-    const layers = [...el.querySelectorAll(".frame")];
-    layers.forEach((l) => l.querySelectorAll("img").forEach((i) => i.addEventListener("error", () => i.remove())));
-    const show = (i) => {
-      layers.forEach((l, k) => l.classList.toggle("on", k === i));
-      el.querySelector(".time").textContent = `Radar ${new Date(frames[i].time).toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" })}`;
-    };
-    clearInterval(anim);
-    let step = 0;
-    show(layers.length - 1);
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    anim = setInterval(() => {
-      step = (step + 1) % (layers.length + 4);
-      show(Math.min(step, layers.length - 1));
-    }, 600);
+    map.querySelector(".time").textContent = label;
+    input.value = String(step);
+    input.setAttribute("aria-valuetext", label);
+    bar.querySelectorAll(".jump button").forEach((b) => b.classList.toggle("on", Number(b.dataset.i) === step));
   };
+  const pause = () => {
+    clearInterval(anim);
+    anim = null;
+    playIcon();
+  };
+  function playIcon() {
+    bar.querySelector(".play ha-icon").setAttribute("icon", anim ? "mdi:pause" : "mdi:play");
+    bar.querySelector(".play").setAttribute("aria-label", anim ? "Zatrzymaj" : "Odtw\xF3rz dzie\u0144");
+  }
+  const play = () => {
+    follow = false;
+    if (step >= steps.length - 1) show(0);
+    anim = setInterval(() => {
+      if (step >= steps.length - 1) pause();
+      else show(step + 1);
+    }, 700);
+    playIcon();
+  };
+  bar.querySelector(".play").addEventListener("click", () => anim ? pause() : play());
+  input.addEventListener("input", () => {
+    pause();
+    follow = false;
+    show(Number(input.value));
+  });
+  const refreshSteps = () => {
+    const at = steps[step];
+    const ahead = rides();
+    steps = stepsOf(frames, rain ? rain.hours : [], ahead);
+    bar.hidden = steps.length < 2;
+    if (!steps.length) return;
+    input.max = String(steps.length - 1);
+    const jumps = [["Teraz", nowStep(steps)], ...ahead.map((t) => [hm(t), stepAt(steps, t)])].filter(([, i]) => i >= 0);
+    const jump = bar.querySelector(".jump");
+    jump.innerHTML = jumps.map(([name, i]) => `<button type="button" data-i="${i}">${escapeHtml(name)}</button>`).join("");
+    jump.querySelectorAll("button").forEach((b, k) => b.addEventListener("click", () => {
+      pause();
+      follow = k === 0;
+      show(Number(b.dataset.i));
+    }));
+    const same = at && !follow ? steps.findIndex((s) => s.kind === at.kind && s.time === at.time) : -1;
+    show(same >= 0 ? same : nowStep(steps));
+  };
+  const loadRadar = async () => {
+    const res = await fetch(API2);
+    if (!res.ok) throw new Error(`RainViewer ${res.status}`);
+    const next = framesOf(await res.json());
+    if (stopped || !next.length || next[next.length - 1].base === shownFrames) return;
+    frames = next;
+    shownFrames = frames[frames.length - 1].base;
+    map.querySelector(".frames").innerHTML = frames.map((f) => `<div class="layer frame">${imgs((t) => `${f.base}/256/${ZOOM}/${t.x}/${t.y}/2/1_1.png`)}</div>`).join("");
+    map.querySelectorAll(".frame img").forEach((i) => i.addEventListener("error", () => i.remove()));
+  };
+  const loadForecast = async () => {
+    const next = await loadRain(latitude, longitude, ...size);
+    if (!stopped) rain = next;
+  };
+  const load = async () => {
+    await Promise.all([loadRadar, loadForecast].map((f) => f().then(() => {
+      if (!stopped) refreshSteps();
+    }).catch((err) => console.warn("home-commute-card:", err.message))));
+    if (stopped) return;
+    const text = !frames.length && !rain ? "Mapa opad\xF3w chwilowo niedost\u0119pna" : !rain ? "Prognoza na mapie chwilowo niedost\u0119pna" : "";
+    map.querySelector(".msg").innerHTML = text && `<span>${text}</span>`;
+  };
+  playIcon();
   load();
   const refresh = setInterval(load, REFRESH);
   return () => {
@@ -7855,6 +8045,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-commute-card
       const st = this._hass.states[this._config.entity];
       const toKmh = { "m/s": 3.6, mph: 1.609, kn: 1.852, "ft/s": 1.097 }[st && st.attributes.wind_speed_unit] || 1;
       const v = verdict(this._config, this._hours, st, /* @__PURE__ */ new Date(), toKmh);
+      this._rides = v ? v.rides.map((r) => +r.start) : [];
       this.hidden = !v || !!this._config.compact && v.level === "unknown";
       if (this.hidden) {
         this._stopRadar();
@@ -7887,10 +8078,10 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-commute-card
       if (this._radar) return void 0;
       more.classList.add("map");
       const el = document.createElement("div");
-      el.className = "radar";
+      el.className = "map-box";
       more.appendChild(el);
       const frame = requestAnimationFrame(() => {
-        const stop = startRadar(el, { latitude, longitude });
+        const stop = startRadar(el, { latitude, longitude, rides: () => this._rides || [] });
         this._radar = () => {
           stop();
           el.remove();
@@ -7911,7 +8102,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-commute-card
   }
   customElements.define("home-commute-card", HomeCommuteCard);
   window.customCards = window.customCards || [];
-  window.customCards.push({ type: "home-commute-card", name: "Home \u2013 rowerem do pracy", description: "Czy jecha\u0107 rowerem: pogoda w godzinach dojazdu i radar opad\xF3w" });
+  window.customCards.push({ type: "home-commute-card", name: "Home \u2013 rowerem do pracy", description: "Czy jecha\u0107 rowerem: pogoda w godzinach dojazdu, radar i prognoza opad\xF3w na mapie" });
 }
 
 // www/floorplan/modules/light.js

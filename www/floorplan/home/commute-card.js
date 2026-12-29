@@ -122,6 +122,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-commute-card
       const st = this._hass.states[this._config.entity];
       const toKmh = { 'm/s': 3.6, mph: 1.609, kn: 1.852, 'ft/s': 1.097 }[st && st.attributes.wind_speed_unit] || 1;
       const v = verdict(this._config, this._hours, st, new Date(), toKmh);
+      this._rides = v ? v.rides.map((r) => +r.start) : [];
       // The strip shows up only when it has something to say (not on a Saturday, with Monday out of reach).
       this.hidden = !v || (!!this._config.compact && v.level === 'unknown');
       if (this.hidden) { this._stopRadar(); return; }
@@ -153,11 +154,11 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-commute-card
       if (this._radar) return undefined;
       more.classList.add('map');
       const el = document.createElement('div');
-      el.className = 'radar';
+      el.className = 'map-box';
       more.appendChild(el);
       // Sized after layout: the tiles must cover the real width.
       const frame = requestAnimationFrame(() => {
-        const stop = startRadar(el, { latitude, longitude });
+        const stop = startRadar(el, { latitude, longitude, rides: () => this._rides || [] });
         this._radar = () => { stop(); el.remove(); };
       });
       this._radar = () => { cancelAnimationFrame(frame); el.remove(); };
@@ -173,5 +174,5 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-commute-card
   }
   customElements.define('home-commute-card', HomeCommuteCard);
   window.customCards = window.customCards || [];
-  window.customCards.push({ type: 'home-commute-card', name: 'Home – rowerem do pracy', description: 'Czy jechać rowerem: pogoda w godzinach dojazdu i radar opadów' });
+  window.customCards.push({ type: 'home-commute-card', name: 'Home – rowerem do pracy', description: 'Czy jechać rowerem: pogoda w godzinach dojazdu, radar i prognoza opadów na mapie' });
 }
