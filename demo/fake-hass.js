@@ -204,7 +204,7 @@ function makeHass() {
     panels: { lovelace: { url_path: 'lovelace', title: null }, ma: { url_path: 'd5369777_music_assistant', title: 'Music Assistant' } },
     connection: {
       subscribeMessage(cb, msg) {
-        if (msg.type === 'weather/subscribe_forecast') setTimeout(() => cb({ type: msg.forecast_type, forecast: FORECAST[msg.forecast_type] }), 50);
+        if (msg.type === 'weather/subscribe_forecast') setTimeout(() => cb({ type: msg.forecast_type, forecast: (window.__forecast && window.__forecast[msg.forecast_type]) || FORECAST[msg.forecast_type] }), 50);
         return Promise.resolve(() => {});
       },
     },

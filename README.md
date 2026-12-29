@@ -189,8 +189,29 @@ półprzezroczyste kafelki i jeden akcent (kolor motywu) dla tego, co działa.
 | `custom:home-dock-card` | pływający pasek na dole ekranu: `items` z `name`, `icon`, `path` (ścieżka widoku); `more`: widoki w menu „Więcej”; `hide_header: true` ukrywa górny pasek zakładek HA (wraca w trybie edycji; edycja i menu HA są w „Więcej”) |
 | `custom:home-printer-card` | drukarka 3D Bambu Lab (A1 mini, A1, P1, X1) z integracji ha-bambulab: rysunek A1 mini od przodu, na którym rośnie wydruk w kolorze filamentu, procent i czas do końca, warstwy, dysza i stół, filament (jedna szpula na drukarce albo szpule AMS), pauza/wznów, stop (z potwierdzeniem), prędkość, światło i kamera (przykład niżej) |
 | `custom:home-proxmox-card` | serwer Proxmox VE: procesor i pamięć z wykresem ostatniej doby, dysk, maszyny, kontenery i magazyny. Bez konfiguracji: znajduje wszystko z integracji Proxmox VE (wbudowanej lub z HACS). Opcje: `hide` (lista nazw), `storage: false`, `hours_to_show` |
+| `custom:home-commute-card` | czy jechać rowerem do pracy: werdykt z prognozy godzinowej dla obu przejazdów, pogoda w tych godzinach i radar opadów (przykład niżej) |
 | `custom:home-alerts-card` | pasek „co wymaga uwagi”: chip dla każdego alertu, którego warunek jest spełniony; gdy żaden nie jest, karta znika (przykład niżej) |
 | `custom:home-tabs-card` | przełącznik na górze i wybrana karta pod nim, np. jeden pilot dla kilku TV: `tabs` z `name`, `icon`, `card` |
+
+Rowerem do pracy (`home-commute-card`):
+
+```yaml
+type: custom:home-commute-card
+entity: weather.forecast_dom     # musi mieć prognozę godzinową
+leave: "8:00"                    # wyjazd z domu
+return: "15:30"                  # wyjazd z pracy
+minutes: 30                      # ile trwa przejazd
+max_rain: 1                      # mm na godzinę, które jeszcze znosisz
+max_snow: 0.5                    # to samo dla śniegu
+days: [1, 2, 3, 4, 5]            # 1 = poniedziałek … 0 = niedziela
+compact: true                    # sam pasek; klik rozwija szczegóły i radar
+```
+
+Po porannym przejeździe karta mówi tylko o powrocie, a po powrocie o następnym dniu pracy.
+Radar (RainViewer, bez klucza, do użytku prywatnego) pokazuje ostatnią godzinę wokół domu z ustawień HA;
+przeglądarka pobiera kafelki opadów z RainViewer, więc ten serwis widzi przybliżoną okolicę. Mapa pod spodem
+(Europa Środkowa, granice z Natural Earth) jest wbudowana w kartę.
+`radar: false` go wyłącza, `latitude` i `longitude` ustawiają inny środek.
 
 Pokój w `home-room-card` (te same pola przyjmuje lista `rooms` w `home-rooms-card`):
 

@@ -108,6 +108,20 @@
       page.style.gridTemplateColumns = `minmax(0, ${new URLSearchParams(location.search).get('w') || 420}px)`;
       add('home-proxmox-card', {});
     }
+    // ?commute=0.5,3: the bike card alone, with that much rain (mm) at 8:00 and 15:30.
+    if (new URLSearchParams(location.search).get('commute')) {
+      const [am, pm] = new URLSearchParams(location.search).get('commute').split(',').map(Number);
+      const start = new Date().setHours(0, 0, 0, 0);
+      window.__forecast = { hourly: Array.from({ length: 72 }, (_, i) => {
+        const h = i % 24;
+        const precipitation = h === 8 ? am : h === 15 ? pm : 0;
+        return { datetime: new Date(start + i * 3600000).toISOString(), temperature: h < 10 ? 4 : 9, precipitation, wind_speed: 14, condition: precipitation > 2 ? 'pouring' : precipitation ? 'rainy' : 'partlycloudy' };
+      }) };
+      page.innerHTML = '';
+      page.style.gridTemplateColumns = `minmax(0, ${new URLSearchParams(location.search).get('w') || 420}px)`;
+      add('home-commute-card', { entity: 'weather.dom', latitude: 52.2, longitude: 20.6, compact: true });
+      add('home-commute-card', { entity: 'weather.dom', latitude: 52.2, longitude: 20.6 });
+    }
     // ?printer=running|pause|idle|done: the 3D printer card alone.
     if (new URLSearchParams(location.search).get('printer')) {
       page.innerHTML = '';
