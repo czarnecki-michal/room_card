@@ -409,7 +409,7 @@ var init_registry = __esm({
 var CARD_VERSION;
 var init_version = __esm({
   "www/floorplan/version.js"() {
-    CARD_VERSION = "0.32.0";
+    CARD_VERSION = "0.33.0";
   }
 });
 
@@ -2025,7 +2025,7 @@ function plural2(n3, [one, few, many]) {
   const dd = n3 % 100;
   return `${n3} ${d >= 2 && d <= 4 && (dd < 12 || dd > 14) ? few : many}`;
 }
-var clone, setRoomTemperature, setRoomHumidity, DRAG_SLOP, STYLE20;
+var clone, setRoomTemperature, setRoomHumidity, DRAG_SLOP, STYLE21;
 var init_floorplan_card_editor = __esm({
   "www/floorplan/floorplan-card-editor.js"() {
     init_plan_render();
@@ -2039,7 +2039,7 @@ var init_floorplan_card_editor = __esm({
     setRoomTemperature = (config, roomId, entityId) => setRoomSensor(config, "room_temperatures", roomId, entityId);
     setRoomHumidity = (config, roomId, entityId) => setRoomSensor(config, "room_humidities", roomId, entityId);
     DRAG_SLOP = 6;
-    STYLE20 = `
+    STYLE21 = `
   :host { display:block; color: var(--primary-text-color, #e6e9ee); --line: rgba(255,255,255,.12); --soft: rgba(255,255,255,.04); }
   .sec { border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:12px; background: var(--soft); }
   .sec > summary { list-style:none; cursor:pointer; display:flex; align-items:center; gap:10px; }
@@ -2217,7 +2217,7 @@ var init_floorplan_card_editor = __esm({
           const sec = (key, n3, title, what, body, open = true) => `<details class="sec" data-sec="${key}" ${this._secOpen[key] ?? open ? "open" : ""}>
           <summary><span class="num">${n3}</span><h3>${title}<span class="what">${what}</span></h3></summary>${body}</details>`;
           this.shadowRoot.innerHTML = `
-        <style>${STYLE20}</style>
+        <style>${STYLE21}</style>
         ${sec("file", 1, "Plik i rodzaj karty", "", `
           <label class="field"><b>Plik Sweet Home 3D (.sh3d) <span class="ver">v${CARD_VERSION}</span></b>
             <input type="text" class="opt-model" value="${escapeHtml(model || "")}" placeholder="homeassistant/www/mieszkanie.sh3d"></label>
@@ -2652,16 +2652,16 @@ var init_floorplan_card_editor = __esm({
         // Recompresses a .sh3d in the browser and downloads the smaller copy (same name), ready to upload.
         async _shrink(file) {
           if (!file) return;
-          const say = (t) => {
+          const say2 = (t) => {
             this._shrinkStatus = t;
             const el = this.shadowRoot.querySelector(".shrink-status");
             if (el) el.textContent = t;
           };
           const mb = (n3) => `${(n3 / 1048576).toFixed(1)} MB`;
           try {
-            say("Kompresowanie\u2026");
+            say2("Kompresowanie\u2026");
             const out = await compressSh3d(await file.arrayBuffer(), {
-              onProgress: (i, n3) => say(`Kompresowanie\u2026 ${Math.round(i / n3 * 100)}%`)
+              onProgress: (i, n3) => say2(`Kompresowanie\u2026 ${Math.round(i / n3 * 100)}%`)
             });
             const a = document.createElement("a");
             a.href = URL.createObjectURL(new Blob([out], { type: "application/octet-stream" }));
@@ -2670,9 +2670,9 @@ var init_floorplan_card_editor = __esm({
             a.click();
             a.remove();
             setTimeout(() => URL.revokeObjectURL(a.href), 6e4);
-            say(`${mb(file.size)} \u2192 ${mb(out.byteLength)}. Zapisano ${file.name} w pobranych plikach: wrzu\u0107 go do homeassistant/www/.`);
+            say2(`${mb(file.size)} \u2192 ${mb(out.byteLength)}. Zapisano ${file.name} w pobranych plikach: wrzu\u0107 go do homeassistant/www/.`);
           } catch (err) {
-            say(`Nie uda\u0142o si\u0119: ${err.message}`);
+            say2(`Nie uda\u0142o si\u0119: ${err.message}`);
           }
         }
         _renderAdd() {
@@ -7368,6 +7368,552 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-proxmox-card
   window.customCards.push({ type: "home-proxmox-card", name: "Home \u2013 Proxmox", description: "Serwer Proxmox VE: procesor, pami\u0119\u0107 i dysk z wykresem doby, maszyny, kontenery i magazyny" });
 }
 
+// www/floorplan/home/commute.js
+var HOUR = 36e5;
+var WET = { pouring: 3, "lightning-rainy": 3, hail: 3, rainy: 0.5, snowy: 0.5, "snowy-rainy": 0.5 };
+var SNOW = ["snowy", "snowy-rainy"];
+var STORM = ["lightning", "lightning-rainy", "hail"];
+var DRY_BELOW = 0.1;
+var DAY = ["w niedziel\u0119", "w poniedzia\u0142ek", "we wtorek", "w \u015Brod\u0119", "w czwartek", "w pi\u0105tek", "w sobot\u0119"];
+var DEFAULTS = { leave: "8:00", return: "15:30", minutes: 30, max_rain: 1, max_snow: 0.5, days: [1, 2, 3, 4, 5], gusts: 45 };
+var cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+var mm = (n3) => (Math.round(n3 * 10) / 10).toLocaleString("pl-PL");
+var hourOf = (t) => Math.floor(t / HOUR) * HOUR;
+function minutesOf(v) {
+  if (typeof v === "number") return v >= 0 && v < 1440 ? v : null;
+  const m = /^(\d{1,2}):(\d{2})/.exec(String(v));
+  return m && +m[1] < 24 && +m[2] < 60 ? +m[1] * 60 + +m[2] : null;
+}
+function nextRides(config, now = /* @__PURE__ */ new Date()) {
+  const c = { ...DEFAULTS, ...config };
+  for (let i = 0; i < 8; i += 1) {
+    const at = (min) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + i, 0, min);
+    const day = at(0);
+    if (!c.days.map(Number).includes(day.getDay())) continue;
+    const rides = [["out", minutesOf(c.leave)], ["back", minutesOf(c.return)]].map(([kind, min]) => ({ kind, start: at(min), end: at(min + Number(c.minutes)) }));
+    if (now >= rides[1].end) continue;
+    return { inDays: i, day, rides, ahead: rides.filter((r) => now < r.end) };
+  }
+  return null;
+}
+function mergeHours(kept, forecast, now = Date.now()) {
+  const out = {};
+  for (const [t, h] of Object.entries(kept || {})) if (Number(t) > now - 24 * HOUR && h) out[t] = h;
+  for (const f of forecast || []) {
+    const t = Date.parse(f.datetime);
+    if (!Number.isFinite(t)) continue;
+    const c = f.condition || "";
+    out[hourOf(t)] = {
+      c,
+      t: f.temperature,
+      p: typeof f.precipitation === "number" ? f.precipitation : WET[c] || 0,
+      w: f.wind_speed,
+      g: f.wind_gust_speed
+    };
+  }
+  return out;
+}
+function rideWeather(ride, hours, config, current, now = Date.now()) {
+  const c = { ...DEFAULTS, ...config };
+  const rows = [];
+  let approx = false;
+  for (let t = hourOf(+ride.start); t < +ride.end; t += HOUR) {
+    let h = hours[t];
+    if (!h && t === hourOf(now) && hours[t + HOUR]) {
+      const next = hours[t + HOUR];
+      const cond = current && current.state || next.c;
+      h = { ...next, c: cond, p: Math.max(next.p, WET[cond] || 0) };
+      approx = true;
+    }
+    if (!h) return null;
+    rows.push(h);
+  }
+  const worst = rows.reduce((a, b) => b.p > a.p ? b : a);
+  const max = (k) => {
+    const v = rows.map((r) => r[k]).filter((x) => typeof x === "number");
+    return v.length ? Math.max(...v) : null;
+  };
+  const temps = rows.map((r) => r.t).filter((x) => typeof x === "number");
+  const temp = temps.length ? Math.min(...temps) : null;
+  const rain = worst.p;
+  const snow = rain >= DRY_BELOW && SNOW.includes(worst.c);
+  const storm = rows.some((r) => STORM.includes(r.c));
+  const level2 = storm || rain > Number(snow ? c.max_snow : c.max_rain) ? "bad" : rain >= DRY_BELOW ? "wet" : "dry";
+  return { ...ride, condition: worst.c, rain, snow, storm, temp, wind: max("w"), gust: max("g"), level: level2, approx };
+}
+var say = (r) => {
+  const fall = r.level === "dry" ? "sucho" : r.rain >= DRY_BELOW ? `${mm(r.rain)} mm ${r.snow ? "\u015Bniegu" : "deszczu"}` : "";
+  return r.storm ? ["burza", fall].filter((x) => x && x !== "sucho").join(", ") : fall;
+};
+function verdict(config, hours, current, now = /* @__PURE__ */ new Date(), windToKmh = 1) {
+  const c = { ...DEFAULTS, ...config };
+  const plan = nextRides(c, now);
+  if (!plan) return null;
+  const when = plan.inDays === 0 ? "dzi\u015B" : plan.inDays === 1 ? "jutro" : DAY[plan.day.getDay()];
+  const rides = plan.ahead.map((r) => rideWeather(r, hours, c, current, +now) || { ...r, level: "unknown" });
+  const base = { plan, rides, when };
+  if (rides.some((r) => r.level === "unknown")) {
+    return { ...base, level: "unknown", title: `Rower ${when}`, detail: "Prognoza jeszcze tam nie si\u0119ga" };
+  }
+  const out = rides.find((r) => r.kind === "out");
+  const back = rides.find((r) => r.kind === "back");
+  const bad = rides.some((r) => r.level === "bad");
+  let detail;
+  if (!out) detail = `O ${back.start.getHours()}:${String(back.start.getMinutes()).padStart(2, "0")} ${back.level === "dry" ? "bez deszczu" : say(back)}`;
+  else if (out.level === "dry" && back.level === "dry") {
+    let allDry = true;
+    for (let t = hourOf(+out.start); t < +back.end; t += HOUR) {
+      const h = hours[t];
+      if (h ? h.p >= DRY_BELOW : !(out.approx && t === hourOf(+now))) allDry = false;
+    }
+    detail = allDry ? `${cap(when)} nie b\u0119dzie pada\u0107` : "Popada mi\u0119dzy przejazdami, ale w drodze sucho";
+  } else if (out.level !== "dry" && back.level === "dry") detail = `Rano ${say(out)}, p\xF3\u017Aniej sucho`;
+  else detail = `Rano ${say(out)}, na powrocie ${say(back)}`;
+  const notes = [];
+  const cold = Math.min(...rides.map((r) => r.temp == null ? 99 : r.temp));
+  const gust = Math.max(...rides.map((r) => r.gust == null ? r.wind || 0 : r.gust)) * windToKmh;
+  if (cold <= 0) notes.push(`mo\u017Ce by\u0107 \u015Blisko (${Math.round(cold)}\xB0)`);
+  if (gust >= Number(c.gusts)) notes.push(`wiatr do ${Math.round(gust)} km/h`);
+  let level2 = "go";
+  let title = out ? `Jed\u017A ${plan.inDays ? `${when} ` : ""}rowerem` : "Wracasz na sucho";
+  if (bad) {
+    level2 = "no";
+    title = out ? `${cap(when)} lepiej nie rowerem` : "Zmokniesz w drodze do domu";
+    if (!out && back.storm) title = "Burza w drodze do domu";
+  } else if (back.level === "wet") {
+    level2 = "care";
+    title = out ? `Jed\u017A ${plan.inDays ? `${when} ` : ""}rowerem, we\u017A kurtk\u0119` : "Na powr\xF3t za\u0142\xF3\u017C kurtk\u0119";
+  } else if (notes.length) level2 = "care";
+  return { ...base, level: level2, title, detail: [detail, ...notes].join(" \xB7 ") };
+}
+
+// www/floorplan/home/radar-map.js
+var LAND = [
+  "2800 4600 -2000 0 0 771 3 0 0 -4 2 -3 8 -5 -1 -2 5 -2 -1 -2 -10 -3 2 -3 2 -2 4 0 7 -4 5 0 5 6 1 4 -3 2 -6 0 4 8 6 1 6 -4 16 -4 -6 -5 -1 -9 3 -4 -1 11 7 8 -5 6 -3 9 8 16 6 3 4 0 11 -5 8 -1 25 3 17 0 30 -27 25 -5 -5 3 -12 1 -11 5 -2 8 -9 4 -5 8 -17 6 -24 1 -6 4 -9 10 6 1 11 -2 2 7 -5 3 1 2 -12 -3 -5 6 4 5 -1 3 8 1 4 5 -8 -3 1 1 -15 -1 -6 -2 -8 4 1 4 9 1 -5 2 -2 -1 0 2 2 2 24 1 12 5 0 4 -12 9 -6 0 2 2 -3 5 -13 7 1 2 -6 8 3 11 -2 10 3 8 -12 1 0 -4 -6 -3 -4 3 1 8 2 2 11 -2 -4 -3 13 -1 -4 14 1 5 -4 11 -18 2 -13 10 2 1 -2 1 -7 -2 3 -3 -3 -1 8 -3 -1 -2 -22 8 8 14 1 8 -5 22 2 -1 4 -11 0 -6 16 6 4 4 -7 8 -1 6 -3 3 -13 3 -2 -12 -2 2 -1 9 3 10 -1 35 6 12 3 4 2 -2 -3 -5 5 -3 6 -1 -2 -1 2 -4 0 3 8 0 13 -4 5 4 3 -8 5 -2 8 0 3 8 -6 3 -2 4 6 1 6 6 12 1 -8 1 4 4 8 4 10 1 5 -1 6 -9 -8 -4 1 -1 -5 -4 1 -5 3 1 2 3 5 0 -4 1 4 4 -1 -2 13 -1 0 -2 -3 -3 8 -5 4 4 -8 -1 4 11 -3 3 -3 0 -7 -2 -3 1 6 3 1 3 -4 1 -3 5 4 5 -5 3 4 5 9 6 15 2 15 -2 -2 -2 4 -1 8 7 7 2 16 0 -13 5 -8 -5 -3 2 -10 -3 -8 0 -25 -5 -14 6 0 -2 -5 -2 -6 1 -10 -4 -5 1 -4 -3 -13 -2 -6 -6 -1 -4 -4 -3 -8 -3 -1 -7 5 0 0 -3 -12 0 9 -2 9 2 0 -4 2 -2 -7 -4 -7 6 -14 6 -3 5 -6 2 2 -6 -1 -2 -1 7 3 7 32 27 3 1 16 -2 10 2 10 4 25 -2 18 3 16 7 22 22 18 13 23 1 15 5 19 9 11 0 -11 -4 -8 -7 -3 -6 12 -13 -3 -5 2 -15 -9 -6 -10 -17 -11 -2 -24 10 -7 -3 7 2 19 -9 12 -1 -3 -2 -1 -5 2 -13 5 -6 -14 -2 -5 2 -20 -6 -15 -2 20 2 6 3 5 0 3 2 10 -2 9 1 3 -5 -2 -3 -12 -6 -1 -7 -3 -2 5 1 1 7 9 5 2 0 1 -4 11 -4 35 1 14 -9 -3 -3 -2 -8 -15 -10 -2 -8 -7 2 -2 2 4 1 0 2 -6 2 -8 -6 3 -7 -6 -1 -3 4 3 1 -1 2 -10 -1 -5 4 7 2 5 -2 1 2 -2 3 3 3 -6 2 -4 0 0 -2 -17 -11 -1 -2 5 -8 -4 -5 5 0 -3 -3 -1 -8 -6 -4 2 -2 -2 -2 -3 1 -5 4 -23 -3 18 -4 -3 -4 4 -2 -4 -1 -1 -4 -22 -3 -10 4 -13 0 1 -2 8 0 9 -6 12 0 -15 -7 0 -2 -15 -2 -1 -1 -5 -2 10 1 6 -2 -1 -4 -6 -1 2 -4 -1 -2 5 -3 -1 -2 7 -7 -2 -5 -10 0 -10 -4 2 -3 -5 0 6 -1 4 -3 -13 -5 3 -2 12 3 15 -5 3 -10 -6 -1 4 -2 1 -2 -2 -2 -3 3 -8 1 2 1 -3 2 3 2 -5 1 -4 -5 -9 -4 -2 -3 14 6 0 -4 16 -2 6 -3 2 -2 7 1 0 2 3 0 5 -3 5 -6 -5 0 -4 -3 11 0 -1 -11 -6 -5 -13 -3 4 -2 26 3 6 -3 -2 -1 1 -5 -5 -3 0 -5 4 2 5 8 9 2 28 -7 13 -6 21 7 8 1 -5 -1 6 -1 7 2 4 0 -5 -4 -2 1 2 -8 0 -7 -2 -3 -18 -8 -8 0 -6 -6 5 -4 7 0 3 -4 15 5 13 1 6 -4 2 -4 7 2 12 -5 2 6 3 1 -1 2 4 2 -1 2 5 0 6 4 -1 2 4 4 3 1 12 0 28 4 0 -8 3 -1 -3 5 5 3 -3 0 8 6 15 6 17 18 2 1 2 -3 4 -1 29 0 4 -2 -5 -1 -17 1 -8 -1 -4 -1 1 -2 -3 0 -3 -2 -9 2 -1 -4 -3 0 -1 -3 -3 -1 2 -2 -1 -2 7 -2 2 1 -3 0 -1 2 7 6 7 2 -2 1 8 0 9 4 1 0 -4 -4 3 3 3 -2 5 1 3 -3 3 0 8 5 8 3 2 -1 -1 -2 2 -2 6 -2 -2 -2 3 -7 18 -5 6 -5 -3 -1 8 0 -2 -2 4 0 6 -6 3 1 -3 2 24 5 -2 -2 11 -5 -6 -6 9 -5 1 -3 6 -2 -1 -2 -9 -6 7 -4 23 -8 8 0 6 2 2 -2 -6 -3 3 -1 6 1 -1 4 11 -6 13 -3 6 -6 4 5 -6 1 -2 4 2 7 6 0 0 8 -4 -4 -2 1 2 2 -2 1 -13 2 -1 4 -7 -3 5 -1 1 -2 -9 -2 0 -1 -13 6 -15 0 -11 -4 -10 1 -2 1 11 4 1 3 -4 4 1 3 6 -1 -1 -5 3 2 4 0 -2 -1 4 -1 0 6 -11 7 -2 -1 0 -2 -3 -3 -4 -1 3 4 -2 1 -8 -3 4 8 -7 5 3 2 4 0 3 -5 17 -6 17 -11 8 -3 14 0 37 12 108 21 27 3 -6 -2 11 0 -1 2 5 0 0 2 -8 -1 13 7 -4 -4 9 3 0 2 -4 -1 16 13 0 -2 3 1 1 2 -3 -1 5 4 7 3 37 5 10 6 30 8 55 7 26 2 19 -1 41 -14 7 -5 1 -2 -1 -2 -11 10 -25 9 -3 0 -2 -4 6 -6 1 -5 4 1 0 -2 5 -8 0 -10 15 -7 28 -3 38 3 15 3 10 5 20 14 7 6 6 11 -4 11 4 7 4 2 3 -2 38 0 22 10 19 13 18 18 8 14 2 10 -2 12 4 -2 1 -4 -1 -17 -3 -5 2 -2 -12 -13 0 -2 -8 -4 -9 -9 -13 -9 -16 -8 3 -3 20 1 10 -4 11 -1 8 1 3 -1 15 4 1 2 -6 23 2 2 6 0 1 2 -1 5 3 2 -3 7 -8 -2 7 7 0 2 -10 24 -8 7 -3 12 1 20 -2 8 -6 8 1 8 -1 6 3 6 1 9 3 -6 -1 -5 3 -2 2 1 -2 10 -7 5 7 14 -1 14 17 8 16 10 3 6 -1 8 3 16 30 26 27 3 48 14 12 2 -1 -11 7 -6 37 -19 10 -3 13 -27 8 -4 17 -3 7 -5 5 -1 24 2 12 4 5 4 17 5 19 14 1 8 -5 21 1 6 -1 6 -6 7 -1 7 0 3 10 16 -774 0 4 -1 2 -3 2 1 5 -5 -5 1 4 -3 -1 -2 -8 4 -1 -3 -6 1 0 3 3 -1 -14 8 0 -3 9 -3 -3 -5 -8 3 1 -2 -3 0 25 -15 -8 2 -9 7 -12 6 1 -2 28 -18 -2 0 2 -1 -7 0 -6 2 4 -4 -4 -1 5 -3 -7 -4 -1 4 -3 0 2 -2 -2 -2 2 -2 -2 0 11 -1 6 -9 -3 1 1 -2 -4 -2 4 -2 -4 -2 0 -2 -8 0 -2 -2 4 -1 -2 -2 1 -1 -9 -4 2 -4 -3 -1 0 -5 5 -5 3 -1 4 -8 -5 3 -3 -3 -6 1 3 -2 -3 -3 3 -5 -3 -4 0 -4 -3 -7 2 -2 3 2 1 -2 -11 -2 2 -7 -2 -4 -6 1 -5 -2 -3 -3 -1 -6 -3 -1 -9 -12 -5 -16 -11 -9 -6 -7 -2 -1 -6 2 4 5 -2 1 -8 -1 -8 3 -6 -3 -1 1 1 4 -10 -3 -1 -3 -8 3 -3 -4 -8 1 3 0 -3 4 -10 -4 -4 2 -6 -1 -1 3 -4 -1 1 -3 -10 2 -10 -1 -2 -2 -5 3 -8 -1 -2 -4 9 -9 -5 -3 -2 2 -9 -1 2 1 -3 4 -10 -2 -15 -9 -14 -13 -1 -9 6 -5 2 -6 9 -8 -2 -3 -15 -11 -11 -1 -19 4 -25 -1 -5 -3 -29 -5 -33 6 -15 -2 3 5 7 -1 4 1 -1 2 3 0 -7 10 1 3 11 6 2 2 0 3 -5 4 -9 2 -1 1 3 3 -1 4 -11 6 -7 11 -15 12 -10 16 -5 2 20 -4 6 -4 10 2 2 4 -5 1 -5 7 -11 6 4 3 5 2 12 -3 6 1 4 6 0 4 -6 10 -14 0 -11 10 -2 7 -13 7 -11 3 -2 9 -7 3 -5 5 2 2 -4 7 -5 1 4 2 -9 3 6 0 -7 1 6 4 -1 2 -3 3 -6 1 6 4 -5 0 3 3 -4 4 -4 -3 -3 -8 -1 1 -4 0 1 3 -4 0 1 7 3 3 -4 3 2 2 0 8 -5 -1 -3 5 1 2 8 2 -8 -1 -10 2 0 -1 -4 0 0 2 10 6 -6 1 -6 5 -3 0 5 2 0 3 5 1 -1 2 2 1 -3 1 5 6 1621 0",
+  "812 5372 3 2 5 -1 -8 -2",
+  "1137 5398 6 4 7 0 -4 -6 -1 4 -3 -3 -3 0",
+  "896 5452 -5 -4 -7 -1 -3 1 2 1 -2 1 11 3",
+  "1126 5448 5 -7 -12 2 -8 -2 -1 4 -9 1 2 5 4 2 5 1 12 -4",
+  "1314 5460 -2 -1 -6 -12 4 13 5 1 -1 -3",
+  "1370 5439 6 -4 -3 -3 -1 -4 -3 0 2 1 0 1 -6 0 6 3 -9 -1 7 3 -21 -1 -8 -6 -4 -1 -1 -2 7 2 1 -3 -2 -1 -10 2 3 3 -7 -2 -6 2 -1 2 -5 -1 0 2 3 0 -6 3 3 4 12 1 -3 0 0 3 -3 1 -5 0 2 2 9 3 -4 1 0 3 -4 -1 -5 3 10 2 5 -2 1 -2 0 3 7 4 -3 -4 2 -1 -1 -2 3 1 1 1 -3 1 2 2 5 -8 8 0 1 3 -2 3 2 2 -8 -1 -7 5 -12 -4 4 7 -7 -1 3 3 17 3 2 -2 -6 -3 3 -5 6 -1 13 1 7 -2 1 -3 -11 -7 4 -6 7 -1",
+  "833 5469 7 -6 -5 -1 -6 5 5 3",
+  "850 5476 5 -1 5 -2 -5 -4 -16 3 8 3",
+  "836 5495 -1 -4 4 -2 26 0 -14 0 -6 -2 -11 1 -4 -2 -1 -12 1 17 8 12 4 4 4 -2 -7 -1 3 0 0 -2 -4 -2 -3 -3",
+  "863 5454 7 2 -3 -6 -6 0 -1 3 3 1",
+  "2220 5800 -15 -8 -3 -1 -6 6 5 3",
+  "1712 5732 -4 -1 -4 -4 3 -3 -2 -5 -8 -9 -1 -4 -6 -2 3 -2 -6 -5 1 -5 -2 -2 -3 -7 -6 -3 -9 -21 -4 -3 -7 -21 -8 -11 -4 -2 -4 1 -1 7 1 10 -2 6 3 13 20 28 11 3 16 22 2 8 4 2 2 8 9 6 2 -2 3 1 1 -3",
+  "1904 5787 5 -4 -11 -2 0 -4 -2 2 -3 -4 1 -2 -13 0 0 -2 -5 -9 5 -1 -5 -10 1 -4 3 0 -1 -2 4 -1 8 0 2 -5 -7 0 -9 -3 -10 -6 1 -2 3 -1 0 -3 -15 -3 2 -1 -17 -6 -2 -1 7 0 -10 -3 -2 -7 6 -3 -6 0 2 -1 -5 -4 -14 -4 -3 1 6 7 0 3 6 2 3 5 -9 -2 3 6 -4 2 -3 8 -6 3 2 4 5 3 1 5 -3 3 -4 8 2 6 20 12 13 13 9 4 6 0 3 5 6 3 6 -1 1 -5 3 -3 4 4 0 4 1 1 6 0 -1 -2 2 -1 9 2 1 -4",
+  "1927 5798 6 -2 -17 -3 -2 -2 2 -3 -3 -3 -6 2 -3 5 6 6 12 1 2 -2",
+  "1173 5800 -6 0 -2 -4 -6 -2 -6 1 -2 5",
+  "1571 5612 2 -1 -3 0 0 -4 -6 4 3 1 2 0",
+  "1185 5473 -4 -2 4 -1 -4 -5 -20 2 -16 -4 -26 10 -18 4 0 3 8 1 2 2 -9 6 1 3 5 3 15 1 11 -4 3 -4 22 -7 -2 4 9 2 -1 4 14 -8 -2 0 2 -2 5 -3 2 -4",
+  "1045 5490 7 -5 -11 -2 -20 11 -2 4 12 -5 4 -3 4 0 0 2 4 -5 3 1",
+  "1242 5503 12 -3 2 -3 -2 -2 -19 1 -14 -7 -9 2 3 3 -2 1 5 2 0 2 5 -1 6 1 1 3 -5 2 1 3 8 -4",
+  "1001 5498 5 -10 -9 -2 -10 3 3 1 9 -3 -4 3 -13 0 -4 2 -2 6 9 -3 -1 2 -5 3 1 2 -9 -1 -4 2 3 2 -7 0 9 3 7 0 6 -4 14 -4",
+  "1086 5504 4 8 4 4 2 -1 -5 -12 -18 -29 -4 0 -3 6 -6 4 5 1 3 4 4 0 0 2 -4 0 2 2 10 7",
+  "1515 5513 -1 -1 0 -3 -3 -5 0 -2 -4 -3 -29 6 -10 5 3 14 5 7 9 -6 28 -10",
+  "848 5535 -5 1 -7 9 5 2 0 -3 5 -1 -1 -4 2 -4",
+  "1067 5507 -8 -1 -5 -3 -23 3 -8 3 -3 0 0 -2 -6 2 -6 0 -1 0 9 5 -5 4 -11 2 0 -3 2 -4 -4 0 0 8 -6 1 -4 4 1 1 -1 8 -8 1 -2 2 6 2 -14 6 11 -2 -13 6 7 4 8 1 1 -3 5 -1 35 10 5 -2 2 3 21 -9 -5 0 2 -3 -7 -4 1 -2 4 0 2 3 12 2 -4 3 4 1 -2 5 2 -2 0 5 2 0 7 -6 4 -6 -8 -3 -9 0 -2 -2 4 0 1 2 8 -1 12 -9 3 -7 -5 1 -1 -1 4 -5 0 -4 -3 -8 -8 -6",
+  "1262 5569 5 -9 -11 -5 -3 2 -1 5 9 7",
+  "1056 5587 2 4 -7 4 3 5 4 -6 5 -2 -1 -4 2 -1 3 1 -4 -3 -2 -7 -3 -2 -6 3 -1 3 3 4",
+  "1204 5489 6 1 7 -6 -9 -4 -12 -11 1 -12 -4 1 -6 8 4 6 -4 1 1 3 -7 5 -1 3 -5 3 -1 5 -3 2 5 3 4 -2 8 3 -4 5 -22 6 21 -4 -11 8 9 2 -8 0 -2 2 2 3 -1 1 -7 -3 -23 4 -12 -1 2 -1 -6 0 -2 4 3 0 2 2 -5 -1 -1 3 -7 4 -1 1 4 2 -4 0 -4 -2 -2 3 13 4 -5 10 -9 1 1 2 6 3 -2 4 -9 4 -11 2 16 0 -13 6 -9 2 16 -1 13 2 -4 -1 7 -4 3 1 -4 2 1 1 6 -1 10 3 2 5 -2 3 5 -1 8 1 3 7 -3 3 -17 3 -4 3 13 -4 20 -2 17 3 1 -1 -4 -4 1 -2 -4 1 1 1 -6 -1 7 -8 -1 -2 -6 0 -5 -3 13 2 2 -5 -10 -2 10 -1 4 -3 -2 -3 8 7 -2 3 3 4 7 2 1 3 -4 7 3 1 6 -3 0 -4 5 -8 0 -4 -2 -2 -6 0 -6 -6 5 0 4 4 4 -3 -3 0 5 -2 3 8 -6 21 -6 2 -11 -2 -1 1 1 2 39 16 24 -3 13 -6 -11 -11 9 -13 -1 -6 1 -3 -11 -10 -9 1 -9 -4 -11 -9 2 -6 5 -2 8 -1 9 -4 3 -7 -8 -3 -21 -3 -6 -4 -2 -5 -2 1 0 3 -6 -1 -1 -1 4 -2 12 -1 1 -2 -6 -4 4 -5 -1 -3 -12 -2 -9 4 -4 -1 -1 -7 3 -1 4 3 6 -5",
+  "1151 5670 1 1 13 2 -7 -5 -5 0",
+  "883 5674 -6 -2 0 -2 -11 -2 -7 6 -7 0 3 3 -1 2 13 4 -5 0 4 4 -1 2 16 2 6 5 2 -1 4 3 -2 -3 1 -3 -2 -4 -1 -1 -2 2 -3 -1 1 -6 3 -1 -3 -1 2 -1 -3 -3",
+  "1114 5733 5 0 0 -4 -12 0 2 -4 -6 -5 -3 0 -14 7 9 3 15 2"
+];
+var BORDERS = [
+  "809 4898 11 -2 -11 -15 -5 -2 -3 -3",
+  "2797 4833 -4 1 -6 6 -8 4 -16 1 -5 4 -8 -2 -9 -6 -7 3 -4 -2 -9 -6 -17 4 -2 -1 1 -3 -9 -1 -11 4 -1 -2 -4 0 1 -6 -1 -2 -10 4 -6 -7 -32 -5 -3 -12 -10 -10 -42 -6 -49 -3 -4 -2 -14 -14 -18 -3 -9 9 -13 4 -5 7 -9 3 -13 1 -6 -3 -14 -2 -20 6 -15 -3 -8 6 -22 2 -10 -4 -10 2 -13 9 -9 2 -4 -3 -4 -6 -5 -3 -9 3 0 -5 -4 -1 -5 3 2 1 0 6 -5 4 -5 3 -14 -2 -5 8 -8 6 -12 0 -5 5 -1 6 -4 1 1 4 -7 2 -7 -1 2 10 -1 6 10 8 7 3 2 8 4 3 -1 5 5 5 4 8 7 2 2 8 2 2 8 -5 11 1 8 -5 4 1 -3 3 1 4 -14 9 -3 -1 6 11 -1 10 -5 5 -4 11 12 14 7 3 27 26 34 23 20 12 6 7 28 2 3 9 10 5 -2 6 2 3 -3 6 0 2 -5 2 -2 1 1 3 -5 1 -1 3 3 3 14 0 1 2 -16 8 -2 4 -5 3 -1 5 -4 6 1 2 -1 1 -9 5 -8 9 -5 1 -1 4 5 3 0 2 2 1 -5 6 1 2 -5 3 2 2 -4 8 3 2 13 1 13 -2 6 -4 4 1 26 13 3 2 2 7 8 7 35 0 28 3 18 4 17 -3 42 1 28 -3 12 -4 24 -1 3 -4 23 -1 18 -5 30 1 4 -3 0 -7 9 -1 -3 -5 2 -1 14 0 7 3 21 -3 1 -5 -4 -5 5 -3 8 6 1 6 3 3 5 0 9 -5",
+  "2361 5152 -5 3 1 0 -3 4 -1 7 3 1 -1 2 1 0 -1 2 1 4 7 6 -4 3 3 4 1 7 5 4 -4 8 -4 5 -9 1 -3 3 1 2 -10 0 0 2 -18 3 -5 6 23 22 18 8 17 2 13 6 4 3 1 4 -2 17 1 10 -5 6 4 8 -10 9 -21 37 -3 13 -2 2 -6 18 16 -4 28 5 13 -2 12 3 6 -3 3 -4 12 0 15 7 14 3 4 -3 10 2 1 4 -4 7 4 2 0 2 8 2 17 -2 9 5 5 8 16 -1 9 5 9 -7 -5 -1 3 -2 -4 -2 3 -4 13 -1 11 3 3 8 -9 8 -13 -2 -4 2 0 3 8 7 2 9 11 6 -3 9 1 11 6 4 0 6 7 4 1 2 5 2 23 2 8 8 1 6 3 3 17 -1 4 2 13 -3 6 10 14 5 -3 3 -24 1 -9 3 6 9 4 3 -1 6 7 5 0 10 2 2 12 -1 8 3 16 12 17 0 11 -4 9 4 9 -3 15 -1 6 13 9 4 4 6 10 4 5 5 5 1",
+  "2348 5394 1 1 -3 3 4 4 -3 9 -2 4 -9 7 -24 8 -7 0 -2 1 1 3 -5 1 -3 3 -12 2 -7 -4 -6 6 -4 7 4 15 -1 4 3 4 10 6 1 5 -2 6 -7 2 0 2 -13 4 -5 10 -32 0 -17 -4 -5 1 -2 5 -8 -1 -18 5 -10 5 -15 2 -12 9 -11 -4",
+  "2105 5607 14 1 4 8 10 7 9 1 17 7 9 0 42 11 11 -3 30 1 16 -5 25 6 4 -1 6 -8 4 -2 5 1 6 5 12 1 23 -4 19 3 2 -3 13 0 28 -7 18 4 9 -3 7 0 20 11 17 2 2 4 4 -2 6 -12 10 -10 59 -6 4 -5 48 -24 10 -11 20 -6 12 -1",
+  "2099 5527 -6 1",
+  "2800 5660 -2 9 -11 5 5 7 -1 1 -12 5 -16 -3 8 12 4 8 -1 3 -6 3 14 6 2 13 -33 14 2 10 -18 0 -2 4 1 2 4 1 0 6 1 2 12 3 -1 6 5 3 -3 1 18 1 10 4 -2 3 -11 2 -1 2 2 4 -3 3",
+  "2277 5436 -7 -2 -294 9 -15 3",
+  "1427 5370 -1 -4 4 -6 0 -9 6 -7 4 -16 4 -3 -6 -6 1 -6 -5 -8 -20 -9 2 -6 -4 -5 26 -11 5 -5 21 -11 -3 -6 2 -2 -4 -5 -5 -3 1 -4 4 -9 12 -5 -2 -12 7 -4 -6 -8 -1 -9 -9 -7 -1 -4 5 -3 1 -5 8 -6 1 -5 -3 -4 0 -4 24 -8 1 -12 6 -6 -6 -21 -15 -20 17 0 2 10 -4 3 4 3 11 -4 3 3 3 -3 6 0 4 -3 -1 -5 3 -4 5 -3 2 -5 8 2 20 -4 3 -3 12 1 6 -7 12 1 3 -4 -2 -4 11 5 9 -3 5 4 10 -2 10 -7 -4 -1 0 -4 -4 -3 -6 0 -8 -4 1 -1 -3 -2 1 -1 3 -1 3 -4 8 1 3 -5 7 -2 10 -9 3 -7 9 -5 4 1 12 9 13 2 1 2 6 -1 -3 6 -6 4 -7 9 3 2 24 -5 6 0 2 -4 13 -3 -2 0 3 -6 4 2 4 -3 4 3 16 -1 8 5 3 -2 -2 -4 3 -3 -8 -5 -8 -1 -1 -1 5 -4 10 -1 -1 -2 4 -6 8 -5 19 3 -3 5 9 -3 1 -3 16 -4 3 -4 8 2 11 -3 7 1 2 -5 2 -1 -2 -2 0 -2 5 -10 11 -4 6 0 4 -12 0 -4 -10 -3 -9 2 -11 -2 -1 -3 -10 -7 -3 1 -1 -5 -19 -6 -7 -8 -2 -11 -3 -4 -6 -3 -8 0 -3 -3 -2 -6 -8 -1 -7 -6 -20 -5 -8 3 -7 -2 -17 5 -10 -4 -8 -8 -9 -15 -3 3 -1 7 -3 2 -7 -1 -13 2 -3 5 -11 2 -9 0 -7 -7 -28 1 -27 13 -14 -1 -23 9 -18 4 -3 -4 -10 -1 0 5 -14 2 -2 0 -2 -4 1 -9 -3 -7 1 -3 -3 -2 -12 2 -2 -6 -8 -5 0 -8 -2 -1 -4 2 -4 0 -1 2 -5 -1 -8 3 -5 -5 -9 -3 -28 4 -3 4 2 2 -4 4 -17 7 -9 10 -8 1 -3 3 -1 4 -9 2 -4 -3 -5 2 -5 3 -1 5 -7 5 -12 3 -18 18 -11 4 -3 -2 -8 1 -7 7 -6 3 -3 8 -4 1 -3 8 -5 2 0 5 -8 3 -4 4 7 4 1 5 2 0 4 6 0 2 -6 2 1 3 -2 2 -20 6 -1 3 -5 3 -1 7 -10 7 3 4 -3 4 9 -2 1 -3 6 -2 -1 -1 7 -8 4 10 17 13 18 0 5 4 8 1 13 -4 5 3 1 6 15 1 7 8 6 -1 8 6 8 -3 7 6 0 3 4 2 27 1 5 2 1 4 14 2 16 5 4 3 12 0 3 2 0 2 -9 3 1 2 -6 1 5 6 11 -3 6 1 2 2 9 -6 -2 -7 8 1 -2 -7 15 -4 5 5",
+  "1382 4877 -4 -5 4 -2 -2 -10 -2 -3 -5 -1 -1 -4 -10 5 -10 1 -6 -1 -2 -1 2 -4 -2 -9 -4 -5 -12 -7 -25 -5 -10 -5 -7 -1 -12 -9 1 -4 8 -5 3 -6 7 -4 6 -7 -10 -13 8 -2 5 1 5 -5 0 -4 -3 -4 -1 -4 1 -5 -4 -2 -7 0 -15 8 1 5 2 1 -6 4 1 2 -11 1 -15 -5 -6 3 -1 3 -19 -1 -2 2 2 3 -6 -2 3 -4 0 -3 -4 -4 -23 1 -9 -1 -3 -3 -20 2 -7 -8 -14 0 -4 -4 2 -1 0 -2 -8 0 -7 -5 -3 1 1 2 -3 1 -11 -4 -10 0 -2 2 0 2 -11 6 4 3 -2 1 -11 -2 -15 5 -7 -3 -6 0 -3 2 1 3 -3 0 -2 -1 2 -3 -1 -5 3 -3 -2 -6 -12 -10 -15 -3 3 3 2 7 -13 -1 -3 5 3 2 -6 6 -4 -1 -3 6 -12 -1 -2 1 0 4 -4 1 -7 -6 -9 -1 -43 15 -16 1 -8 -3 -6 1 -8 6 -3 0 0 -3 -5 0 -2 3 1 4 -3 0 -3 3 -3 -3 -4 4 -4 0 1 -2 -1 -1 -8 -1 -7 -7 0 -2 7 -3 15 2 -1 -3 -2 0 -1 -4 -8 3 -4 -4 -10 0 -12 4 -19 -6",
+  "866 5490 17 1 37 -6 4 -5 14 2 6 -1",
+  "1421 5394 -3 -3 2 -3",
+  "2735 5753 -3 -1 -24 3 -10 6 -11 2 -7 -6 -10 0 -9 -3 -2 -2 -9 0 -7 4 -13 4 -13 10 -14 7 -1 7 -23 2 -6 6 -13 -1 -6 5 -8 2",
+  "2526 5799 -6 0",
+  "2487 5800 -5 -2 -9 1 -5 -4 -15 0 -15 -9 -7 1",
+  "2662 4826 7 2 5 -2 6 0 10 -5 1 -3 3 2 6 -3 -3 -3 8 -2 -1 -4 7 -5 -2 -2 3 0 5 -3 -2 -2 3 -2 -2 -2 5 -3 0 -4 4 -2 -3 -2 7 -6 0 -3 -2 -1 3 -4 13 -9 4 -9 10 -3 0 -8 7 -7 9 -3 6 -8 1 -6 5 -1 -1 -2 10 -5 0 -1 4 -2",
+  "2032 4604 -8 7 4 3 16 1 3 2 13 -4 6 1 4 2 1 3 4 0 -1 5 6 3 20 -2 3 -2 7 5 4 0 4 10 10 4 -3 6 4 7 1 5 10 3 4 4 6 3 0 2 -3 4 5 6 6 3 1 6 6 3 2 5 -4 3 13 9 2 3 4 3 4 13 14 9 -1 10 2 3 9 5 6 2 5 8 6 5 13 1 2 5 4 1 10 -3 8 1 6 5 5 0 1 6 8 2 4 5",
+  "2024 4611 -5 3 -5 0 -4 1 -6 -1 -11 2 -14 -3 -12 4 -12 -1 -6 -3 1 -2 -5 -3 -17 -8",
+  "1911 4601 -5 0",
+  "1731 4601 -4 0 -2 7 -4 4 -11 1 -12 8 -9 8 -1 5 -4 4 -7 2 -1 -2 -12 10 -6 -1 -6 3 -2 4 -13 9 0 1 4 3 -1 2 -4 1 -6 7 3 6 -6 3 -18 0 13 8 5 6 22 0 -6 2 6 3 -4 3 6 6 -8 1 1 3 -3 1 1 5 5 4 -4 6 0 6 3 1 2 -2 11 4 5 2 0 4 5 3 -6 10 -22 4 3 3 8 2 1 3 4 1 12 -2 4 -4 7 -1 5 3 1 -2 4 -1 18 3 -3 2 -1 7 2 1 -6 5 8 3 1 3 -2 1 2 3 -1 1 10 5 16 -2 23 -17 4 0 7 -4 15 -4 41 0 31 4 14 -1 13 5 -7 4 -1 10 5 2 5 5 16 3 22 -1 7 3 14 0 5 2 3 9 11 3 7 -3 7 0 2 -5 4 1 11 -3 17 7 3 5 10 2 4 -2 5 3 10 15 6 5 0 5 30 4 33 -8 11 3 4 -2 6 5 12 1 6 -2 2 -4 7 -1 3 -6 6 -6 8 -4 17 4 17 1 3 3",
+  "1715 4801 -8 3 1 1 -2 1 2 4 -10 6 -3 11 -5 5 1 1 -2 2 -5 1 2 10 9 9 -1 5",
+  "1883 4951 13 -2 0 -10 11 2 7 -2 3 1 4 5 2 6 11 2 11 7 6 -4 5 -11 8 -1 -1 -4 14 -1 2 -8 -1 -2 3 -2 -6 -5 1 -3 7 0 11 3 11 -5 8 13 15 4 4 5 10 -1 2 2 10 -3 6 3 9 0 9 -7 14 -4 10 6 5 1 0 2 -4 2 4 2 5 0 8 -2 6 5 17 -4 17 2 9 -3 7 -5 6 3 11 -5 6 -5 2 -7 3 -1 16 -3 2 -3 12 -1 5 -4 15 -2",
+  "1609 4686 -12 -4 0 -8 5 -7 -17 6 -9 -3 -12 2 -2 -4 -7 -1 -4 -4 -5 -1 -7 3 -33 0 -6 -1 -3 -4 -4 2 -8 -2 -7 -10 -7 -1 -3 -3 -9 -3 -5 -5 -4 4 -5 -1 -6 3 -24 0 -10 4 -7 0 -12 4 -19 0 -19 4 -25 -1 -8 4 -32 2 -8 3 -20 1 -15 4 -6 8 -7 1 0 9 -14 4 1 2 -3 6 9 6 1 3 -3 0 -28 -5 -17 -6 -5 2 -15 0 -6 2 -6 -4 -10 2 -14 -3 -8 -5 -4 -10 -7 -4 -26 2 2 4 -9 3 -16 -1 -4 1 1 8 -9 6 -6 -4 -2 -4 -5 0 -4 -5 -9 -2 -23 8 -2 9 -19 4 -9 0 4 5 -7 6 1 3 -4 6 13 15 0 4 -6 3 -4 5",
+  "801 4603 2 6 8 4 2 3 0 4 -5 6 20 11 2 2 -1 2 3 2 8 2 3 0 2 -4 -3 -13 2 -4 7 -3 9 -9 8 -2 5 1 8 -2 2 -2 -4 -5",
+  "900 4603 6 3 1 6 16 11 5 10 -2 9 -2 2 4 6 7 0 3 -3 5 3 1 -12 9 -8 15 -1 3 2 1 4 5 -1 15 3 4 -1 2 -6 5 -4 1 -4 11 2 0 4 -6 5 5 7 -11 5 1 2 -1 6 7 8 9 2 4 -1 0 -5 6 -2 16 -1 2 4 -1 4 -6 2 -3 3 3 7 3 2 -1 4 3 2 0 4",
+  "1370 4652 -2 -7 -8 -1 -7 -5 -10 -4 -6 -6 4 -8 3 0 -2 2 5 -1 9 -4 8 0 1 -2 -3 -3 -11 -6 -5 -6",
+  "952 4726 -4 -8 3 -7 -3 -5 10 0",
+  "1568 4601 1 3 -10 7 5 10 11 0 7 5 7 0 15 5 2 7 4 -1 4 2 7 -2 7 1 -3 3 -2 8 11 6 18 -5"
+];
+var CITIES = [
+  ["Warszawa", 52.23, 21.01],
+  ["Krak\xF3w", 50.06, 19.94],
+  ["\u0141\xF3d\u017A", 51.76, 19.46],
+  ["Wroc\u0142aw", 51.11, 17.04],
+  ["Pozna\u0144", 52.41, 16.93],
+  ["Gda\u0144sk", 54.35, 18.65],
+  ["Szczecin", 53.43, 14.55],
+  ["Bydgoszcz", 53.12, 18.01],
+  ["Lublin", 51.25, 22.57],
+  ["Bia\u0142ystok", 53.13, 23.16],
+  ["Katowice", 50.26, 19.02],
+  ["Cz\u0119stochowa", 50.81, 19.12],
+  ["Radom", 51.4, 21.15],
+  ["Kielce", 50.87, 20.63],
+  ["Olsztyn", 53.78, 20.48],
+  ["Rzesz\xF3w", 50.04, 22],
+  ["Opole", 50.67, 17.93],
+  ["Zielona G\xF3ra", 51.94, 15.51],
+  ["Gorz\xF3w Wlkp.", 52.73, 15.24],
+  ["Koszalin", 54.19, 16.18],
+  ["S\u0142upsk", 54.46, 17.03],
+  ["Pi\u0142a", 53.15, 16.74],
+  ["Ko\u0142obrzeg", 54.18, 15.58],
+  ["\u015Awinouj\u015Bcie", 53.91, 14.25],
+  ["Suwa\u0142ki", 54.1, 22.93],
+  ["P\u0142ock", 52.55, 19.71],
+  ["Kalisz", 51.76, 18.09],
+  ["Legnica", 51.21, 16.16],
+  ["Nowy S\u0105cz", 49.62, 20.7],
+  ["Zamo\u015B\u0107", 50.72, 23.25],
+  ["Siedlce", 52.17, 22.29],
+  ["Berlin", 52.52, 13.4],
+  ["Praga", 50.08, 14.44],
+  ["Drezno", 51.05, 13.74],
+  ["Lw\xF3w", 49.84, 24.03],
+  ["Wilno", 54.69, 25.28],
+  ["Brno", 49.2, 16.61],
+  ["Ostrawa", 49.83, 18.28],
+  ["Koszyce", 48.72, 21.26],
+  ["Brze\u015B\u0107", 52.1, 23.7],
+  ["Grodno", 53.67, 23.83],
+  ["Neubrandenburg", 53.56, 13.26],
+  ["Rostock", 54.09, 12.14],
+  ["Kaliningrad", 54.71, 20.51],
+  ["Bratys\u0142awa", 48.15, 17.11],
+  ["Wiede\u0144", 48.21, 16.37]
+];
+
+// www/floorplan/home/radar.js
+var API = "https://api.rainviewer.com/public/weather-maps.json";
+var ZOOM = 7;
+var TILE2 = 256;
+var FRAMES = 6;
+var REFRESH = 10 * 6e4;
+function project(lat, lon, z = ZOOM) {
+  const size = 2 ** z * TILE2;
+  const rad = Math.max(-85, Math.min(85, lat)) * Math.PI / 180;
+  return [(lon + 180) / 360 * size, (1 - Math.asinh(Math.tan(rad)) / Math.PI) / 2 * size];
+}
+function tilesAround(lat, lon, w, h, z = ZOOM) {
+  const n3 = 2 ** z;
+  const [cx, cy] = project(lat, lon, z);
+  const px = cx - w / 2;
+  const py = cy - h / 2;
+  const out = [];
+  for (let y = Math.floor(py / TILE2); y * TILE2 < py + h; y += 1) {
+    if (y < 0 || y >= n3) continue;
+    for (let x = Math.floor(px / TILE2); x * TILE2 < px + w; x += 1) {
+      out.push({ x: (x % n3 + n3) % n3, y, left: Math.round(x * TILE2 - px), top: Math.round(y * TILE2 - py) });
+    }
+  }
+  return out;
+}
+function mapSvg(lat, lon, w, h, labels) {
+  const [cx, cy] = project(lat, lon);
+  const at = (la, lo) => {
+    const [x, y] = project(la, lo);
+    return [x - cx + w / 2, y - cy + h / 2];
+  };
+  const svg = (body) => `<svg viewBox="0 0 ${w} ${h}" aria-hidden="true">${body}</svg>`;
+  if (labels) {
+    const placed = [];
+    return svg(CITIES.map(([name, la, lo]) => {
+      const [x, y] = at(la, lo);
+      const width = name.length * 6.5 + 10;
+      if (x < 8 || y < 12 || x > w - 8 || y > h - 8) return "";
+      const left = x + width > w;
+      const box = [left ? x - width : x - 4, y - 9, left ? x + 4 : x + width, y + 9];
+      if (placed.some((b) => b[0] < box[2] && b[2] > box[0] && b[1] < box[3] && b[3] > box[1])) return "";
+      placed.push(box);
+      return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2"/><text x="${(left ? x - 6 : x + 6).toFixed(1)}" y="${(y + 4).toFixed(1)}"${left ? ' text-anchor="end"' : ""}>${name}</text>`;
+    }).join(""));
+  }
+  const path = (list, close) => list.map((line) => {
+    const v = line.split(" ").map(Number);
+    let [lo, la] = [0, 0];
+    let d = "";
+    for (let i = 0; i < v.length; i += 2) {
+      lo += v[i];
+      la += v[i + 1];
+      const [x, y] = at(la / 100, lo / 100);
+      d += `${i ? "L" : "M"}${x.toFixed(1)} ${y.toFixed(1)}`;
+    }
+    return d + (close ? "Z" : "");
+  }).join("");
+  return svg(`<path class="land" d="${path(LAND, true)}"/><path class="border" d="${path(BORDERS)}"/>`);
+}
+function framesOf(json, count = FRAMES) {
+  const past = json && json.radar && json.radar.past || [];
+  if (!json || !/^https:\/\//.test(json.host || "")) return [];
+  return past.filter((f) => f && f.path && f.time).slice(-count).map((f) => ({ time: f.time * 1e3, base: json.host + f.path }));
+}
+var RADAR_STYLE = `
+  .radar { position:relative; height:240px; border-radius:18px; overflow:hidden; background: color-mix(in srgb, var(--card-background-color, #fff) 78%, var(--h-accent)); }
+  .radar .layer { position:absolute; inset:0; }
+  .radar .frame { opacity:0; }
+  .radar .frame.on { opacity:.75; }
+  .radar img { position:absolute; width:256px; height:256px; max-width:none; }
+  .radar svg { position:absolute; inset:0; width:100%; height:100%; }
+  .radar .land { fill: color-mix(in srgb, var(--card-background-color, #fff) 92%, var(--h-muted)); stroke: var(--h-muted); stroke-width:.8; stroke-opacity:.6; }
+  .radar .border { fill:none; stroke: var(--h-muted); stroke-width:1; stroke-dasharray:4 3; }
+  .radar circle { fill: var(--h-text); }
+  .radar text { font-size:11px; font-weight:500; fill: var(--h-text); paint-order:stroke; stroke: var(--card-background-color, #fff); stroke-width:3px; stroke-linejoin:round; }
+  .radar .me { position:absolute; left:50%; top:50%; width:12px; height:12px; margin:-8px 0 0 -8px; border-radius:50%;
+               background: var(--h-accent); border:2px solid #fff; box-shadow:0 1px 5px rgba(0,0,0,.4); }
+  .radar .time { position:absolute; left:10px; top:10px; padding:4px 10px; border-radius:999px; font-size:.75em; font-weight:600;
+                 color:#1d2233; background:rgba(255,255,255,.88); }
+  .radar .time:empty { display:none; }
+  .radar .by { position:absolute; right:0; bottom:0; padding:2px 7px; border-radius:8px 0 0 0; font-size:10px; color:#3a4054; background:rgba(255,255,255,.8); }
+  .radar .by a { color:inherit; }
+  .radar .msg { position:absolute; left:10px; right:10px; bottom:26px; text-align:center; font-size:.8em; }
+  .radar .msg span { padding:5px 11px; border-radius:999px; color:#1d2233; background:rgba(255,255,255,.88); }
+`;
+function startRadar(el, { latitude, longitude }) {
+  let stopped = false;
+  let anim = null;
+  let shown = "";
+  const size = [el.clientWidth || 360, el.clientHeight || 240];
+  const tiles = tilesAround(latitude, longitude, ...size);
+  const imgs = (url) => tiles.map((t) => `<img alt="" src="${escapeHtml(url(t))}" style="left:${t.left}px;top:${t.top}px">`).join("");
+  el.innerHTML = `${mapSvg(latitude, longitude, ...size)}<div class="layer frames"></div>${mapSvg(latitude, longitude, ...size, true)}
+    <div class="me"></div><div class="time"></div><div class="msg"></div>
+    <div class="by">Radar: <a href="https://www.rainviewer.com/" target="_blank" rel="noopener">RainViewer</a></div>`;
+  const load = async () => {
+    let frames = [];
+    try {
+      const res = await fetch(API);
+      if (res.ok) frames = framesOf(await res.json());
+    } catch (err) {
+    }
+    if (stopped) return;
+    if (!frames.length) {
+      if (!shown) el.querySelector(".msg").innerHTML = "<span>Radar chwilowo niedost\u0119pny</span>";
+      return;
+    }
+    const key = frames[frames.length - 1].base;
+    if (key === shown) return;
+    shown = key;
+    el.querySelector(".msg").textContent = "";
+    el.querySelector(".frames").innerHTML = frames.map((f) => `<div class="layer frame">${imgs((t) => `${f.base}/256/${ZOOM}/${t.x}/${t.y}/2/1_1.png`)}</div>`).join("");
+    const layers = [...el.querySelectorAll(".frame")];
+    layers.forEach((l) => l.querySelectorAll("img").forEach((i) => i.addEventListener("error", () => i.remove())));
+    const show = (i) => {
+      layers.forEach((l, k) => l.classList.toggle("on", k === i));
+      el.querySelector(".time").textContent = `Radar ${new Date(frames[i].time).toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" })}`;
+    };
+    clearInterval(anim);
+    let step = 0;
+    show(layers.length - 1);
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    anim = setInterval(() => {
+      step = (step + 1) % (layers.length + 4);
+      show(Math.min(step, layers.length - 1));
+    }, 600);
+  };
+  load();
+  const refresh = setInterval(load, REFRESH);
+  return () => {
+    stopped = true;
+    clearInterval(anim);
+    clearInterval(refresh);
+  };
+}
+
+// www/floorplan/home/commute-card.js
+var ICON = { go: "mdi:bike", care: "mdi:bike", no: "mdi:bus", unknown: "mdi:bike" };
+var STYLE16 = BASE + RADAR_STYLE + `
+  :host { container-type: inline-size; }
+  :host([hidden]) { display:none; }
+  .box { ${TILE} overflow:hidden; --c: var(--h-muted); }
+  .box.go { --c: #2f9e6e; } .box.care { --c: #e0892b; } .box.no { --c: #e05555; }
+  .top { display:flex; align-items:center; gap:12px; width:100%; box-sizing:border-box; padding:10px 14px 10px 10px; text-align:left; }
+  div.top { cursor:default; }
+  .top:focus-visible { outline:2px solid var(--h-accent); outline-offset:-2px; border-radius:22px; }
+  .top .dot { width:44px; height:44px; color:var(--c); background: color-mix(in srgb, var(--c) 18%, transparent); }
+  .top .dot ha-icon { --mdc-icon-size:25px; }
+  .say { flex:1; min-width:0; }
+  .say b { display:block; font-weight:600; letter-spacing:-.01em; line-height:1.25; }
+  .say span { display:block; font-size:.85em; color:var(--h-muted); line-height:1.3; margin-top:1px; }
+  .mini { display:flex; gap:16px; font-size:.82em; }
+  .mini span { display:flex; align-items:center; gap:5px; white-space:nowrap; }
+  .mini ha-icon { --mdc-icon-size:18px; color:var(--h-muted); }
+  .chev { color:var(--h-muted); transition: transform .2s; }
+  .open .chev { transform: rotate(180deg); }
+  .more { display:none; gap:12px; padding:2px 14px 14px; grid-template-columns:minmax(0,1fr); }
+  .open .more { display:grid; }
+  .open .mini { display:none; }
+  .rides { display:grid; grid-template-columns:repeat(auto-fit, minmax(135px,1fr)); gap:10px; align-content:start; }
+  .ride { padding:12px 14px; border-radius:18px; background: var(--home-tile, rgba(127,127,127,.08)); }
+  .ride .h { display:flex; justify-content:space-between; gap:6px; font-size:.8em; color:var(--h-muted); }
+  .ride .w { display:flex; align-items:center; gap:9px; margin:8px 0 6px; }
+  .ride .w ha-icon { --mdc-icon-size:30px; color:var(--h-muted); }
+  .ride .w b { font-size:1.35em; font-weight:500; letter-spacing:-.02em; }
+  .ride .r { font-size:.88em; font-weight:600; }
+  .ride .x { font-size:.76em; color:var(--h-muted); margin-top:2px; }
+  .ride.dry { --c:#2f9e6e; } .ride.wet { --c:#e0892b; } .ride.bad { --c:#e05555; }
+  .ride .r::before { content:''; display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:7px; background:var(--c); }
+  @container (max-width: 620px) { .mini { display:none; } }
+  @container (min-width: 760px) { .more.map { grid-template-columns:minmax(0,1fr) minmax(0,2fr); } .map .rides { grid-template-columns:minmax(0,1fr); align-content:stretch; } }
+`;
+if (typeof HTMLElement !== "undefined" && !customElements.get("home-commute-card")) {
+  class HomeCommuteCard extends HomeCard {
+    static getStubConfig(hass) {
+      const w = Object.keys(hass && hass.states || {}).find((id) => id.startsWith("weather."));
+      return { entity: w || "weather.home", leave: "8:00", return: "15:30" };
+    }
+    validate(config) {
+      if (!config.entity || !config.entity.startsWith("weather.")) throw new Error("Podaj encj\u0119 weather.* w `entity`");
+      const c = { ...DEFAULTS, ...config };
+      const [a, b] = [minutesOf(c.leave), minutesOf(c.return)];
+      if (a == null || b == null || a >= b) throw new Error('Podaj godziny `leave` i `return`, np. "8:00" i "15:30"');
+      if (!Array.isArray(c.days) || !c.days.length) throw new Error("`days` to lista dni: 1 = poniedzia\u0142ek \u2026 0 = niedziela");
+    }
+    getCardSize() {
+      return this.hidden ? 0 : this._open ? 6 : 1;
+    }
+    getGridOptions() {
+      return { columns: "full", rows: "auto" };
+    }
+    watched() {
+      return [this._config.entity];
+    }
+    connectedCallback() {
+      this._tick = setInterval(() => this._hass && this._config && this.update(), 6e4);
+      if (this._hass && this.shadowRoot.firstChild) {
+        this._subscribe();
+        this.update();
+      }
+    }
+    disconnectedCallback() {
+      clearInterval(this._tick);
+      this._unsubscribe();
+      this._stopRadar();
+    }
+    _unsubscribe() {
+      if (this._sub) Promise.resolve(this._sub).then((un) => typeof un === "function" && un()).catch(() => {
+      });
+      this._sub = null;
+    }
+    get _store() {
+      return `home-commute:${this._config.entity}`;
+    }
+    _subscribe() {
+      if (this._sub || !this._hass.connection || !this.isConnected) return;
+      this._sub = this._hass.connection.subscribeMessage((msg) => {
+        this._hours = mergeHours(this._hours, msg.forecast);
+        try {
+          localStorage.setItem(this._store, JSON.stringify(this._hours));
+        } catch (err) {
+        }
+        this.update();
+      }, { type: "weather/subscribe_forecast", forecast_type: "hourly", entity_id: this._config.entity }).catch(() => null);
+    }
+    render() {
+      this._unsubscribe();
+      this._stopRadar();
+      let kept = {};
+      try {
+        kept = JSON.parse(localStorage.getItem(this._store)) || {};
+      } catch (err) {
+      }
+      this._hours = mergeHours(kept, []);
+      const compact = !!this._config.compact;
+      this._open = !compact;
+      const tag = compact ? "button" : "div";
+      this.shadowRoot.innerHTML = `<style>${STYLE16}</style><div class="box">
+        <${tag} class="top"><span class="dot"><ha-icon></ha-icon></span><span class="say"><b></b><span></span></span>
+          <span class="mini"></span>${compact ? '<ha-icon class="chev" icon="mdi:chevron-down"></ha-icon>' : ""}</${tag}>
+        <div class="more"><div class="rides"></div></div></div>`;
+      if (compact) this.shadowRoot.querySelector(".top").addEventListener("click", () => {
+        this._open = !this._open;
+        this.update();
+      });
+      this._subscribe();
+      this.update();
+    }
+    update() {
+      const root = this.shadowRoot;
+      const box = root.querySelector(".box");
+      if (!box) return;
+      const st = this._hass.states[this._config.entity];
+      const toKmh = { "m/s": 3.6, mph: 1.609, kn: 1.852, "ft/s": 1.097 }[st && st.attributes.wind_speed_unit] || 1;
+      const v = verdict(this._config, this._hours, st, /* @__PURE__ */ new Date(), toKmh);
+      this.hidden = !v || !!this._config.compact && v.level === "unknown";
+      if (this.hidden) {
+        this._stopRadar();
+        return;
+      }
+      box.className = `box ${v.level}${this._open ? " open" : ""}`;
+      root.querySelector(".dot ha-icon").setAttribute("icon", ICON[v.level]);
+      root.querySelector(".say b").textContent = v.title;
+      root.querySelector(".say span").textContent = v.detail;
+      const known = v.rides.filter((r) => r.level !== "unknown");
+      const deg = (r) => r.temp == null ? "" : `${Math.round(r.temp)}\xB0`;
+      root.querySelector(".mini").innerHTML = known.map((r) => `<span><span class="muted">${clock(r.start)}</span>
+        <ha-icon icon="${condition(r.condition)[1]}"></ha-icon>${deg(r)}</span>`).join("");
+      root.querySelector(".rides").innerHTML = known.map((r) => `<div class="ride ${r.level}">
+        <div class="h"><span>${r.kind === "out" ? "Do pracy" : "Do domu"}</span><span>${clock(r.start)}</span></div>
+        <div class="w"><ha-icon icon="${condition(r.condition)[1]}"></ha-icon><b>${deg(r)}</b></div>
+        <div class="r">${r.rain >= 0.1 ? `${mm(r.rain)} mm ${r.snow ? "\u015Bniegu" : "deszczu"}` : r.storm ? "Burza" : "Sucho"}</div>
+        <div class="x">${escapeHtml([condition(r.condition)[0], r.wind != null && `wiatr ${Math.round(r.wind * toKmh)} km/h`].filter(Boolean).join(" \xB7 "))}</div></div>`).join("");
+      const top = root.querySelector("button.top");
+      if (top) top.setAttribute("aria-expanded", String(!!this._open));
+      this._syncRadar();
+    }
+    _syncRadar() {
+      const more = this.shadowRoot.querySelector(".more");
+      const conf = this._hass.config || {};
+      const latitude = Number(this._config.latitude ?? conf.latitude);
+      const longitude = Number(this._config.longitude ?? conf.longitude);
+      const want = this._open && this.isConnected && this._config.radar !== false && Number.isFinite(latitude) && Number.isFinite(longitude);
+      if (!want) return this._stopRadar();
+      if (this._radar) return void 0;
+      more.classList.add("map");
+      const el = document.createElement("div");
+      el.className = "radar";
+      more.appendChild(el);
+      const frame = requestAnimationFrame(() => {
+        const stop = startRadar(el, { latitude, longitude });
+        this._radar = () => {
+          stop();
+          el.remove();
+        };
+      });
+      this._radar = () => {
+        cancelAnimationFrame(frame);
+        el.remove();
+      };
+      return void 0;
+    }
+    _stopRadar() {
+      if (this._radar) this._radar();
+      this._radar = null;
+      const more = this.shadowRoot.querySelector(".more");
+      if (more) more.classList.remove("map");
+    }
+  }
+  customElements.define("home-commute-card", HomeCommuteCard);
+  window.customCards = window.customCards || [];
+  window.customCards.push({ type: "home-commute-card", name: "Home \u2013 rowerem do pracy", description: "Czy jecha\u0107 rowerem: pogoda w godzinach dojazdu i radar opad\xF3w" });
+}
+
 // www/floorplan/modules/light.js
 init_registry();
 init_plan_render();
@@ -7454,7 +8000,7 @@ var lightModule = {
   }
 };
 registerModule("light", lightModule);
-var STYLE16 = `
+var STYLE17 = `
   :host { display:block; color: var(--primary-text-color, #e6e9ee); }
   .head { display:flex; align-items:center; gap:12px; margin-right:36px; }
   .head h2 { flex:1; margin:0; font-size:1rem; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -7522,7 +8068,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-light-p
       };
       const multi = this._ids.length > 1;
       const name = multi ? `Zaznaczone \u015Bwiat\u0142a (${this._ids.length})` : this.conf.name || st && st.attributes.friendly_name || this.conf.entity;
-      this.shadowRoot.innerHTML = `<style>${STYLE16}</style>
+      this.shadowRoot.innerHTML = `<style>${STYLE17}</style>
         <div class="head"><h2>${escapeHtml(name)}<div class="sub"></div></h2><button class="power" aria-label="W\u0142\u0105cz / wy\u0142\u0105cz"></button></div>
         ${caps.brightness ? `<div class="row"><div class="label"><span>Jasno\u015B\u0107</span><span class="bri-val"></span></div>
           <input class="bri" type="range" min="1" max="100" step="1" aria-label="Jasno\u015B\u0107"></div>` : ""}
@@ -7709,7 +8255,7 @@ var climateModule = {
   }
 };
 registerModule("climate", climateModule);
-var STYLE17 = BASE_STYLE + HERO_STYLE + `
+var STYLE18 = BASE_STYLE + HERO_STYLE + `
   :host { --accent: rgb(255,120,60); }
   .temps { display:flex; align-items:center; justify-content:space-between; margin-top:14px; gap:10px; }
   .cur { font-size:.8rem; opacity:.7; }
@@ -7750,7 +8296,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-climate
       this.toggleAttribute("data-off", info.mode === "off");
       const name = this.conf.name || st && st.attributes.friendly_name || this.conf.entity;
       if (info.ac) this._renderAc(st, info, shown, name);
-      else this.shadowRoot.innerHTML = `<style>${STYLE17}</style>
+      else this.shadowRoot.innerHTML = `<style>${STYLE18}</style>
         <div class="head"><h2>${escapeHtml(name)}
           <div class="sub action ${info.heating ? "heating" : ""}">${info.heating ? "\u{1F525} Grzeje" : info.mode === "off" ? "Wy\u0142\u0105czony" : "Nie grzeje"}</div></h2>
           <button class="power ${info.mode !== "off" && info.mode !== "unavailable" ? "on" : ""}" aria-label="W\u0142\u0105cz / wy\u0142\u0105cz"></button></div>
@@ -7811,7 +8357,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-climate
         info.humidity !== null ? { icon: "mdi:water-percent", name: "Wilgotno\u015B\u0107", value: `${Math.round(info.humidity)}%` } : null
       ];
       const chips = (list, attr, current, label, names, icons) => list.length ? `<div class="label">${label}</div><div class="chips">${list.map((m) => `<button data-${attr}="${escapeHtml(m)}" class="${on && m === current ? "on" : ""}">${icons && icons[m] ? `<ha-icon icon="${icons[m]}"></ha-icon>` : ""}${escapeHtml(names(m))}</button>`).join("")}</div>` : "";
-      this.shadowRoot.innerHTML = `<style>${STYLE17}</style>
+      this.shadowRoot.innerHTML = `<style>${STYLE18}</style>
         <div class="head"><h2>${escapeHtml(name)}<div class="sub action ac">${escapeHtml(sub)}</div></h2>
           <button class="power ${on ? "on" : ""}" aria-label="W\u0142\u0105cz / wy\u0142\u0105cz"></button></div>
         ${heroHtml(ring, facts)}
@@ -7936,7 +8482,7 @@ var humidifierModule = {
 };
 registerModule("fan", fanModule);
 registerModule("humidifier", humidifierModule);
-var STYLE18 = BASE_STYLE + SIBLING_STYLE + HERO_STYLE + `
+var STYLE19 = BASE_STYLE + SIBLING_STYLE + HERO_STYLE + `
   .speed { display:flex; align-items:center; gap:10px; }
   .speed input { flex:1; accent-color: var(--primary-color, #4fa3ff); margin:0; }
   .speed .pct { width:38px; text-align:right; font-size:.8rem; opacity:.7; }
@@ -8012,7 +8558,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-fan-pop
         purifier && info.percentage !== null && info.speed ? { icon: "mdi:fan", name: "Pr\u0119dko\u015B\u0107", value: `${info.percentage}%` } : null,
         filter ? { icon: "mdi:air-filter", name: "Filtr", value: `${Math.round(Number(filter.value))}%`, warn: Number(filter.value) < 10 } : null
       ];
-      this.shadowRoot.innerHTML = `<style>${STYLE18}</style>
+      this.shadowRoot.innerHTML = `<style>${STYLE19}</style>
         ${this._head(name, sub, info.on)}
         ${heroHtml(ring, facts)}
         ${info.presets.length ? `<div class="label">Tryb</div><div class="chips">${info.presets.map((p) => `<button data-preset="${escapeHtml(p)}" class="${info.on && p === info.preset ? "on" : ""}">${escapeHtml(modeName(p))}</button>`).join("")}</div>` : ""}
@@ -8073,7 +8619,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-humidif
         info.mode ? { icon: "mdi:tune-variant", name: "Tryb", value: modeName(info.mode) } : null,
         waterV === null ? null : { icon: "mdi:cup-water", name: "Woda", value: `${Math.round(waterV)}%`, warn: waterV < 15 }
       ];
-      this.shadowRoot.innerHTML = `<style>${STYLE18}</style>
+      this.shadowRoot.innerHTML = `<style>${STYLE19}</style>
         ${this._head(name, sub, info.on)}
         ${heroHtml(ring, facts)}
         <div class="temps">
@@ -8261,7 +8807,7 @@ var applianceModule = {
 };
 registerModule("appliance", applianceModule);
 registerModule("dishwasher", applianceModule);
-var STYLE19 = BASE_STYLE + SIBLING_STYLE + HERO_STYLE + `
+var STYLE20 = BASE_STYLE + SIBLING_STYLE + HERO_STYLE + `
   .note { font-size:.75rem; opacity:.6; margin-top:6px; }
   .chips button.on { background: var(--primary-color, #4fa3ff); }
 `;
@@ -8328,7 +8874,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-applian
         switches: i.sib.switches.filter((x) => !i.power || x.id !== i.power.id),
         selects: i.sib.selects.filter((x) => x.id !== i.selectId)
       };
-      this.shadowRoot.innerHTML = `<style>${STYLE19}</style>
+      this.shadowRoot.innerHTML = `<style>${STYLE20}</style>
         <div class="head"><h2>${escapeHtml(name)}<div class="sub">${escapeHtml(i.label)}</div></h2>
           ${i.power ? `<button class="power main ${i.power.on ? "on" : ""}" aria-label="Zasilanie"></button>` : ""}</div>
         ${heroHtml(ring, facts)}
