@@ -98,7 +98,7 @@ export function verdict(config, hours, current, now = new Date(), windToKmh = 1)
   const bad = rides.some((r) => r.level === 'bad');
 
   let detail;
-  if (!out) detail = `O ${back.start.getHours()}:${String(back.start.getMinutes()).padStart(2, '0')} ${back.level === 'dry' ? 'bez deszczu' : say(back)}`;
+  if (!out) detail = `O ${back.start.getHours()}:${String(back.start.getMinutes()).padStart(2, '0')}${back.level === 'dry' ? ' bez deszczu' : `: ${say(back)}`}`;
   else if (out.level === 'dry' && back.level === 'dry') {
     let allDry = true;
     for (let t = hourOf(+out.start); t < +back.end; t += HOUR) {

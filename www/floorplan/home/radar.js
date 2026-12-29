@@ -1,20 +1,13 @@
-// A small rain radar around a point: RainViewer frames of the last hour over a map drawn from
-// built-in coasts, borders and cities, so only the rain itself comes from the internet. No key needed.
+// The day's rain on a small map: RainViewer radar frames of the last hour, then the Open-Meteo forecast hour by hour.
+// The map is drawn from built-in coasts, borders and cities, so only the rain itself comes from the internet. No keys.
 import { escapeHtml } from './common.js';
+import { ZOOM, TILE, project } from './mercator.js';
+import { loadRain, paintRain, valueAt } from './rain-forecast.js';
 import { LAND, BORDERS, CITIES } from './radar-map.js';
 
 const API = 'https://api.rainviewer.com/public/weather-maps.json';
-const ZOOM = 7; // the closest zoom of the free radar tiles
-const TILE = 256;
 const FRAMES = 6;
 const REFRESH = 10 * 60000;
-
-// Web Mercator pixels of a point, as in map tiles.
-export function project(lat, lon, z = ZOOM) {
-  const size = 2 ** z * TILE;
-  const rad = (Math.max(-85, Math.min(85, lat)) * Math.PI) / 180;
-  return [((lon + 180) / 360) * size, ((1 - Math.asinh(Math.tan(rad)) / Math.PI) / 2) * size];
-}
 
 // Tiles that cover a w×h window centred on the point: [{ x, y, left, top }].
 export function tilesAround(lat, lon, w, h, z = ZOOM) {
@@ -70,12 +63,34 @@ export function framesOf(json, count = FRAMES) {
   return past.filter((f) => f && f.path && f.time).slice(-count).map((f) => ({ time: f.time * 1000, base: json.host + f.path }));
 }
 
+const HOUR = 3600000;
+const hm = (t) => new Date(t).toLocaleTimeString('pl-PL', { hour: 'numeric', minute: '2-digit' });
+const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
+
+// The slider's steps: radar frames, then forecast hours to 22:00 on the day of the rides (or of today).
+export function stepsOf(frames, hours, rides, now = Date.now()) {
+  const last = hours.length ? hours[hours.length - 1].time : 0;
+  const target = rides.length && rides[0] <= last ? rides[0] : now;
+  const until = Math.max(new Date(target).setHours(22, 0, 0, 0), now + 6 * HOUR);
+  return [...frames.map((f, i) => ({ kind: 'radar', i, time: f.time })),
+    ...hours.map((h, i) => ({ kind: 'forecast', i, time: h.time })).filter((h) => h.time + HOUR > now && h.time <= until)];
+}
+
+// The step that shows `time`: the newest radar frame for now, the forecast hour it falls in for later.
+export function stepAt(steps, time) {
+  const i = steps.findIndex((s) => s.kind === 'forecast' && s.time <= time && time < s.time + HOUR);
+  return i;
+}
+const nowStep = (steps) => { const n = steps.filter((s) => s.kind === 'radar').length; return n ? n - 1 : 0; };
+
 export const RADAR_STYLE = `
   .radar { position:relative; height:240px; border-radius:18px; overflow:hidden; background: color-mix(in srgb, var(--card-background-color, #fff) 78%, var(--h-accent)); }
   .radar .layer { position:absolute; inset:0; }
   .radar .frame { opacity:0; }
   .radar .frame.on { opacity:.75; }
   .radar img { position:absolute; width:256px; height:256px; max-width:none; }
+  .radar canvas { position:absolute; inset:0; width:100%; height:100%; opacity:.8; filter:blur(4px); }
+  .radar canvas[hidden] { display:none; }
   .radar svg { position:absolute; inset:0; width:100%; height:100%; }
   .radar .land { fill: color-mix(in srgb, var(--card-background-color, #fff) 92%, var(--h-muted)); stroke: var(--h-muted); stroke-width:.8; stroke-opacity:.6; }
   .radar .border { fill:none; stroke: var(--h-muted); stroke-width:1; stroke-dasharray:4 3; }
@@ -89,50 +104,116 @@ export const RADAR_STYLE = `
   .radar .by { position:absolute; right:0; bottom:0; padding:2px 7px; border-radius:8px 0 0 0; font-size:10px; color:#3a4054; background:rgba(255,255,255,.8); }
   .radar .by a { color:inherit; }
   .radar .msg { position:absolute; left:10px; right:10px; bottom:26px; text-align:center; font-size:.8em; }
+  .map-bar { display:flex; align-items:center; flex-wrap:wrap; gap:8px 10px; margin-top:10px; }
+  .map-bar[hidden] { display:none; }
+  .map-bar .play { width:40px; height:40px; border-radius:50%; display:flex; align-items:center; justify-content:center; flex:none;
+                   color:var(--h-accent-text); background: color-mix(in srgb, var(--h-accent) 18%, transparent); }
+  .map-bar input { flex:1; min-width:120px; height:32px; margin:0; accent-color: var(--h-accent); cursor:pointer; }
+  .map-bar .jump { display:flex; gap:6px; }
+  .map-bar .jump button { min-height:36px; padding:0 13px; border-radius:18px; font-size:.82em; font-weight:600; background: var(--home-tile, rgba(127,127,127,.1)); }
+  .map-bar .jump button.on { color:var(--h-accent-text); background: color-mix(in srgb, var(--h-accent) 20%, transparent); }
+  .map-bar button:focus-visible { outline:2px solid var(--h-accent); outline-offset:2px; }
   .radar .msg span { padding:5px 11px; border-radius:999px; color:#1d2233; background:rgba(255,255,255,.88); }
 `;
 
-// Fills `el` and keeps it running; returns stop().
-export function startRadar(el, { latitude, longitude }) {
+// Fills `el` (map and controls) and keeps it running; `rides()` = the start times (ms) of the rides ahead. Returns stop().
+export function startRadar(el, { latitude, longitude, rides }) {
   let stopped = false;
   let anim = null;
-  let shown = '';
-  const size = [el.clientWidth || 360, el.clientHeight || 240];
+  let frames = [];
+  let rain = null;
+  let steps = [];
+  let step = 0;
+  let follow = true; // stays on "now" until the user picks another time
+  let shownFrames = '';
+  el.innerHTML = `<div class="radar"></div><div class="map-bar" hidden><button class="play" type="button"><ha-icon></ha-icon></button>
+    <input type="range" min="0" step="1" aria-label="Godzina na mapie"><span class="jump"></span></div>`;
+  const map = el.querySelector('.radar');
+  const bar = el.querySelector('.map-bar');
+  const input = bar.querySelector('input');
+  const size = [map.clientWidth || 360, map.clientHeight || 240];
   const tiles = tilesAround(latitude, longitude, ...size);
   const imgs = (url) => tiles.map((t) => `<img alt="" src="${escapeHtml(url(t))}" style="left:${t.left}px;top:${t.top}px">`).join('');
-  el.innerHTML = `${mapSvg(latitude, longitude, ...size)}<div class="layer frames"></div>${mapSvg(latitude, longitude, ...size, true)}
+  map.innerHTML = `${mapSvg(latitude, longitude, ...size)}<div class="layer frames"></div><canvas hidden></canvas>${mapSvg(latitude, longitude, ...size, true)}
     <div class="me"></div><div class="time"></div><div class="msg"></div>
-    <div class="by">Radar: <a href="https://www.rainviewer.com/" target="_blank" rel="noopener">RainViewer</a></div>`;
+    <div class="by"><a href="https://www.rainviewer.com/" target="_blank" rel="noopener">RainViewer</a> ·
+      <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a></div>`;
+  const canvas = map.querySelector('canvas');
 
-  const load = async () => {
-    let frames = [];
-    try {
-      const res = await fetch(API);
-      if (res.ok) frames = framesOf(await res.json());
-    } catch (err) { /* offline: the message below */ }
-    if (stopped) return;
-    if (!frames.length) {
-      if (!shown) el.querySelector('.msg').innerHTML = '<span>Radar chwilowo niedostępny</span>';
-      return;
+  const show = (i) => {
+    step = Math.max(0, Math.min(steps.length - 1, i));
+    const s = steps[step];
+    if (!s) return;
+    const radar = s.kind === 'radar';
+    map.querySelectorAll('.frame').forEach((l, k) => l.classList.toggle('on', radar && k === s.i));
+    canvas.hidden = radar;
+    let label = `Radar ${hm(s.time)}`;
+    if (!radar) {
+      const { values } = rain.hours[s.i];
+      paintRain(canvas, rain.grid, values, ...size);
+      const here = Math.round(valueAt(rain.grid, values, size[0] / 2, size[1] / 2) * 10) / 10;
+      const day = sameDay(s.time, Date.now()) ? '' : `${new Date(s.time).toLocaleDateString('pl-PL', { weekday: 'short' })} `;
+      label = `Prognoza ${day}${hm(s.time)} · u ciebie ${here ? `${here.toLocaleString('pl-PL')} mm` : 'sucho'}`;
     }
-    const key = frames[frames.length - 1].base;
-    if (key === shown) return;
-    shown = key;
-    el.querySelector('.msg').textContent = '';
-    el.querySelector('.frames').innerHTML = frames.map((f) => `<div class="layer frame">${imgs((t) => `${f.base}/256/${ZOOM}/${t.x}/${t.y}/2/1_1.png`)}</div>`).join('');
-    const layers = [...el.querySelectorAll('.frame')];
-    layers.forEach((l) => l.querySelectorAll('img').forEach((i) => i.addEventListener('error', () => i.remove())));
-    const show = (i) => {
-      layers.forEach((l, k) => l.classList.toggle('on', k === i));
-      el.querySelector('.time').textContent = `Radar ${new Date(frames[i].time).toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })}`;
-    };
-    clearInterval(anim);
-    let step = 0;
-    show(layers.length - 1);
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    // One pass over the hour, then the newest frame stays for a while.
-    anim = setInterval(() => { step = (step + 1) % (layers.length + 4); show(Math.min(step, layers.length - 1)); }, 600);
+    map.querySelector('.time').textContent = label;
+    input.value = String(step);
+    input.setAttribute('aria-valuetext', label);
+    bar.querySelectorAll('.jump button').forEach((b) => b.classList.toggle('on', Number(b.dataset.i) === step));
   };
+
+  const pause = () => { clearInterval(anim); anim = null; playIcon(); };
+  function playIcon() {
+    bar.querySelector('.play ha-icon').setAttribute('icon', anim ? 'mdi:pause' : 'mdi:play');
+    bar.querySelector('.play').setAttribute('aria-label', anim ? 'Zatrzymaj' : 'Odtwórz dzień');
+  }
+  const play = () => {
+    follow = false;
+    if (step >= steps.length - 1) show(0);
+    anim = setInterval(() => { if (step >= steps.length - 1) pause(); else show(step + 1); }, 700);
+    playIcon();
+  };
+  bar.querySelector('.play').addEventListener('click', () => (anim ? pause() : play()));
+  input.addEventListener('input', () => { pause(); follow = false; show(Number(input.value)); });
+
+  // Puts new data on the slider without moving the time that is being looked at.
+  const refreshSteps = () => {
+    const at = steps[step];
+    const ahead = rides();
+    steps = stepsOf(frames, rain ? rain.hours : [], ahead);
+    bar.hidden = steps.length < 2;
+    if (!steps.length) return;
+    input.max = String(steps.length - 1);
+    const jumps = [['Teraz', nowStep(steps)], ...ahead.map((t) => [hm(t), stepAt(steps, t)])].filter(([, i]) => i >= 0);
+    const jump = bar.querySelector('.jump');
+    jump.innerHTML = jumps.map(([name, i]) => `<button type="button" data-i="${i}">${escapeHtml(name)}</button>`).join('');
+    jump.querySelectorAll('button').forEach((b, k) => b.addEventListener('click', () => { pause(); follow = k === 0; show(Number(b.dataset.i)); }));
+    const same = at && !follow ? steps.findIndex((s) => s.kind === at.kind && s.time === at.time) : -1;
+    show(same >= 0 ? same : nowStep(steps));
+  };
+
+  const loadRadar = async () => {
+    const res = await fetch(API);
+    if (!res.ok) throw new Error(`RainViewer ${res.status}`);
+    const next = framesOf(await res.json());
+    if (stopped || !next.length || next[next.length - 1].base === shownFrames) return;
+    frames = next;
+    shownFrames = frames[frames.length - 1].base;
+    map.querySelector('.frames').innerHTML = frames.map((f) => `<div class="layer frame">${imgs((t) => `${f.base}/256/${ZOOM}/${t.x}/${t.y}/2/1_1.png`)}</div>`).join('');
+    map.querySelectorAll('.frame img').forEach((i) => i.addEventListener('error', () => i.remove()));
+  };
+  const loadForecast = async () => {
+    const next = await loadRain(latitude, longitude, ...size);
+    if (!stopped) rain = next;
+  };
+  // Each source shows up as soon as it answers; one of them failing leaves the other working.
+  const load = async () => {
+    await Promise.all([loadRadar, loadForecast].map((f) => f().then(() => { if (!stopped) refreshSteps(); })
+      .catch((err) => console.warn('home-commute-card:', err.message))));
+    if (stopped) return;
+    const text = !frames.length && !rain ? 'Mapa opadów chwilowo niedostępna' : !rain ? 'Prognoza na mapie chwilowo niedostępna' : '';
+    map.querySelector('.msg').innerHTML = text && `<span>${text}</span>`;
+  };
+  playIcon();
   load();
   const refresh = setInterval(load, REFRESH);
   return () => { stopped = true; clearInterval(anim); clearInterval(refresh); };

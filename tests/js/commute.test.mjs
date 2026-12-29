@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mergeHours, minutesOf, nextRides, verdict } from '../../www/floorplan/home/commute.js';
-import { framesOf, mapSvg, tilesAround } from '../../www/floorplan/home/radar.js';
+import { gridAround, hoursFrom, rainColor, valueAt } from '../../www/floorplan/home/rain-forecast.js';
+import { framesOf, mapSvg, stepAt, stepsOf, tilesAround } from '../../www/floorplan/home/radar.js';
 
 // Tuesday 2026-12-29. `rain`: { hour: mm }, everything else dry.
 const at = (h, m = 0, d = 29) => new Date(2026, 11, d, h, m);
@@ -61,4 +62,32 @@ test('radar frames and tiles', () => {
   assert.deepEqual(framesOf(null), []);
   assert.match(mapSvg(52, 19, 400, 240, true), />Łódź</);
   assert.doesNotMatch(mapSvg(52, 19, 400, 240), /NaN/);
+});
+
+test('forecast map: grid, hours, values, colours', () => {
+  const g = gridAround(52, 19, 400, 240);
+  assert.equal(g.at.length, g.cols * g.rows);
+  assert.ok(g.at.length < 260 && g.x0 <= 0 && g.x0 + (g.cols - 1) * g.step >= 400);
+  assert.ok(g.at[0][0] > 52 && g.at[0][1] < 19);
+  // Open-Meteo's sum at 9:00 is the rain between 8:00 and 9:00.
+  const h = hoursFrom([1, 2].map((p) => ({ hourly: { time: [at(9) / 1000], precipitation: [p] } })), 2);
+  assert.deepEqual(h, [{ time: +at(8), values: [1, 2] }]);
+  assert.deepEqual(hoursFrom({ error: true }, 2), []);
+  const flat = g.at.map(() => 2);
+  assert.equal(valueAt(g, flat, 200, 120).toFixed(6), '2.000000');
+  assert.equal(valueAt(g, flat, 400, 240).toFixed(6), '2.000000');
+  assert.equal(rainColor(0)[3], 0);
+  assert.ok(rainColor(0.5)[3] > 0 && rainColor(50)[0] === 255);
+});
+
+test('map slider: radar, then the hours to the evening of the rides; the rides find their hour', () => {
+  const now = +at(7, 10);
+  const fc = Array.from({ length: 48 }, (_, i) => ({ time: +at(7 + i) }));
+  const frames = [{ time: +at(6, 50) }, { time: +at(7) }];
+  const s = stepsOf(frames, fc, [+at(8), +at(15, 30)], now);
+  assert.deepEqual([s[1].kind, s[2].kind, s[2].time, s.at(-1).time], ['radar', 'forecast', +at(7), +at(22)]);
+  assert.equal(s[stepAt(s, +at(15, 30))].time, +at(15));
+  assert.equal(stepsOf([], fc, [+at(8, 0, 30)], +at(17)).at(-1).time, +at(22, 0, 30));
+  assert.equal(stepsOf([], fc, [+at(8, 0, 35)], +at(17)).at(-1).time, +at(23));
+  assert.deepEqual(stepsOf([], [], [], now), []);
 });
