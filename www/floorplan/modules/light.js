@@ -93,7 +93,7 @@ const STYLE = `
   .head h2 { flex:1; margin:0; font-size:1rem; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .head .sub { font-size:.8rem; opacity:.65; }
   .power { width:52px; height:30px; border-radius:15px; border:0; cursor:pointer; position:relative; flex:none;
-           background: rgba(255,255,255,.15); transition: background .2s; }
+           background: color-mix(in srgb, var(--primary-text-color, #e6e9ee) 15%, transparent); transition: background .2s; }
   .power::after { content:''; position:absolute; top:3px; left:3px; width:24px; height:24px; border-radius:50%;
                   background:#fff; transition: transform .2s; }
   .power.on { background: var(--light-color, #ffc46b); }
@@ -109,7 +109,7 @@ const STYLE = `
   .bri { --track: linear-gradient(90deg, #2a2f36, var(--light-color, #ffc46b)); }
   .temp { --track: linear-gradient(90deg, rgb(255,160,60), rgb(255,240,225), rgb(200,220,255)); }
   .swatches { display:flex; flex-wrap:wrap; gap:8px; }
-  .sw { width:30px; height:30px; border-radius:50%; border:2px solid rgba(255,255,255,.15); cursor:pointer; padding:0; }
+  .sw { width:30px; height:30px; border-radius:50%; border:2px solid color-mix(in srgb, var(--primary-text-color, #e6e9ee) 15%, transparent); cursor:pointer; padding:0; }
   .sw:hover { transform: scale(1.1); }
   .custom { position:relative; overflow:hidden;
             background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red); }

@@ -7,14 +7,14 @@ export const BASE_STYLE = `
   .label { font-size:.72rem; text-transform:uppercase; letter-spacing:.08em; opacity:.6; margin:14px 0 6px; }
   .btns { display:grid; grid-template-columns: repeat(auto-fit, minmax(68px, 1fr)); gap:8px; }
   .btns button, .chips button { font:inherit; color:inherit; border:0; cursor:pointer; border-radius:12px;
-         background: rgba(255,255,255,.07); padding:10px 4px 8px; display:flex; flex-direction:column; align-items:center;
+         background: color-mix(in srgb, var(--primary-text-color, #e6e9ee) 7%, transparent); padding:10px 4px 8px; display:flex; flex-direction:column; align-items:center;
          gap:4px; font-size:.75rem; }
-  .btns button:hover, .chips button:hover { background: rgba(255,255,255,.12); }
+  .btns button:hover, .chips button:hover { background: color-mix(in srgb, var(--primary-text-color, #e6e9ee) 12%, transparent); }
   .btns button.primary { background: var(--primary-color, #4fa3ff); color:#fff; }
   .chips { display:flex; flex-wrap:wrap; gap:6px; }
   .chips button { flex-direction:row; padding:6px 12px; border-radius:16px; font-size:.8rem; }
   .power { width:48px; height:28px; border-radius:14px; border:0; cursor:pointer; position:relative; flex:none;
-           background: rgba(255,255,255,.15); transition: background .2s; padding:0; }
+           background: color-mix(in srgb, var(--primary-text-color, #e6e9ee) 15%, transparent); transition: background .2s; padding:0; }
   .power::after { content:''; position:absolute; top:3px; left:3px; width:22px; height:22px; border-radius:50%;
                   background:#fff; transition: transform .2s; }
   .power.on { background: var(--accent, var(--primary-color, #4fa3ff)); }

@@ -3,7 +3,9 @@
 Interaktywny plan mieszkania z pliku Sweet Home 3D, w 2D albo jako model 3D.
 Urządzenia z Home Assistanta są ikonami w miejscach, gdzie naprawdę stoją.
 Klik w ikonę otwiera popup dopasowany do rodzaju urządzenia. Światła są
-wyjątkiem: klik je włącza i wyłącza, a przytrzymanie otwiera popup.
+wyjątkiem: klik je włącza i wyłącza, a przytrzymanie otwiera popup. W 3D
+urządzenia działają po wejściu do pokoju: w widoku całego mieszkania klik
+w ikonę tylko otwiera jej pokój, więc nic nie włączysz przypadkiem.
 
 ## Co potrafi
 
@@ -18,7 +20,12 @@ wyjątkiem: klik je włącza i wyłącza, a przytrzymanie otwiera popup.
   niż ekran.
   Klik w pokój przybliża kamerę i pokazuje wszystkie jego
   urządzenia. W pozostałych miejscach widać tylko włączone urządzenia, jako
-  małe ikony. Nad pokojami wiszą odczyty temperatury i wilgotności.
+  małe ikony. Nad pokojami wiszą odczyty temperatury i wilgotności, a znak
+  ostrzegawczy przy pokoju mówi, że któreś urządzenie nie odpowiada.
+  Jeden palec (lewy przycisk myszy) przesuwa plan, dwa palce przybliżają
+  i obracają (prawy przycisk obraca). „←” wraca do całego mieszkania,
+  a pod „⋯” są ściany, obrót i zaznaczanie kilku świateł. Tło jest w kolorach
+  motywu w dzień i ciemne w nocy.
 - **Popupy urządzeń:**
   - światła (po przytrzymaniu): jasność, barwa i kolor, sterowanie kilkoma
     naraz;

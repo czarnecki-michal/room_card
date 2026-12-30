@@ -25,3 +25,10 @@ test('night brightness can be set', () => {
   assert.equal(daylightFromSun(sun(-20), 0).level, 0);
   assert.equal(daylightFromSun(sun(40), 0.6).level, 1);
 });
+
+test('sunSteps: coarse steps, no direction at night', async () => {
+  const { sunSteps } = await import('../../www/floorplan/daylight.js');
+  assert.deepEqual(sunSteps({ level: 0.713, azimuth: 200.4, elevation: 22.2 }), sunSteps({ level: 0.72, azimuth: 201, elevation: 21.6 }));
+  assert.deepEqual(sunSteps({ level: 0.35, azimuth: 10, elevation: -20 }), sunSteps({ level: 0.35, azimuth: 90, elevation: -30 }));
+  assert.deepEqual(sunSteps({ level: 1, azimuth: null, elevation: null }), { level: 1, azimuth: null, elevation: null });
+});

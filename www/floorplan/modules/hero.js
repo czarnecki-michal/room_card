@@ -6,10 +6,9 @@ export const HERO_STYLE = `
   .hero { display:flex; align-items:center; gap:16px; margin:12px 0 4px; }
   .ring { position:relative; width:112px; height:112px; flex:none; }
   .ring svg { width:100%; height:100%; transform: rotate(-90deg); overflow:visible; }
-  .ring .track { fill:none; stroke: rgba(255,255,255,.08); stroke-width:9; }
+  .ring .track { fill:none; stroke: color-mix(in srgb, var(--primary-text-color, #e6e9ee) 8%, transparent); stroke-width:9; }
   .ring .val { fill:none; stroke: var(--ring, #4fa3ff); stroke-width:9; stroke-linecap:round;
-               transition: stroke-dashoffset .8s cubic-bezier(.2,.8,.2,1), stroke .6s ease;
-               filter: drop-shadow(0 0 6px var(--ring, #4fa3ff)); }
+               transition: stroke-dashoffset .8s cubic-bezier(.2,.8,.2,1), stroke .6s ease; }
   .ring .mid { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
                text-align:center; line-height:1.05; }
   .ring .mid ha-icon { --mdc-icon-size:22px; color: var(--ring, #4fa3ff); margin-bottom:2px; }
@@ -21,19 +20,15 @@ export const HERO_STYLE = `
   .fact ha-icon { --mdc-icon-size:16px; opacity:.7; flex:none; }
   .fact span { opacity:.7; flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .fact b { font-weight:600; white-space:nowrap; }
-  .fact.warn { color:#fbbf24; }
+  .fact.warn { color: color-mix(in srgb, #d98a2b 60%, var(--primary-text-color, #e6e9ee)); }
   .fact.warn span { opacity:1; }
-  /* Glow behind the ring while the device works. */
-  .ring.live::before { content:''; position:absolute; inset:8px; border-radius:50%; background: var(--ring, #4fa3ff);
-                       opacity:.14; filter: blur(14px); animation: hero-breathe 3s ease-in-out infinite; }
-  @keyframes hero-breathe { 50% { opacity:.28; transform: scale(1.06); } }
   /* Particles: air rising (purifier), bubbles (dishwasher), drops (humidifier). */
   .fx { position:absolute; inset:14px; border-radius:50%; overflow:hidden; pointer-events:none; }
   .fx i { position:absolute; bottom:-8px; width:5px; height:5px; border-radius:50%; background: var(--ring, #4fa3ff);
           opacity:0; animation: hero-rise 2.8s linear infinite; }
   .fx.bubbles i { width:8px; height:8px; background:none; border:1.5px solid var(--ring, #4fa3ff); }
   .fx.drops i { width:4px; height:7px; border-radius:50% 50% 50% 50% / 60% 60% 40% 40%; }
-  .fx.snow i { top:-8px; bottom:auto; width:6px; height:6px; background:#e0f2fe; box-shadow:0 0 6px var(--ring, #4fa3ff);
+  .fx.snow i { top:-8px; bottom:auto; width:6px; height:6px; background: color-mix(in srgb, var(--ring, #4fa3ff) 55%, #e0f2fe);
                animation-name: hero-fall; animation-duration:3.2s; }
   @keyframes hero-fall { 0% { transform: translate(0, 0) scale(.6); opacity:0; } 20% { opacity:.85; }
                          100% { transform: translate(8px, 96px) scale(1); opacity:0; } }
@@ -56,7 +51,7 @@ export const HERO_STYLE = `
            mask: radial-gradient(circle, transparent 46px, #000 47px, #000 55px, transparent 56px);
            animation: hero-spin 1.6s linear infinite; opacity:.8; }
   @keyframes hero-spin { to { transform: rotate(360deg); } }
-  @media (prefers-reduced-motion: reduce) { .fx i, .water i, .sweep, .ring.live::before { animation:none; } }
+  @media (prefers-reduced-motion: reduce) { .fx i, .water i, .sweep { animation:none; } }
 `;
 
 const R = 48;

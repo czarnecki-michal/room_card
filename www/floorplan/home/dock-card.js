@@ -123,6 +123,8 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-dock-card'))
       window.addEventListener('popstate', this._onLocation);
       this._mark();
       docksOnScreen += 1;
+      // Full-height cards (the 3D plan) leave this much for the dock.
+      document.documentElement.style.setProperty('--home-dock-space', '84px');
       if (this._config && this._config.hide_header) {
         // HA builds its tree lazily and toggles edit mode: check now and then (cheap).
         setHeaderHidden(true);
@@ -137,7 +139,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-dock-card'))
       clearInterval(this._hideTimer);
       docksOnScreen = Math.max(0, docksOnScreen - 1);
       // Another view's dock usually takes over at once; with none left, the top bar comes back.
-      setTimeout(() => { if (!docksOnScreen) setHeaderHidden(false); }, 400);
+      setTimeout(() => { if (docksOnScreen) return; setHeaderHidden(false); document.documentElement.style.removeProperty('--home-dock-space'); }, 400);
     }
 
     _render() {

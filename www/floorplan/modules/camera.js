@@ -43,8 +43,8 @@ const STYLE = BASE_STYLE + `
   .view .msg { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:.85rem; opacity:.7; }
   .actions { display:flex; justify-content:flex-end; margin-top:10px; }
   .actions button { font:inherit; font-size:.8rem; color:inherit; border:0; cursor:pointer; border-radius:14px; padding:7px 12px;
-                    background: rgba(255,255,255,.08); }
-  .actions button:hover { background: rgba(255,255,255,.14); }
+                    background: color-mix(in srgb, var(--primary-text-color, #e6e9ee) 8%, transparent); }
+  .actions button:hover { background: color-mix(in srgb, var(--primary-text-color, #e6e9ee) 14%, transparent); }
 `;
 
 if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-camera-popup')) {
