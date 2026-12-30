@@ -23,6 +23,7 @@ export const condition = (c) => CONDITIONS[c] || [c || '', 'mdi:weather-cloudy',
 // Quiet icons: the sun in its own colour, everything else in the text colour.
 const iconColor = (c, colors) => (colors ? condition(c)[2] : ['sunny', 'partlycloudy'].includes(c) ? 'var(--home-sun, #f2b544)' : 'var(--h-muted)');
 
+const num = (v) => (Math.round(v * 10) / 10).toLocaleString('pl-PL');
 const DAYS = ['Nd', 'Pn', 'Wt', 'Śr', 'Cz', 'Pt', 'So'];
 
 // Days → rows with the bar's place on the week's scale (0–100 %).
@@ -77,7 +78,7 @@ const STYLE = BASE + `
   .hour { display:flex; flex-direction:column; align-items:center; gap:4px; font-size:.72em; }
   .hour .h { color: var(--h-muted); }
   .hour ha-icon { --mdc-icon-size: 18px; }
-  .hour .p { font-size:.6em; color: var(--h-muted); min-height: 9px; }
+  .hour .p { font-size:.92em; color: var(--h-muted); min-height: 9px; }
   .hour .t { font-weight: 600; }
   .days { display:flex; flex-direction:column; justify-content:space-between; gap: 6px; }
   .day { display:grid; grid-template-columns: 42px 22px 44px 28px 1fr 28px; align-items:center; gap: 8px; font-size: .82em; }
@@ -189,7 +190,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-weather-card
       big.style.color = iconColor(st.state, this._config.colors);
       root.querySelector('.temp').textContent = `${Math.round(a.temperature)}°`;
       root.querySelector('.cond').textContent = label;
-      root.querySelector('.hl').textContent = rows[0] ? `max ${rows[0].high}° · min ${rows[0].low}°` : '';
+      root.querySelector('.hl').textContent = rows[0] ? `max ${rows[0].high}° · min ${rows[0].low}°${rows[0].precipitation ? ` · opady ${num(rows[0].precipitation)} mm` : ''}` : '';
       const facts = [
         a.wind_speed != null && ['mdi:weather-windy', `${Math.round(a.wind_speed)} ${a.wind_speed_unit || 'km/h'}`],
         a.humidity != null && ['mdi:water-percent', `${Math.round(a.humidity)}%`],
@@ -204,14 +205,14 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-weather-card
       hoursEl.innerHTML = hours.map((h) => {
         const [, ic] = condition(h.condition);
         return `<div class="hour"><span class="h">${h.label}</span><ha-icon icon="${ic}" style="color:${iconColor(h.condition, this._config.colors)}"></ha-icon>
-          <span class="p">${h.precipitation ? h.precipitation : ''}</span><span class="t">${h.temp}°</span></div>`;
+          <span class="p">${h.precipitation ? num(h.precipitation) : ''}</span><span class="t">${h.temp}°</span></div>`;
       }).join('');
       root.querySelector('.days').innerHTML = rows.length ? rows.map((d) => {
         const [, ic] = condition(d.condition);
         const bar = this._config.colors ? `linear-gradient(90deg,${tempColor(d.low)},${tempColor(d.high)})`
           : 'linear-gradient(90deg, color-mix(in srgb, var(--h-accent) 45%, transparent), var(--h-accent))';
         return `<div class="day"><span class="l">${d.label}</span><ha-icon icon="${ic}" style="color:${iconColor(d.condition, this._config.colors)}"></ha-icon>
-          <span class="p">${d.precipitation ? `${d.precipitation} mm` : ''}</span><span class="lo">${d.low}°</span>
+          <span class="p">${d.precipitation ? `${num(d.precipitation)} mm` : ''}</span><span class="lo">${d.low}°</span>
           <span class="track"><span class="range" style="left:${d.from}%;right:${100 - d.to}%;background:${bar}"></span></span>
           <span class="hi">${d.high}°</span></div>`;
       }).join('') : '<div class="empty">Prognoza się ładuje…</div>';

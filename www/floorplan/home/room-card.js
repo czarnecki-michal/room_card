@@ -3,7 +3,7 @@
 import {
   BASE, HomeCard, escapeHtml, ids, nameOf, moreInfo, bindPress, domainOf, stateText, isActive, roomColor,
 } from './common.js';
-import { roomInfo, roomSegment } from './rooms-card.js';
+import { roomInfo, roomSegment, unknownRoom } from './rooms-card.js';
 import { fetchSegments, segmentCleanCall, vacuumInfo } from '../modules/vacuum.js';
 import './lights-card.js';
 
@@ -64,13 +64,14 @@ export function monotonePath(pts) {
 }
 
 // Points → a smooth SVG path in a w × h box (time on x from `from` to `to`).
-export function sparkPath(points, w, h, from, to, pad = 3, buckets = 24) {
+export function sparkPath(points, w, h, from, to, pad = 3, buckets = 24, minSpan = 0) {
   if (points.length < 2) return '';
   const series = buckets ? smoothSeries(points, from, to, buckets, 3) : [...points, [to, points[points.length - 1][1]]];
   const vals = series.map((p) => p[1]);
-  const min = Math.min(...vals);
-  const max = Math.max(...vals);
-  const span = max - min || 1;
+  // `minSpan`: the least range the height stands for, so a wobble of 0.3° does not look like a jump.
+  const [lo, hi] = [Math.min(...vals), Math.max(...vals)];
+  const span = Math.max(hi - lo, minSpan) || 1;
+  const min = hi - lo < span ? (lo + hi - span) / 2 : lo;
   const x = (t) => ((Math.max(from, t) - from) / (to - from)) * w;
   const y = (v) => h - pad - ((v - min) / span) * (h - pad * 2);
   return monotonePath(series.map(([t, v]) => [x(t), y(v)]));
@@ -116,8 +117,8 @@ const STYLE = BASE + `
   .clim { text-align:right; cursor:pointer; }
   .clim b { display:block; font-size:1.35em; font-weight:500; letter-spacing:-.03em; line-height:1; font-variant-numeric: tabular-nums; }
   .clim small { font-size:.72em; color: var(--h-muted); }
-  .clim small[data-level="low"] { color:#d98a2b; font-weight:600; }
-  .clim small[data-level="high"] { color:#4c8fe0; font-weight:600; }
+  .clim small[data-level="low"] { color:var(--h-warn-text); font-weight:600; }
+  .clim small[data-level="high"] { color: color-mix(in srgb, #4c8fe0 60%, var(--h-text)); font-weight:600; }
   .graph { position:relative; height:46px; margin: -4px -2px 0; cursor:pointer; }
   .graph svg { width:100%; height:100%; display:block; overflow:visible; }
   .graph .t { fill:none; stroke: var(--h-accent); stroke-width:2; stroke-linejoin:round; vector-effect: non-scaling-stroke; }
@@ -143,6 +144,8 @@ const STYLE = BASE + `
   .row .nm small { display:block; font-size:.7em; color: var(--h-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .step { display:flex; align-items:center; gap:2px; flex:none; }
   .step button { width:30px; height:30px; border-radius:50%; display:flex; align-items:center; justify-content:center; background: rgba(127,127,127,.1); }
+  .step button { position:relative; }
+  .step button::after { content:''; position:absolute; inset:-6px; } /* 42 px to touch */
   .step button:hover { background: rgba(127,127,127,.2); }
   .step button ha-icon { --mdc-icon-size:16px; }
   .step span { min-width:46px; text-align:center; font-size:.95em; font-weight:600; font-variant-numeric: tabular-nums; }
@@ -227,6 +230,8 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-room-card'))
         this._lights.setConfig({ title: false, compact: true, entities: c.lights, light_colors: c.light_colors });
         $('.lights').appendChild(this._lights);
       } else $('.lights').remove();
+      this._rowsKey = null;
+      this._chipsKey = null;
       this._confirm = false;
       this._history = null;
       this.update();
@@ -257,8 +262,8 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-room-card'))
       if (!hist || hist.t.length < 2) { g.innerHTML = ''; return; }
       const W = 300;
       const H = 46;
-      const t = sparkPath(hist.t, W, H, hist.start, hist.end);
-      const h = hist.h.length > 1 ? sparkPath(hist.h, W, H, hist.start, hist.end, 8) : '';
+      const t = sparkPath(hist.t, W, H, hist.start, hist.end, 3, 24, 3);
+      const h = hist.h.length > 1 ? sparkPath(hist.h, W, H, hist.start, hist.end, 8, 24, 10) : '';
       g.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
         <defs><linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--h-accent)" stop-opacity=".28"/>
         <stop offset="1" stop-color="var(--h-accent)" stop-opacity="0"/></linearGradient></defs>
@@ -335,7 +340,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-room-card'))
       if (v) {
         chips.unshift({ entity: c.vacuum, vacuum: true, name: c.vacuum_name || nameOf(hass, c.vacuum), icon: 'mdi:robot-vacuum', on: v.busy,
           confirm: !!this._confirm,
-          state: this._confirm ? `Sprzątać ${c.name.toLowerCase()}?` : v.busy ? `${v.status} · stuknij: do stacji`
+          state: this._confirm ? (c.vacuum_room === false && c.vacuum_segment == null ? 'Sprzątać całe mieszkanie?' : `Sprzątać ${c.name.toLowerCase()}?`) : v.busy ? `${v.status} · stuknij: do stacji`
             : `${v.status}${v.battery != null ? ` · ${v.battery}%` : ''}` });
       }
       const chipsKey = JSON.stringify(chips);
@@ -389,9 +394,9 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-room-card'))
         if (segment != null) {
           const [d, s, data] = segmentCleanCall(c.vacuum, [segment]);
           await this._hass.callService(d, s, data);
-        } else {
+        } else if (c.vacuum_room === false) {
           await this._hass.callService('vacuum', 'start', {}, { entity_id: c.vacuum });
-        }
+        } else throw new Error(unknownRoom(c, this._segments));
       } catch (e) {
         err.textContent = `Odkurzacz: ${(e && e.message) || e}`;
         err.hidden = false;

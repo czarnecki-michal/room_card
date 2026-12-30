@@ -22,7 +22,10 @@ const NUMERIC = (v) => (v === '' || v == null ? NaN : Number(v));
 
 // Whether `alert` holds for the entity's state now.
 export function alertActive(alert, stateObj) {
-  if (!stateObj || ['unavailable', 'unknown'].includes(stateObj.state)) return false;
+  if (!stateObj) return false;
+  // No reading is not a problem by itself, unless the alert asks for exactly that (`state: unavailable`).
+  const asked = !alert.attribute && [].concat(alert.state ?? []).map(String).includes(stateObj.state);
+  if (['unavailable', 'unknown'].includes(stateObj.state) && !asked) return false;
   const raw = alert.attribute ? stateObj.attributes[alert.attribute] : stateObj.state;
   const want = alert.state != null ? [].concat(alert.state).map((s) => String(s).toLowerCase()) : null;
   if (want && !want.includes(String(raw).toLowerCase())) return false;

@@ -409,7 +409,7 @@ var init_registry = __esm({
 var CARD_VERSION;
 var init_version = __esm({
   "www/floorplan/version.js"() {
-    CARD_VERSION = "0.34.0";
+    CARD_VERSION = "0.36.0";
   }
 });
 
@@ -3465,6 +3465,27 @@ function pickSpeaker(hass, speakers, picked) {
   const found = by(["playing", "buffering"]) || by(["paused"]) || speakers.find((s) => ok(s.entity) && isMaPlayer(hass, s.entity)) || speakers.find((s) => ok(s.entity)) || speakers[0];
   return found ? found.entity : null;
 }
+function pickSession(hass, speakers, picked, fallback) {
+  const st = picked && speakers.some((s) => s.entity === picked) ? hass.states[picked] : null;
+  if (st && st.state !== "unavailable" && nowPlayingInfo(hass.states[leaderOf(hass, picked)]).active) return picked;
+  const playing = speakers.find((s) => hass.states[s.entity] && ["playing", "buffering"].includes(hass.states[s.entity].state));
+  if (playing) return leaderIn(hass, speakers, playing.entity);
+  if (st && st.state !== "unavailable") return picked;
+  return pickSpeaker(hass, speakers, fallback);
+}
+var leaderIn = (hass, speakers, id) => {
+  const lead = leaderOf(hass, id);
+  return speakers.some((s) => s.entity === lead) ? lead : id;
+};
+function moveKind(hass, from, to) {
+  const lead = hass.states[from];
+  if (from === to || !nowPlayingInfo(lead).active) return "pick";
+  const other = (id) => !!(hass.entities && hass.entities[id]) && !isMaPlayer(hass, id);
+  return other(from) || other(to) ? "foreign" : "move";
+}
+function groupVolumes(hass, members, from, to) {
+  return members.filter((id) => hass.states[id] && typeof hass.states[id].attributes.volume_level === "number").map((id) => [id, Math.round(Math.max(0, Math.min(1, hass.states[id].attributes.volume_level + to - from)) * 100) / 100]);
+}
 function leaderOf(hass, entity) {
   const st = hass.states[entity];
   const members = st && st.attributes.group_members || [];
@@ -3743,9 +3764,14 @@ var STYLE2 = `
   .sp .nm { grid-area:name; min-width:0; display:flex; align-items:baseline; gap:8px; }
   .sp .nm b { font-weight:500; font-size:.84em; white-space:nowrap; }
   .sp .nm small { font-size:.7em; color: var(--secondary-text-color, #9aa3ad); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .sp .link { grid-area:act; display:flex; align-items:center; gap:4px; font-size:.7em; padding:3px 8px; border-radius:999px;
+  .sp .link, .sp .off, .speaker-btn { position:relative; }
+  .sp .link::after, .sp .off::after, .speaker-btn::after { content:''; position:absolute; inset:-9px -4px; } /* about 40 px to touch */
+  .sp .link { grid-area:act; display:flex; align-items:center; gap:4px; font-size:.74em; padding:4px 10px; border-radius:999px;
               border:1px solid var(--divider-color, rgba(127,127,127,.3)); color: var(--secondary-text-color, #9aa3ad); }
   .sp .link ha-icon { --mdc-icon-size:14px; }
+  .sp .off { grid-area:act; display:flex; align-items:center; gap:4px; font-size:.74em; padding:4px 10px; border-radius:999px; background: rgba(255,255,255,.12); }
+  .sp .off ha-icon { --mdc-icon-size:14px; }
+  .speakers .how { padding:6px 8px 4px; font-size:.74em; color: rgba(255,255,255,.62); }
   .sp .link.on { background: var(--mh-accent); border-color: var(--mh-accent); color:#fff; }
   .sp .link[disabled] { opacity:.35; cursor:not-allowed; }
   .sp .link.busy { opacity:.5; pointer-events:none; }
@@ -3816,6 +3842,12 @@ var STYLE2 = `
   .results { max-height:260px; overflow-y:auto; }
   .msg { color: var(--secondary-text-color, #9aa3ad); font-size:.78em; padding:10px 4px; text-align:center; }
   @keyframes shimmer { to { background-position: -200% 0; } }
+  /* Phone: no empty place where the progress would be. */
+  @container mh (max-width: 499px) {
+    .progress.is-live { display:none; }
+    .progress.is-live + .controls { margin-top:12px; }
+    :host([data-idle]) .progress .times { display:none; }
+  }
   /* Wide card: cover and title on the left, progress, controls and volume on the right;
      below, the tabs as icons and the stations in one row, Music Assistant and more at its end. */
   @container mh (min-width: 500px) {
@@ -3881,7 +3913,8 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
       this._config = config;
       this._speakers = speakers;
       this._stations = normalizeStations(config.stations);
-      this._picked = config.default || null;
+      this._shared = config.single_stream !== false;
+      this._picked = this._shared ? null : config.default || null;
       this._lists = {};
       this._tab = null;
       this.shadowRoot.innerHTML = "";
@@ -3912,7 +3945,9 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
       clearInterval(this._timer);
     }
     get _entity() {
-      return pickSpeaker(this._hass, this._speakers, this._picked);
+      if (!this._shared) return pickSpeaker(this._hass, this._speakers, this._picked);
+      if (this._moving) return this._moving;
+      return pickSession(this._hass, this._speakers, this._picked, this._config.default);
     }
     get _stateObj() {
       return this._hass.states[this._entity];
@@ -3995,7 +4030,10 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
         this._speakersKey = null;
         this._renderSpeakers();
       });
-      const media = (service, data = {}) => this._call("media_player", service, data, { entity_id: this._target });
+      const media = (service, data = {}) => {
+        this._keep();
+        return this._call("media_player", service, data, { entity_id: this._target });
+      };
       $(".play").addEventListener("click", () => {
         const st = this._hass.states[this._target];
         if (!st || !ACTIVE.includes(st.state)) {
@@ -4022,11 +4060,67 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
       $(".repeat").addEventListener("click", () => media("repeat_set", { repeat: nextRepeat(nowPlayingInfo(this._hass.states[this._target]).repeat) }));
       $(".mute").addEventListener("click", () => {
         const st = this._stateObj;
-        if (has(st, F.VOLUME_MUTE)) this._call("media_player", "volume_mute", { is_volume_muted: !st.attributes.is_volume_muted }, { entity_id: this._entity });
-        else this._call("media_player", "volume_set", { volume_level: 0 }, { entity_id: this._entity });
+        if (has(st, F.VOLUME_MUTE)) this._call("media_player", "volume_mute", { is_volume_muted: !st.attributes.is_volume_muted }, { entity_id: this._together() });
+        else this._setVolume(0);
       });
-      this._bindRange($(".vol"), (v) => this._call("media_player", "volume_set", { volume_level: v }, { entity_id: this._entity }), $(".pct"));
+      this._bindRange($(".vol"), (v) => this._setVolume(v), $(".pct"));
       this._bindSeek($(".bar"));
+    }
+    // Using the card holds it on this speaker, also when it is paused and another one plays.
+    _keep() {
+      if (this._shared) this._picked = this._entity;
+    }
+    // The speakers that play together now (from the card's point of view: one).
+    _together() {
+      const st = this._stateObj;
+      const members = (st && st.attributes.group_members || []).filter((id) => this._hass.states[id]);
+      return this._shared && members.length > 1 ? members : [this._entity];
+    }
+    async _setVolume(v) {
+      const members = this._together();
+      if (members.length < 2) return this._call("media_player", "volume_set", { volume_level: v }, { entity_id: this._entity });
+      const from = nowPlayingInfo(this._stateObj).volume;
+      const done = await Promise.all(groupVolumes(this._hass, members, from, v).map(([id, level2]) => this._call("media_player", "volume_set", { volume_level: level2 }, { entity_id: id })));
+      return done.every(Boolean);
+    }
+    // The music goes to `entity` and leaves the speaker it was on.
+    async _moveTo(entity) {
+      const from = this._target;
+      const kind = moveKind(this._hass, from, entity);
+      if (kind === "move") {
+        this._moving = entity;
+        this._redrawSpeakers();
+        const ok = await this._call("music_assistant", "transfer_queue", { source_player: from }, { entity_id: entity });
+        if (ok) {
+          this._picked = entity;
+          await this._until(() => nowPlayingInfo(this._hass.states[entity]).active);
+        }
+        this._moving = null;
+        this._redrawSpeakers();
+        return;
+      }
+      this._picked = entity;
+      this._moving = null;
+      this._redrawSpeakers();
+      if (kind === "foreign") this._setAlert({ kind: "generic", text: "Tego g\u0142o\u015Bnika nie obs\u0142uguje Music Assistant, wi\u0119c muzyka tam nie przejdzie. Mo\u017Cesz w\u0142\u0105czy\u0107 na nim co\u015B od nowa." });
+    }
+    async _joinIn(entity) {
+      this._keep();
+      const lead = this._target;
+      if (!await this._call("media_player", "join", { group_members: [entity] }, { entity_id: lead })) return false;
+      const joined = () => ((this._hass.states[lead] || { attributes: {} }).attributes.group_members || []).includes(entity);
+      if (await this._until(joined, 8e3)) return true;
+      this._setAlert({ kind: "generic", text: `${speakerName(this._hass, this._speakers, entity)} nie do\u0142\u0105czy\u0142. G\u0142o\u015Bniki r\xF3\u017Cnych system\xF3w (np. Google i Echo) cz\u0119sto nie graj\u0105 razem. Dotknij jego nazwy, a muzyka si\u0119 tam przeniesie.` });
+      return false;
+    }
+    async _until(test, ms = 5e3) {
+      const end = Date.now() + ms;
+      while (!test() && Date.now() < end) await new Promise((ok) => setTimeout(ok, 150));
+      return test();
+    }
+    _redrawSpeakers() {
+      this._speakersKey = null;
+      this._update();
     }
     _bindRange(input, commit, label) {
       const paint = () => {
@@ -4093,7 +4187,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
       $(".title").innerHTML = idle ? "" : `<span class="eq"><i></i><i></i><i></i></span>${escapeHtml(np.title)}`;
       $(".artist").textContent = np.artist;
       $(".album").textContent = np.album;
-      $(".hint").textContent = !self ? "G\u0142o\u015Bnik niedost\u0119pny" : self.state === "unavailable" ? "G\u0142o\u015Bnik niedost\u0119pny" : "";
+      $(".hint").textContent = !self ? "G\u0142o\u015Bnik niedost\u0119pny" : self.state === "unavailable" ? "G\u0142o\u015Bnik niedost\u0119pny" : this._strayText();
       const art = $(".art");
       if (art.dataset.pic !== String(np.picture)) {
         art.dataset.pic = String(np.picture);
@@ -4135,6 +4229,14 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
       this._renderSpeakers();
       this._markActive();
     }
+    // Other music still playing elsewhere (started by voice or in another app).
+    _strays() {
+      return this._shared ? stopTargets(this._hass, this._target, this._speakers) : [];
+    }
+    _strayText() {
+      const names = this._moving ? [] : this._strays().map((id) => speakerName(this._hass, this._speakers, id));
+      return names.length ? `Co innego gra: ${names.join(", ")}` : "";
+    }
     _tick() {
       if (!this._hass || !this._config) return;
       const root = this.shadowRoot;
@@ -4160,6 +4262,8 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
       const cur = hass.states[current];
       const curMembers = cur && cur.attributes.group_members || [current];
       const canGroupCur = has(cur, F.GROUPING);
+      const shared = this._shared;
+      const strays = this._strays();
       const rows = this._speakers.map((s) => {
         const st = hass.states[s.entity];
         const np = nowPlayingInfo(st);
@@ -4169,10 +4273,12 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
           name: speakerName(hass, this._speakers, s.entity),
           icon: s.icon || "mdi:speaker",
           state: st ? st.state : "unavailable",
-          sub: !st || st.state === "unavailable" ? "Niedost\u0119pny" : np.active ? `${np.playing ? "Gra" : "Pauza"} \xB7 ${np.title}${np.artist ? " \u2013 " + np.artist : ""}` : st.state === "off" ? "Wy\u0142\u0105czony" : "Wolny",
+          stray: strays.includes(s.entity),
+          leads: shared && s.entity === current && curMembers.length > 1,
+          sub: !st || st.state === "unavailable" ? "Niedost\u0119pny" : shared ? this._moving === s.entity ? "Przenosz\u0119 muzyk\u0119\u2026" : s.entity === current || joined ? nowPlayingInfo(hass.states[this._target]).playing ? "Gra" : nowPlayingInfo(hass.states[this._target]).active ? "Pauza" : "Wybrany" : strays.includes(s.entity) ? `Gra co innego: ${np.title}` : "" : np.active ? `${np.playing ? "Gra" : "Pauza"} \xB7 ${np.title}${np.artist ? " \u2013 " + np.artist : ""}` : st.state === "off" ? "Wy\u0142\u0105czony" : "Wolny",
           volume: np.volume,
           current: s.entity === current,
-          playing: np.playing,
+          playing: shared ? np.playing && (s.entity === current || joined) : np.playing,
           joined,
           canGroup: canGroupCur && has(st, F.GROUPING) && s.entity !== current
         };
@@ -4190,19 +4296,25 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
         return;
       }
       this._speakersKey = key;
-      host.innerHTML = rows.map((r) => `
-        <div class="sp ${r.current ? "current" : ""} ${r.playing ? "playing" : ""} ${r.state === "unavailable" ? "unavailable" : ""}"
+      const many = rows.length > 1;
+      host.innerHTML = (shared && many ? '<div class="how">Dotknij g\u0142o\u015Bnika, \u017Ceby przenie\u015B\u0107 tam muzyk\u0119. \u201EDo\u0142\u0105cz\u201D gra na kilku naraz.</div>' : "") + rows.map((r) => `
+        <div class="sp ${r.current || shared && r.joined ? "current" : ""} ${r.playing ? "playing" : ""} ${r.state === "unavailable" ? "unavailable" : ""}"
              data-entity="${escapeHtml(r.entity)}" role="button" tabindex="0" aria-pressed="${r.current}">
           <div class="ic"><ha-icon icon="${escapeHtml(r.icon)}"></ha-icon></div>
           <div class="nm"><b>${escapeHtml(r.name)}</b><small>${escapeHtml(r.sub)}</small></div>
-          ${r.current ? "" : `<button class="link ${r.joined ? "on" : ""}" ${r.canGroup ? "" : 'disabled title="Grupowanie niedost\u0119pne"'}
+          ${r.stray ? '<button class="off" title="Wy\u0142\u0105cz t\u0119 drug\u0105 muzyk\u0119"><ha-icon icon="mdi:stop"></ha-icon>Wy\u0142\u0105cz</button>' : r.current && !r.leads ? "" : r.leads ? '<button class="link on" aria-pressed="true" title="Przesta\u0144 gra\u0107 tutaj"><ha-icon icon="mdi:link-variant"></ha-icon>Razem</button>' : `<button class="link ${r.joined ? "on" : ""}" ${r.canGroup ? "" : 'disabled title="Grupowanie niedost\u0119pne"'}
               aria-pressed="${r.joined}" title="${r.joined ? "Od\u0142\u0105cz od grupy" : "Graj razem"}">
               <ha-icon icon="${r.joined ? "mdi:link-variant" : "mdi:plus"}"></ha-icon>${r.joined ? "Razem" : "Do\u0142\u0105cz"}</button>`}
           <div class="vol"><input type="range" min="0" max="1" step="0.01" value="${r.volume}" style="--v:${r.volume * 100}%" aria-label="G\u0142o\u015Bno\u015B\u0107 ${escapeHtml(r.name)}"><span>${Math.round(r.volume * 100)}%</span></div>
         </div>`).join("");
       host.querySelectorAll(".sp").forEach((el) => {
         const entity = el.dataset.entity;
+        const row = rows.find((x) => x.entity === entity);
         const pick = () => {
+          if (shared) {
+            if (!row.current && !row.joined && !this._moving) this._moveTo(entity);
+            return;
+          }
           this._picked = entity;
           this._speakersKey = null;
           this._update();
@@ -4216,12 +4328,17 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
         });
         const input = el.querySelector("input");
         this._bindRange(input, (v) => this._call("media_player", "volume_set", { volume_level: v }, { entity_id: entity }), input.nextElementSibling);
+        const off = el.querySelector(".off");
+        if (off) off.addEventListener("click", (e) => {
+          e.stopPropagation();
+          this._call("media_player", "media_stop", {}, { entity_id: entity });
+        });
         const link = el.querySelector(".link");
         if (link) {
           link.addEventListener("click", async (e) => {
             e.stopPropagation();
             link.classList.add("busy");
-            const ok = link.classList.contains("on") ? await this._call("media_player", "unjoin", {}, { entity_id: entity }) : await this._call("media_player", "join", { group_members: [entity] }, { entity_id: this._target });
+            const ok = link.classList.contains("on") ? await this._call("media_player", "unjoin", {}, { entity_id: entity }) : shared ? await this._joinIn(entity) : await this._call("media_player", "join", { group_members: [entity] }, { entity_id: this._target });
             link.classList.remove("busy");
             if (!ok) {
               this._speakersKey = null;
@@ -4363,6 +4480,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
     // Music off. Music Assistant's stop keeps the queue, so the track stays there as if paused:
     // clearing the queue ends it and the card goes back to its idle look.
     async _turnOff() {
+      this._picked = this._shared ? this._entity : this._picked;
       const id = this._target;
       const ok = await this._call("media_player", "media_stop", {}, { entity_id: id });
       if (!ok || !has(this._hass.states[id], F.CLEAR_PLAYLIST)) return;
@@ -4375,7 +4493,8 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
     // One thing at a time: stop the other speakers (and `stop_also` players) that play
     // something else, so a station here does not run next to Spotify there.
     async _stopOthers() {
-      if (this._config.single_stream === false) return;
+      if (!this._shared) return;
+      this._keep();
       const ids2 = stopTargets(this._hass, this._target, this._speakers, this._config.stop_also);
       for (const id of ids2) await this._call("media_player", "media_stop", {}, { entity_id: id });
     }
@@ -4512,7 +4631,10 @@ var TILE = `
 `;
 var BASE = `
   :host { display:block; min-width:0; font-size: var(--home-font-size, 17px); --h-accent: var(--home-accent, var(--primary-color, #5b6cf0)); --h-accent-2: var(--home-accent-2, #8a9bff); --h-accent-text: var(--home-accent-text, #3a4bc4);
-          --h-text: var(--primary-text-color, #2b2420); --h-muted: var(--secondary-text-color, #8a7f76);
+          --h-text: var(--primary-text-color, #2b2420); 
+          /* small texts: the theme's secondary colour pulled towards the main one, readable on the tinted tiles too */
+          --h-muted: color-mix(in srgb, var(--secondary-text-color, #8a7f76) 70%, var(--primary-text-color, #2b2420));
+          --h-warn-text: color-mix(in srgb, #d98a2b 55%, var(--primary-text-color, #2b2420)); --h-bad-text: color-mix(in srgb, #e05555 70%, var(--primary-text-color, #2b2420));
           color: var(--h-text); }
   button { font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer; }
   ha-icon { display:inline-flex; --mdc-icon-size:20px; }
@@ -4920,6 +5042,7 @@ var CONDITIONS = {
 };
 var condition = (c) => CONDITIONS[c] || [c || "", "mdi:weather-cloudy", "#9aa4b2"];
 var iconColor = (c, colors) => colors ? condition(c)[2] : ["sunny", "partlycloudy"].includes(c) ? "var(--home-sun, #f2b544)" : "var(--h-muted)";
+var num2 = (v) => (Math.round(v * 10) / 10).toLocaleString("pl-PL");
 var DAYS = ["Nd", "Pn", "Wt", "\u015Ar", "Cz", "Pt", "So"];
 function dailyRows(forecast, today = /* @__PURE__ */ new Date()) {
   const days = (forecast || []).filter((d) => typeof d.temperature === "number");
@@ -4972,7 +5095,7 @@ var STYLE4 = BASE + `
   .hour { display:flex; flex-direction:column; align-items:center; gap:4px; font-size:.72em; }
   .hour .h { color: var(--h-muted); }
   .hour ha-icon { --mdc-icon-size: 18px; }
-  .hour .p { font-size:.6em; color: var(--h-muted); min-height: 9px; }
+  .hour .p { font-size:.92em; color: var(--h-muted); min-height: 9px; }
   .hour .t { font-weight: 600; }
   .days { display:flex; flex-direction:column; justify-content:space-between; gap: 6px; }
   .day { display:grid; grid-template-columns: 42px 22px 44px 28px 1fr 28px; align-items:center; gap: 8px; font-size: .82em; }
@@ -5074,7 +5197,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-weather-card
       big.style.color = iconColor(st.state, this._config.colors);
       root.querySelector(".temp").textContent = `${Math.round(a.temperature)}\xB0`;
       root.querySelector(".cond").textContent = label;
-      root.querySelector(".hl").textContent = rows[0] ? `max ${rows[0].high}\xB0 \xB7 min ${rows[0].low}\xB0` : "";
+      root.querySelector(".hl").textContent = rows[0] ? `max ${rows[0].high}\xB0 \xB7 min ${rows[0].low}\xB0${rows[0].precipitation ? ` \xB7 opady ${num2(rows[0].precipitation)} mm` : ""}` : "";
       const facts = [
         a.wind_speed != null && ["mdi:weather-windy", `${Math.round(a.wind_speed)} ${a.wind_speed_unit || "km/h"}`],
         a.humidity != null && ["mdi:water-percent", `${Math.round(a.humidity)}%`],
@@ -5089,13 +5212,13 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-weather-card
       hoursEl.innerHTML = hours.map((h) => {
         const [, ic] = condition(h.condition);
         return `<div class="hour"><span class="h">${h.label}</span><ha-icon icon="${ic}" style="color:${iconColor(h.condition, this._config.colors)}"></ha-icon>
-          <span class="p">${h.precipitation ? h.precipitation : ""}</span><span class="t">${h.temp}\xB0</span></div>`;
+          <span class="p">${h.precipitation ? num2(h.precipitation) : ""}</span><span class="t">${h.temp}\xB0</span></div>`;
       }).join("");
       root.querySelector(".days").innerHTML = rows.length ? rows.map((d) => {
         const [, ic] = condition(d.condition);
         const bar = this._config.colors ? `linear-gradient(90deg,${tempColor(d.low)},${tempColor(d.high)})` : "linear-gradient(90deg, color-mix(in srgb, var(--h-accent) 45%, transparent), var(--h-accent))";
         return `<div class="day"><span class="l">${d.label}</span><ha-icon icon="${ic}" style="color:${iconColor(d.condition, this._config.colors)}"></ha-icon>
-          <span class="p">${d.precipitation ? `${d.precipitation} mm` : ""}</span><span class="lo">${d.low}\xB0</span>
+          <span class="p">${d.precipitation ? `${num2(d.precipitation)} mm` : ""}</span><span class="lo">${d.low}\xB0</span>
           <span class="track"><span class="range" style="left:${d.from}%;right:${100 - d.to}%;background:${bar}"></span></span>
           <span class="hi">${d.high}\xB0</span></div>`;
       }).join("") : '<div class="empty">Prognoza si\u0119 \u0142aduje\u2026</div>';
@@ -5108,7 +5231,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-weather-card
 
 // www/floorplan/home/rooms-card.js
 init_vacuum();
-var num2 = (hass, id, digits = 1) => {
+var num3 = (hass, id, digits = 1) => {
   const st = id && hass.states[id];
   const v = st ? Number(st.state) : NaN;
   return Number.isFinite(v) ? v.toFixed(digits).replace(".", ",") : null;
@@ -5151,8 +5274,8 @@ function roomInfo(hass, room) {
     battery: typeof vac.attributes.battery_level === "number" ? vac.attributes.battery_level : null
   } : null;
   if (vacuum && VACUUM_WORDS[vac.state]) parts.push(`Odkurzacz ${VACUUM_WORDS[vac.state]}`);
-  const temp = num2(hass, room.temperature);
-  const hum = num2(hass, room.humidity, 0);
+  const temp = num3(hass, room.temperature);
+  const hum = num3(hass, room.humidity, 0);
   return {
     lights,
     on,
@@ -5169,6 +5292,10 @@ function roomSegment(room, segments) {
   const want = normName(room.vacuum_room || room.name);
   const hit = segments.find((s) => normName(s.name) === want) || segments.find((s) => normName(s.name).startsWith(want + " ") || want.startsWith(normName(s.name) + " "));
   return hit ? hit.segment : null;
+}
+function unknownRoom(room, segments) {
+  const known = (segments || []).map((s) => s.name).filter(Boolean);
+  return `nie znam pokoju \u201E${room.vacuum_room || room.name}\u201D${known.length ? ` (na mapie: ${known.join(", ")})` : ", mapa jest niedost\u0119pna"}. Wpisz \`vacuum_segment\` albo \`vacuum_room\`.`;
 }
 var STYLE6 = BASE + `
   .list { display:flex; flex-direction:column; gap:2px; margin: 0 -8px; }
@@ -5295,9 +5422,9 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-rooms-card")
         if (segment != null) {
           const [d, s, data] = segmentCleanCall(v.entity, [segment]);
           await this._hass.callService(d, s, data);
-        } else {
+        } else if (room.vacuum_room === false) {
           await this._hass.callService("vacuum", "start", {}, { entity_id: v.entity });
-        }
+        } else throw new Error(unknownRoom(room, this._segments[v.entity]));
       } catch (err) {
         this._error = { i, text: `Odkurzacz: ${err && err.message || err}` };
       }
@@ -5352,7 +5479,8 @@ var STYLE7 = BASE + `
   .tile.on .pct { color: var(--h-text); }
   .name { margin-top:10px; font-size:.88em; font-weight:600; line-height:1.2; }
   .sub { font-size:.7em; color: var(--h-muted); margin-top:auto; padding-top:6px; }
-  .bar { margin-top:auto; position:relative; height:22px; border-radius:11px; background: rgba(127,127,127,.12); overflow:hidden; touch-action:none; cursor: ew-resize; }
+  .bar { margin-top:auto; position:relative; height:22px; border-radius:11px; background: rgba(127,127,127,.12); touch-action:pan-y; cursor: ew-resize; }
+  .bar::after { content:''; position:absolute; inset:-4px 0 -10px; } /* easier to hit */
   .bar .fill { position:absolute; left:0; top:0; bottom:0; width:0; border-radius:11px; background: color-mix(in srgb, var(--lc) 70%, transparent); transition: width .2s; }
   .bar.drag .fill { transition:none; }
   .tile:not(.on) .bar .fill { width:0 !important; }
@@ -5451,31 +5579,40 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-lights-card"
         return Math.max(1, Math.min(100, Math.round((e.clientX - r.left) / r.width * 100)));
       };
       let value = null;
+      let start = null;
+      const paint = (e) => {
+        value = at(e);
+        bar.classList.add("drag");
+        el.classList.add("on");
+        fill.style.width = `${value}%`;
+        el.querySelector(".pct").textContent = `${value}%`;
+      };
       bar.addEventListener("pointerdown", (e) => {
         e.stopPropagation();
         bar.setPointerCapture(e.pointerId);
-        bar.classList.add("drag");
-        el.classList.add("on");
-        value = at(e);
-        fill.style.width = `${value}%`;
-        el.querySelector(".pct").textContent = `${value}%`;
+        start = e.clientX;
       });
       bar.addEventListener("pointermove", (e) => {
-        if (value == null) return;
-        value = at(e);
-        fill.style.width = `${value}%`;
-        el.querySelector(".pct").textContent = `${value}%`;
+        if (start == null || value == null && Math.abs(e.clientX - start) < 6) return;
+        paint(e);
       });
-      const end = () => {
-        if (value == null) return;
+      const end = (e) => {
+        if (start == null) return;
+        if (value == null) paint(e);
         const v = value;
         value = null;
+        start = null;
         bar.classList.remove("drag");
         this._setOptimistic(entity, { on: true, pct: v });
         this.call("light", "turn_on", { brightness_pct: v }, { entity_id: entity });
       };
       bar.addEventListener("pointerup", end);
-      bar.addEventListener("pointercancel", end);
+      bar.addEventListener("pointercancel", () => {
+        value = null;
+        start = null;
+        bar.classList.remove("drag");
+        this.update();
+      });
       bar.addEventListener("click", (e) => e.stopPropagation());
     }
   }
@@ -5625,13 +5762,13 @@ function monotonePath(pts) {
   }
   return d;
 }
-function sparkPath(points, w, h, from, to, pad = 3, buckets = 24) {
+function sparkPath(points, w, h, from, to, pad = 3, buckets = 24, minSpan = 0) {
   if (points.length < 2) return "";
   const series = buckets ? smoothSeries(points, from, to, buckets, 3) : [...points, [to, points[points.length - 1][1]]];
   const vals = series.map((p) => p[1]);
-  const min = Math.min(...vals);
-  const max = Math.max(...vals);
-  const span = max - min || 1;
+  const [lo, hi] = [Math.min(...vals), Math.max(...vals)];
+  const span = Math.max(hi - lo, minSpan) || 1;
+  const min = hi - lo < span ? (lo + hi - span) / 2 : lo;
   const x = (t) => (Math.max(from, t) - from) / (to - from) * w;
   const y = (v) => h - pad - (v - min) / span * (h - pad * 2);
   return monotonePath(series.map(([t, v]) => [x(t), y(v)]));
@@ -5673,8 +5810,8 @@ var STYLE9 = BASE + `
   .clim { text-align:right; cursor:pointer; }
   .clim b { display:block; font-size:1.35em; font-weight:500; letter-spacing:-.03em; line-height:1; font-variant-numeric: tabular-nums; }
   .clim small { font-size:.72em; color: var(--h-muted); }
-  .clim small[data-level="low"] { color:#d98a2b; font-weight:600; }
-  .clim small[data-level="high"] { color:#4c8fe0; font-weight:600; }
+  .clim small[data-level="low"] { color:var(--h-warn-text); font-weight:600; }
+  .clim small[data-level="high"] { color: color-mix(in srgb, #4c8fe0 60%, var(--h-text)); font-weight:600; }
   .graph { position:relative; height:46px; margin: -4px -2px 0; cursor:pointer; }
   .graph svg { width:100%; height:100%; display:block; overflow:visible; }
   .graph .t { fill:none; stroke: var(--h-accent); stroke-width:2; stroke-linejoin:round; vector-effect: non-scaling-stroke; }
@@ -5700,6 +5837,8 @@ var STYLE9 = BASE + `
   .row .nm small { display:block; font-size:.7em; color: var(--h-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .step { display:flex; align-items:center; gap:2px; flex:none; }
   .step button { width:30px; height:30px; border-radius:50%; display:flex; align-items:center; justify-content:center; background: rgba(127,127,127,.1); }
+  .step button { position:relative; }
+  .step button::after { content:''; position:absolute; inset:-6px; } /* 42 px to touch */
   .step button:hover { background: rgba(127,127,127,.2); }
   .step button ha-icon { --mdc-icon-size:16px; }
   .step span { min-width:46px; text-align:center; font-size:.95em; font-weight:600; font-variant-numeric: tabular-nums; }
@@ -5775,6 +5914,8 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-room-card"))
         this._lights.setConfig({ title: false, compact: true, entities: c.lights, light_colors: c.light_colors });
         $(".lights").appendChild(this._lights);
       } else $(".lights").remove();
+      this._rowsKey = null;
+      this._chipsKey = null;
       this._confirm = false;
       this._history = null;
       this.update();
@@ -5811,8 +5952,8 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-room-card"))
       }
       const W = 300;
       const H = 46;
-      const t = sparkPath(hist.t, W, H, hist.start, hist.end);
-      const h = hist.h.length > 1 ? sparkPath(hist.h, W, H, hist.start, hist.end, 8) : "";
+      const t = sparkPath(hist.t, W, H, hist.start, hist.end, 3, 24, 3);
+      const h = hist.h.length > 1 ? sparkPath(hist.h, W, H, hist.start, hist.end, 8, 24, 10) : "";
       g.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
         <defs><linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--h-accent)" stop-opacity=".28"/>
         <stop offset="1" stop-color="var(--h-accent)" stop-opacity="0"/></linearGradient></defs>
@@ -5891,7 +6032,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-room-card"))
           icon: "mdi:robot-vacuum",
           on: v.busy,
           confirm: !!this._confirm,
-          state: this._confirm ? `Sprz\u0105ta\u0107 ${c.name.toLowerCase()}?` : v.busy ? `${v.status} \xB7 stuknij: do stacji` : `${v.status}${v.battery != null ? ` \xB7 ${v.battery}%` : ""}`
+          state: this._confirm ? c.vacuum_room === false && c.vacuum_segment == null ? "Sprz\u0105ta\u0107 ca\u0142e mieszkanie?" : `Sprz\u0105ta\u0107 ${c.name.toLowerCase()}?` : v.busy ? `${v.status} \xB7 stuknij: do stacji` : `${v.status}${v.battery != null ? ` \xB7 ${v.battery}%` : ""}`
         });
       }
       const chipsKey = JSON.stringify(chips);
@@ -5947,9 +6088,9 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-room-card"))
         if (segment != null) {
           const [d, s, data] = segmentCleanCall(c.vacuum, [segment]);
           await this._hass.callService(d, s, data);
-        } else {
+        } else if (c.vacuum_room === false) {
           await this._hass.callService("vacuum", "start", {}, { entity_id: c.vacuum });
-        }
+        } else throw new Error(unknownRoom(c, this._segments));
       } catch (e) {
         err.textContent = `Odkurzacz: ${e && e.message || e}`;
         err.hidden = false;
@@ -6286,7 +6427,9 @@ var STYLE12 = BASE + `
 `;
 var NUMERIC = (v) => v === "" || v == null ? NaN : Number(v);
 function alertActive(alert, stateObj) {
-  if (!stateObj || ["unavailable", "unknown"].includes(stateObj.state)) return false;
+  if (!stateObj) return false;
+  const asked = !alert.attribute && [].concat(alert.state ?? []).map(String).includes(stateObj.state);
+  if (["unavailable", "unknown"].includes(stateObj.state) && !asked) return false;
   const raw = alert.attribute ? stateObj.attributes[alert.attribute] : stateObj.state;
   const want = alert.state != null ? [].concat(alert.state).map((s) => String(s).toLowerCase()) : null;
   if (want && !want.includes(String(raw).toLowerCase())) return false;
@@ -6550,7 +6693,7 @@ var STAGES = {
   idle: ""
 };
 var SPEEDS = { silent: "Cichy", standard: "Standard", sport: "Sport", ludicrous: "Turbo" };
-var num3 = (st) => {
+var num4 = (st) => {
   const v = st ? Number(st.state) : NaN;
   return Number.isFinite(v) ? v : null;
 };
@@ -6625,7 +6768,7 @@ function spools(hass, config, parts) {
   return list;
 }
 function remainingMinutes(st) {
-  const v = num3(st);
+  const v = num4(st);
   if (v === null) return null;
   const u = String(st.attributes && st.attributes.unit_of_measurement || "min").toLowerCase();
   return u.startsWith("h") ? v * 60 : u === "s" ? v / 60 : v;
@@ -6657,22 +6800,22 @@ function printerInfo(hass, parts, now = Date.now()) {
     kind,
     busy,
     stage: stage && stage !== label ? stage : "",
-    progress: num3(s("progress")),
+    progress: num4(s("progress")),
     remaining: min,
     end,
     task: s("task") ? String(s("task").state).replace(/\.(gcode|3mf)$/i, "") : "",
-    layer: num3(s("layer")),
-    layers: num3(s("layers")),
-    nozzle: num3(s("nozzle")),
-    nozzleTarget: num3(s("nozzle_target")),
-    bed: num3(s("bed")),
-    bedTarget: num3(s("bed_target")),
+    layer: num4(s("layer")),
+    layers: num4(s("layers")),
+    nozzle: num4(s("nozzle")),
+    nozzleTarget: num4(s("nozzle_target")),
+    bed: num4(s("bed")),
+    bedTarget: num4(s("bed_target")),
     speed: speedSt ? speedSt.state : null,
     speeds: speedSt ? speedSt.attributes.options || [] : [],
     light: s("light") ? s("light").state === "on" : null,
     cover: s("cover") ? s("cover").attributes.entity_picture || null : null,
-    weight: num3(s("weight")),
-    length: num3(s("length")),
+    weight: num4(s("weight")),
+    length: num4(s("length")),
     error: errorSt ? errorSt.state === "on" : false,
     errorText: errorSt && errorSt.state === "on" ? errorSt.attributes.Error || errorSt.attributes["1-Error"] || errorSt.attributes.error || "" : ""
   };
@@ -7105,13 +7248,13 @@ var KEYS = {
   temp: ["temperature"],
   updates: ["updates_total"]
 };
-var num4 = (st) => {
+var num5 = (st) => {
   const v = st && st.state !== "" ? Number(st.state) : NaN;
   return Number.isFinite(v) ? v : null;
 };
 var UNIT = { B: 1, kB: 1e3, KB: 1e3, MB: 1e6, GB: 1e9, TB: 1e12, KiB: 2 ** 10, MiB: 2 ** 20, GiB: 2 ** 30, TiB: 2 ** 40 };
 var bytes = (st) => {
-  const v = num4(st);
+  const v = num5(st);
   return v === null ? null : v * (UNIT[st.attributes.unit_of_measurement] || 1);
 };
 function kindOf(device, keys) {
@@ -7168,7 +7311,7 @@ function findServers(hass, config = {}) {
 function serverInfo(hass, item) {
   const s = (p) => item.parts[p] && hass.states[item.parts[p]];
   const pct = (direct, used, total) => {
-    const v = num4(s(direct));
+    const v = num5(s(direct));
     if (v !== null) return v;
     const u = bytes(s(used));
     const t = bytes(s(total));
@@ -7177,7 +7320,7 @@ function serverInfo(hass, item) {
   const st = s("status");
   return {
     on: st ? ["on", "online", "running"].includes(st.state) : null,
-    cpu: num4(s("cpu")),
+    cpu: num5(s("cpu")),
     mem: pct("mem", "memUsed", "memTotal"),
     memUsed: bytes(s("memUsed")),
     memTotal: bytes(s("memTotal")),
@@ -7185,8 +7328,8 @@ function serverInfo(hass, item) {
     diskUsed: bytes(s("diskUsed")),
     diskTotal: bytes(s("diskTotal")),
     uptime: s("uptime") ? sinceText(s("uptime").state) : "",
-    temp: num4(s("temp")),
-    updates: num4(s("updates"))
+    temp: num5(s("temp")),
+    updates: num5(s("updates"))
   };
 }
 var level = (v) => v === null ? "" : v >= 90 ? "bad" : v >= 75 ? "warn" : "";
@@ -7210,7 +7353,7 @@ var STYLE15 = BASE + `
   .m { position:relative; overflow:hidden; border-radius:16px; padding:10px 12px 40px; background: rgba(127,127,127,.08); cursor:pointer; text-align:left; }
   .m small { display:block; font-size:.7em; color: var(--h-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .m b { display:block; font-size:1.45em; font-weight:400; letter-spacing:-.02em; font-variant-numeric:tabular-nums; }
-  .m.warn b { color:#d98a2b; } .m.bad b { color:#e05555; }
+  .m.warn b { color:var(--h-warn-text); } .m.bad b { color:var(--h-bad-text); }
   .m svg { position:absolute; left:0; right:0; bottom:0; width:100%; height:34px; display:block; }
   .m .l { fill:none; stroke: var(--h-accent); stroke-width:2; vector-effect:non-scaling-stroke; }
   .m .f { fill: var(--h-accent); opacity:.14; }
@@ -7227,7 +7370,7 @@ var STYLE15 = BASE + `
   .r .n { font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .r .v { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
   .r .v small { color: var(--h-muted); font-size:.82em; margin-right:4px; }
-  .r .v.warn { color:#d98a2b; } .r .v.bad { color:#e05555; }
+  .r .v.warn { color:var(--h-warn-text); } .r .v.bad { color:var(--h-bad-text); }
   .r.down .n { color: var(--h-muted); font-weight:500; }
   .r .none { grid-column:3 / -1; text-align:right; color: var(--h-muted); font-size:.9em; }
   .empty { display:flex; gap:12px; align-items:center; font-size:.88em; line-height:1.45; color: var(--h-muted); }

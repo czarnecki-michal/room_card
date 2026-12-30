@@ -49,3 +49,10 @@ test('camera: MJPEG stream url from the access token', () => {
   assert.equal(streamUrl({ entity_id: 'camera.a', attributes: { access_token: 'ab c' } }), '/api/camera_proxy_stream/camera.a?token=ab%20c');
   assert.equal(streamUrl({ entity_id: 'camera.a', attributes: {} }), null);
 });
+
+test('an alert can ask for a device that is gone', () => {
+  assert.equal(alertActive({ state: 'unavailable' }, st('unavailable')), true);
+  assert.equal(alertActive({ state: ['error', 'unavailable'] }, st('unavailable')), true);
+  assert.equal(alertActive({ state: 'error' }, st('unavailable')), false);
+  assert.equal(alertActive({ state_not: 'ok' }, st('unavailable')), false);
+});

@@ -162,11 +162,11 @@ stations:
 | `entities` | głośniki (`media_player`): tekst albo `entity`, `name`, `icon` |
 | `stations` | stacje: `name` oraz `url`, `uri`, `search`, `script` albo `service` z `data`; opcjonalnie `icon`, `image`, `color`, `match` (tekst, po którym karta pozna, że stacja gra) |
 | `tabs` | kolejność zakładek: `radio`, `playlists`, `albums`, `artists`, `tracks` (ulubione utwory), `search` |
-| `default` | głośnik pokazywany na start, gdy nic nie gra |
+| `default` | głośnik wybrany na start, gdy nic nie gra |
 | `name` | podpis w rogu karty |
 | `limit`, `search_limit` | ile pozycji pobierać z biblioteki i wyszukiwarki |
 | `ma_radio` | `false` ukrywa stacje radiowe z Music Assistant |
-| `single_stream` | domyślnie start na jednym głośniku zatrzymuje inne grające; `false` wyłącza |
+| `single_stream` | domyślnie w domu gra jedna muzyka: dotknięcie głośnika przenosi ją tam, „Dołącz” gra na kilku naraz, główny suwak zmienia głośność wszystkich połączonych, a start czegoś nowego zatrzymuje resztę. `false`: każdy głośnik to osobny odtwarzacz |
 | `stop_also` | dodatkowe odtwarzacze do zatrzymania przy starcie (np. ten sam głośnik spoza Music Assistant) |
 | `music_assistant` | `false`: karta nie szuka Music Assistant |
 | `ma_url` | adres strony Music Assistant dla przycisku w rogu (domyślnie panel MA z menu bocznego HA) |
@@ -227,7 +227,8 @@ Pokój w `home-room-card` (te same pola przyjmuje lista `rooms` w `home-rooms-ca
   climate: [climate.grzejnik_salon]   # wiersz z +/−; klik w ikonę włącza/wyłącza
   devices: [fan.oczyszczacz]          # chipy: klik włącza, przytrzymanie = szczegóły
   vacuum: vacuum.roborock        # 1. klik pyta, 2. sprząta tylko ten pokój
-  vacuum_segment: 16             # opcjonalnie, gdy nazwy pokoi w Roborock są inne
+  vacuum_segment: 16             # opcjonalnie, gdy nazwy pokoi w Roborock są inne; nieznany pokój = błąd,
+                                 # nigdy sprzątanie całości (całe mieszkanie: vacuum_room: false)
   navigation_path: salon
 ```
 
@@ -246,7 +247,8 @@ name: A1 mini
 #   light: light.a1mini_swiatlo
 ```
 
-Alerty w `home-alerts-card`: każdy ma `entity` i warunek (`state`, `state_not`,
+Alert o niedostępnym urządzeniu: `state: unavailable` (bez tego brak odczytu nie jest
+alertem). Alerty w `home-alerts-card`: każdy ma `entity` i warunek (`state`, `state_not`,
 `above`, `below`, opcjonalnie `attribute`). `text` może zawierać `{name}`, `{state}`
 i `{attr.nazwa}`. Klik przenosi do `path` (widok), a bez niego otwiera
 szczegóły encji. `level: warn` lub `bad` barwi ikonę na pomarańczowo lub czerwono.

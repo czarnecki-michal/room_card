@@ -45,7 +45,8 @@ const STYLE = BASE + `
   .tile.on .pct { color: var(--h-text); }
   .name { margin-top:10px; font-size:.88em; font-weight:600; line-height:1.2; }
   .sub { font-size:.7em; color: var(--h-muted); margin-top:auto; padding-top:6px; }
-  .bar { margin-top:auto; position:relative; height:22px; border-radius:11px; background: rgba(127,127,127,.12); overflow:hidden; touch-action:none; cursor: ew-resize; }
+  .bar { margin-top:auto; position:relative; height:22px; border-radius:11px; background: rgba(127,127,127,.12); touch-action:pan-y; cursor: ew-resize; }
+  .bar::after { content:''; position:absolute; inset:-4px 0 -10px; } /* easier to hit */
   .bar .fill { position:absolute; left:0; top:0; bottom:0; width:0; border-radius:11px; background: color-mix(in srgb, var(--lc) 70%, transparent); transition: width .2s; }
   .bar.drag .fill { transition:none; }
   .tile:not(.on) .bar .fill { width:0 !important; }
@@ -154,31 +155,41 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-lights-card'
         return Math.max(1, Math.min(100, Math.round(((e.clientX - r.left) / r.width) * 100)));
       };
       let value = null;
+      let start = null;
+      const paint = (e) => {
+        value = at(e);
+        bar.classList.add('drag');
+        el.classList.add('on');
+        fill.style.width = `${value}%`;
+        el.querySelector('.pct').textContent = `${value}%`;
+      };
       bar.addEventListener('pointerdown', (e) => {
         e.stopPropagation();
         bar.setPointerCapture(e.pointerId);
-        bar.classList.add('drag');
-        el.classList.add('on');
-        value = at(e);
-        fill.style.width = `${value}%`;
-        el.querySelector('.pct').textContent = `${value}%`;
+        start = e.clientX; // nothing changes yet: this may be the start of a scroll
       });
       bar.addEventListener('pointermove', (e) => {
-        if (value == null) return;
-        value = at(e);
-        fill.style.width = `${value}%`;
-        el.querySelector('.pct').textContent = `${value}%`;
+        if (start == null || (value == null && Math.abs(e.clientX - start) < 6)) return;
+        paint(e);
       });
-      const end = () => {
-        if (value == null) return;
+      const end = (e) => {
+        if (start == null) return;
+        if (value == null) paint(e); // a tap: the brightness of that place
         const v = value;
         value = null;
+        start = null;
         bar.classList.remove('drag');
         this._setOptimistic(entity, { on: true, pct: v });
         this.call('light', 'turn_on', { brightness_pct: v }, { entity_id: entity });
       };
       bar.addEventListener('pointerup', end);
-      bar.addEventListener('pointercancel', end);
+      // The page scrolls: the lamp stays as it was.
+      bar.addEventListener('pointercancel', () => {
+        value = null;
+        start = null;
+        bar.classList.remove('drag');
+        this.update();
+      });
       bar.addEventListener('click', (e) => e.stopPropagation());
     }
   }

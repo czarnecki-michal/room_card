@@ -71,6 +71,11 @@ const mirror = () => {
     }
   }
 };
+// ?stray=1: another speaker plays something else.
+if (new URLSearchParams(location.search).get('stray')) {
+  states['media_player.sypialnia'] = { ...states['media_player.sypialnia'], state: 'playing',
+    attributes: { ...states['media_player.sypialnia'].attributes, media_title: 'Poranek Radia TOK FM', media_artist: 'TOK FM' } };
+}
 mirror();
 
 const STATIONS = {
@@ -127,6 +132,13 @@ function makeHass() {
         const p = s.state === 'playing' && service !== 'media_play';
         const pos = Number(s.attributes.media_position || 0) + (s.state === 'playing' ? (Date.now() - new Date(s.attributes.media_position_updated_at)) / 1000 : 0);
         set(id, { state: p ? 'paused' : 'playing' }, { media_position: pos, media_position_updated_at: now() });
+      } else if (service === 'transfer_queue') {
+        const from = states[data.source_player];
+        const { group_members, volume_level, friendly_name, supported_features, ...music } = from.attributes;
+        await new Promise((ok) => setTimeout(ok, 300));
+        set(id, { state: from.state }, music);
+        const empty = Object.fromEntries(Object.keys(music).map((k) => [k, undefined]));
+        for (const m of group_members) set(m, { state: 'idle' }, { ...empty, group_members: [m] });
       } else if (service === 'media_stop') set(id, { state: 'paused' });
       else if (service === 'clear_playlist') set(id, { state: 'idle' }, { media_title: undefined, media_artist: undefined, entity_picture: undefined });
       else if (service === 'media_seek') set(id, {}, { media_position: data.seek_position, media_position_updated_at: now() });

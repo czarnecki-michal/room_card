@@ -74,6 +74,12 @@ export function roomSegment(room, segments) {
   return hit ? hit.segment : null;
 }
 
+// The vacuum does not know the room: say so instead of cleaning the whole home.
+export function unknownRoom(room, segments) {
+  const known = (segments || []).map((s) => s.name).filter(Boolean);
+  return `nie znam pokoju „${room.vacuum_room || room.name}”${known.length ? ` (na mapie: ${known.join(', ')})` : ', mapa jest niedostępna'}. Wpisz \`vacuum_segment\` albo \`vacuum_room\`.`;
+}
+
 const STYLE = BASE + `
   .list { display:flex; flex-direction:column; gap:2px; margin: 0 -8px; }
   .room { display:flex; align-items:center; gap:12px; padding:8px; border-radius:16px; cursor:pointer; transition: background .15s; }
@@ -200,9 +206,9 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-rooms-card')
         if (segment != null) {
           const [d, s, data] = segmentCleanCall(v.entity, [segment]);
           await this._hass.callService(d, s, data);
-        } else {
+        } else if (room.vacuum_room === false) {
           await this._hass.callService('vacuum', 'start', {}, { entity_id: v.entity });
-        }
+        } else throw new Error(unknownRoom(room, this._segments[v.entity]));
       } catch (err) {
         this._error = { i, text: `Odkurzacz: ${(err && err.message) || err}` };
       }
