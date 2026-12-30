@@ -299,6 +299,8 @@ const STYLE = `
   /* A dark card with a soft wash of the cover's colours; a clear cover, the text beside it,
      then progress, controls and volume in one even column. */
   ha-card { position:relative; overflow:hidden; isolation:isolate; color:#fff;
+            /* the card is dark in both themes: a lighter accent for marks, dark text on it */
+            --mh-mark: color-mix(in srgb, var(--mh-accent) 60%, #fff); --mh-on-mark: #14161f;
             --primary-text-color:#fff; --secondary-text-color: rgba(255,255,255,.66); --divider-color: rgba(255,255,255,.08);
             /* no cover: the theme's accent, so the card belongs to the dashboard */
             background: linear-gradient(140deg, color-mix(in srgb, var(--mh-accent) 42%, rgb(20,24,40)) 0%, rgb(22,26,44) 60%, color-mix(in srgb, var(--mh-accent) 18%, rgb(16,19,32)) 100%) !important;
@@ -335,17 +337,18 @@ const STYLE = `
   .speaker-btn:hover, .speaker-btn.open { background: rgba(255,255,255,.16); }
   .speaker-btn ha-icon { --mdc-icon-size:15px; }
   .speaker-btn .sn { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .speaker-btn .count { min-width:16px; height:16px; border-radius:8px; background: var(--mh-accent); color:#fff; font-size:.85em;
+  .speaker-btn .count { min-width:16px; height:16px; border-radius:8px; background: var(--mh-mark); color: var(--mh-on-mark); font-size:.85em;
                         display:inline-flex; align-items:center; justify-content:center; padding:0 4px; box-sizing:border-box; }
   .speaker-btn .count:empty { display:none; }
   .icons { align-self:flex-start; flex:none; display:flex; gap:2px; }
   .icons button[hidden] { display:none; }
-  .icons button { width:32px; height:32px; border-radius:50%; display:flex; align-items:center; justify-content:center; color: rgba(255,255,255,.7); }
+  .icons button { position:relative; width:36px; height:36px; border-radius:50%; display:flex; align-items:center; justify-content:center; color: rgba(255,255,255,.7); }
+  .icons button::after { content:''; position:absolute; inset:-4px -1px; }
   .icons button:hover { background: rgba(255,255,255,.1); color:#fff; }
   .icons ha-icon { --mdc-icon-size:20px; }
   .eq { display:none; align-items:flex-end; gap:2px; height:11px; margin-right:6px; vertical-align:baseline; }
   :host([data-playing]) .eq { display:inline-flex; }
-  .eq i { width:3px; border-radius:1px; background: var(--mh-accent); animation: eq 1s ease-in-out infinite; }
+  .eq i { width:3px; border-radius:1px; background: var(--mh-mark); animation: eq 1s ease-in-out infinite; }
   .eq i:nth-child(2) { animation-delay:-.35s; } .eq i:nth-child(3) { animation-delay:-.7s; }
   @keyframes eq { 0%,100% { height:3px; } 50% { height:11px; } }
 
@@ -353,7 +356,7 @@ const STYLE = `
   .progress .times { display:flex; justify-content:space-between; margin-top:3px; color: rgba(255,255,255,.55); }
   .bar { position:relative; height:4px; border-radius:2px; background: rgba(255,255,255,.14); cursor:pointer; touch-action:none; }
   .bar::before { content:''; position:absolute; inset:-10px 0; }
-  .bar .fill { position:absolute; left:0; top:0; bottom:0; border-radius:2px; width:0; background: var(--mh-accent); }
+  .bar .fill { position:absolute; left:0; top:0; bottom:0; border-radius:2px; width:0; background: var(--mh-mark); }
   .bar .knob { position:absolute; top:50%; width:12px; height:12px; margin:-6px 0 0 -6px; border-radius:50%; background:#fff; left:0;
                box-shadow: 0 1px 4px rgba(0,0,0,.4); opacity:0; transition: opacity .15s; }
   .bar:hover .knob, .bar.drag .knob { opacity:1; }
@@ -364,6 +367,8 @@ const STYLE = `
   .controls { display:flex; align-items:center; justify-content:center; gap: clamp(8px, 4cqw, 24px); margin-top:2px; }
   .controls button { flex:none; width:38px; height:38px; border-radius:50%; display:flex; align-items:center; justify-content:center;
                      color: rgba(255,255,255,.88); transition: background .15s, transform .1s; }
+  .controls button { position:relative; }
+  .controls button::before { content:''; position:absolute; inset:-3px; } /* 44 px to touch */
   .controls button:hover { background: rgba(255,255,255,.08); }
   .controls button:active { transform: scale(.92); }
   .controls button[hidden] { display:none; }
@@ -378,7 +383,7 @@ const STYLE = `
   .volume ha-icon { --mdc-icon-size:20px; }
   .volume .pct { width:34px; text-align:right; font-size:.72em; color: rgba(255,255,255,.55); font-variant-numeric: tabular-nums; flex:none; }
   .toggle { color: rgba(255,255,255,.55) !important; position:relative; }
-  .toggle.on { color: var(--mh-accent) !important; }
+  .toggle.on { color: var(--mh-mark) !important; }
   .toggle.on::after { content:''; position:absolute; bottom:5px; left:50%; width:4px; height:4px; margin-left:-2px; border-radius:50%; background: currentColor; }
   .toggle ha-icon { --mdc-icon-size:21px; }
 
@@ -389,9 +394,10 @@ const STYLE = `
   :host([data-idle]) .bar .fill, :host([data-idle]) .bar .knob { display:none; }
   :host([data-idle]) .progress .times { visibility:hidden; }
 
-  /* Sliders: the whole 28 px row takes the pointer; a thin track, a big thumb. */
-  input[type=range] { -webkit-appearance:none; appearance:none; flex:1; min-width:0; height:28px; margin:0; padding:0; background:transparent; cursor:pointer; touch-action:none; }
+  /* Sliders: the whole row takes the pointer; a thin track, a big thumb. */
+  input[type=range] { -webkit-appearance:none; appearance:none; flex:1; min-width:0; height:36px; margin:0; padding:0; background:transparent; cursor:pointer; touch-action:none; }
   input[type=range]:focus { outline:none; }
+  input[type=range]:focus-visible, button:focus-visible { outline:2px solid var(--mh-mark); outline-offset:1px; }
   input[type=range]::-webkit-slider-runnable-track { height:4px; border-radius:2px;
         background: linear-gradient(to right, var(--fill, rgba(255,255,255,.85)) var(--v, 0%), var(--rest, rgba(255,255,255,.14)) var(--v, 0%)); }
   input[type=range]::-moz-range-track { height:4px; border-radius:2px;
@@ -410,30 +416,36 @@ const STYLE = `
   .speakers { display:none; padding:4px 8px 6px; margin: 0 10px; border-radius:16px; background: rgba(20,18,28,.55); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
   :host([data-speakers]) .speakers { display:block; }
   .sp { display:grid; grid-template-columns: 32px 1fr auto; grid-template-areas: "ic name act" "ic vol vol"; column-gap:10px; row-gap:0;
-        align-items:center; padding:6px; border-radius:12px; cursor:pointer; }
-  .sp:hover { background: rgba(127,127,127,.08); }
+        align-items:center; padding:6px; border-radius:12px; }
   .sp.current { background: color-mix(in srgb, var(--mh-accent) 14%, transparent); }
+  /* the icon and the name pick the speaker; the volume row never does */
+  .sp .ic, .sp .nm { position:relative; cursor:pointer; }
+  .sp .ic::after { content:''; position:absolute; inset:-12px -6px; }
+  .sp .nm::after { content:''; position:absolute; inset:-8px 0 -4px; }
+  .sp .nm:hover b { text-decoration: underline; text-underline-offset:3px; }
   .sp .ic { grid-area:ic; width:32px; height:32px; border-radius:10px; display:flex; align-items:center; justify-content:center;
             background: rgba(127,127,127,.14); color: var(--secondary-text-color, #9aa3ad); }
   .sp .ic ha-icon { --mdc-icon-size:18px; }
-  .sp.playing .ic { color: var(--mh-accent); }
-  .sp.current .ic { background: color-mix(in srgb, var(--mh-accent) 25%, transparent); color: var(--mh-accent); }
-  .sp .nm { grid-area:name; min-width:0; display:flex; align-items:baseline; gap:8px; }
+  .sp.playing .ic { color: var(--mh-mark); }
+  .sp.current .ic { background: color-mix(in srgb, var(--mh-accent) 25%, transparent); color: var(--mh-mark); }
+  .sp .nm { grid-area:name; min-width:0; min-height:30px; text-align:left; display:flex; align-items:center; gap:8px; }
   .sp .nm b { font-weight:500; font-size:.84em; white-space:nowrap; }
   .sp .nm small { font-size:.7em; color: var(--secondary-text-color, #9aa3ad); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .sp .link, .sp .off, .speaker-btn { position:relative; }
-  .sp .link::after, .sp .off::after, .speaker-btn::after { content:''; position:absolute; inset:-9px -4px; } /* about 40 px to touch */
+  .sp .link::after, .sp .off::after { content:''; position:absolute; inset:-12px -4px -5px; } /* clear of the volume below */
+  .speaker-btn::after { content:''; position:absolute; inset:-9px -4px; } /* about 40 px to touch */
   .sp .link { grid-area:act; display:flex; align-items:center; gap:4px; font-size:.74em; padding:4px 10px; border-radius:999px;
               border:1px solid var(--divider-color, rgba(127,127,127,.3)); color: var(--secondary-text-color, #9aa3ad); }
   .sp .link ha-icon { --mdc-icon-size:14px; }
   .sp .off { grid-area:act; display:flex; align-items:center; gap:4px; font-size:.74em; padding:4px 10px; border-radius:999px; background: rgba(255,255,255,.12); }
   .sp .off ha-icon { --mdc-icon-size:14px; }
   .speakers .how { padding:6px 8px 4px; font-size:.74em; color: rgba(255,255,255,.62); }
-  .sp .link.on { background: var(--mh-accent); border-color: var(--mh-accent); color:#fff; }
+  .sp .link.on { background: var(--mh-mark); border-color: var(--mh-mark); color: var(--mh-on-mark); }
   .sp .link[disabled] { opacity:.35; cursor:not-allowed; }
   .sp .link.busy { opacity:.5; pointer-events:none; }
+  .sp .vol input { height:28px; }
   .sp .vol { grid-area:vol; display:flex; align-items:center; gap:8px; height:28px; }
-  .sp .vol input { --fill: var(--mh-accent); --rest: rgba(127,127,127,.25); }
+  .sp .vol input { --fill: var(--mh-mark); --rest: rgba(127,127,127,.25); }
   .sp .vol span { width:30px; text-align:right; font-size:.66em; color: var(--secondary-text-color, #9aa3ad); font-variant-numeric: tabular-nums; }
   .sp.unavailable { opacity:.45; pointer-events:none; }
 
@@ -442,21 +454,23 @@ const STYLE = `
            background: rgba(229,57,53,.12); border:1px solid rgba(229,57,53,.35); display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
   .alert span { flex:1 1 200px; }
   .alert button { font-size:.74em; padding:4px 9px; border-radius:12px; background: rgba(127,127,127,.18); }
-  .alert button.primary { background: var(--mh-accent); color:#fff; }
+  .alert button.primary { background: var(--mh-mark); color: var(--mh-on-mark); }
 
   /* browse: tabs as quiet text, covers as large pills */
   .browse { padding:2px 14px 12px; }
   .tabbar { display:flex; gap:2px; align-items:center; margin-bottom:6px; }
-  .tabs { display:flex; gap:2px; overflow-x:auto; scrollbar-width:none; flex:1; min-width:0;
+  .tabs { display:flex; gap:2px; overflow-x:auto; scrollbar-width:none; flex:1; min-width:0; padding:4px 0; margin:-4px 0;
           -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent); padding-right:16px; }
   .tabs::-webkit-scrollbar { display:none; }
-  .tab { display:flex; align-items:center; gap:5px; flex:none; height:30px; padding:0 11px; border-radius:999px; font-size:.82em;
+  .tab { display:flex; align-items:center; gap:5px; flex:none; position:relative; height:36px; min-width:42px; box-sizing:border-box; justify-content:center; padding:0 11px; border-radius:999px; font-size:.82em;
          color: rgba(255,255,255,.55); transition: background .15s, color .15s; }
-  .tab ha-icon { --mdc-icon-size:16px; }
+  .tab::after { content:''; position:absolute; inset:-4px 0; }
+  .tab ha-icon { --mdc-icon-size:18px; }
+  .tab:not(.on) .tl { display:none; } /* only the open tab has its name, so all of them fit */
   .tab:hover { color:#fff; background: rgba(255,255,255,.06); }
   .tab.on { color:#fff; background: rgba(255,255,255,.1); }
-  .tab.icon { padding:0; width:30px; justify-content:center; }
-  .pane { min-height:64px; }
+  .tab.icon { padding:0; }
+  .pane { min-height:50px; }
   .grid { display:flex; gap:8px; overflow-x:auto; scrollbar-width:none; padding: 2px 0 4px; scroll-snap-type:x proximity; }
   .grid::-webkit-scrollbar { display:none; }
   .tile { flex:none; display:flex; align-items:center; gap:10px; height:44px; max-width:220px; padding:4px 14px 4px 4px; border-radius:12px;
@@ -493,8 +507,8 @@ const STYLE = `
   .row.starting { background: color-mix(in srgb, var(--mh-accent) 16%, transparent); }
   .section-label { font-size:.64em; letter-spacing:.08em; text-transform:uppercase; color: var(--secondary-text-color, #9aa3ad); margin:8px 2px 5px; }
   .section-label:first-child { margin-top:0; }
-  .search { display:flex; align-items:center; gap:6px; padding:0 10px; height:32px; border-radius:10px; background: rgba(127,127,127,.1); margin-bottom:6px; }
-  .search input { flex:1; min-width:0; border:0; outline:0; background:none; color: var(--primary-text-color); font:inherit; font-size:.82em; }
+  .search { display:flex; align-items:center; gap:6px; padding:0 10px; height:40px; box-sizing:border-box; border-radius:10px; background: rgba(127,127,127,.1); margin-bottom:6px; }
+  .search input { flex:1; min-width:0; border:0; outline:0; background:none; color: var(--primary-text-color); font:inherit; font-size:16px; } /* less than 16 px makes an iPhone zoom in */
   .search ha-icon { opacity:.6; --mdc-icon-size:17px; }
   .results { max-height:260px; overflow-y:auto; }
   .msg { color: var(--secondary-text-color, #9aa3ad); font-size:.78em; padding:10px 4px; text-align:center; }
@@ -508,18 +522,19 @@ const STYLE = `
   /* Wide card: cover and title on the left, progress, controls and volume on the right;
      below, the tabs as icons and the stations in one row, Music Assistant and more at its end. */
   @container mh (min-width: 500px) {
-    .hero { grid-template-columns: minmax(0, 230px) minmax(0, 1fr); grid-template-areas: "head deck"; column-gap:16px; align-items:center;
+    .hero { grid-template-columns: clamp(230px, 39cqw, 320px) minmax(0, 1fr); grid-template-areas: "head deck"; column-gap:16px; align-items:center;
             padding: 8px 16px 5px; min-height:125px; box-sizing:border-box; }
-    :host(:not([data-browse])) .hero { grid-template-columns: minmax(0, 230px) minmax(0, 1fr) auto; grid-template-areas: "head deck icons"; }
+    :host(:not([data-browse])) .hero { grid-template-columns: clamp(230px, 39cqw, 320px) minmax(0, 1fr) auto; grid-template-areas: "head deck icons"; }
     /* the icons sit at the end of the browse row: placed against the card, not the hero */
     :host([data-browse]) .hero { position:static; }
     :host([data-browse]) .hero > .head, :host([data-browse]) .hero > .deck { position:relative; z-index:1; }
-    :host([data-browse]) .hero > .icons { position:absolute; right:10px; bottom:14px; z-index:2; }
+    :host([data-browse]) .hero > .icons { position:absolute; right:10px; top: calc(var(--mh-browse-top, 126px) + 10px); z-index:2; }
     .hero > .icons button { width:32px; height:36px; border-radius:10px; }
     .art { width:76px; height:76px; }
     .meta { min-height:0; }
     .title { font-size:1.03em; }
-    .sub { white-space:normal; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; font-size:.82em; line-height:1.3; }
+    .sub { font-size:.82em; line-height:1.3; }
+    .hint { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; line-height:1.2; }
     .speaker-btn { margin-top:4px; height:26px; }
     .progress { margin-top:2px; }
     .controls { gap:4px; margin-top:0; }
@@ -527,11 +542,14 @@ const STYLE = `
     .controls .play { width:42px; height:42px; }
     .volume button { width:28px; height:28px; margin-left:0; }
     .speakers { margin: 0 16px 10px; }
-    .browse { display:flex; align-items:center; gap:8px; padding: 8px 84px 12px 14px; border-top: 1px solid rgba(255,255,255,.07); }
-    .tabbar { flex:none; margin:0; }
+    .volume input { height:28px; }
+    .browse { display:flex; align-items:flex-start; gap:8px; padding: 8px 84px 12px 14px; border-top: 1px solid rgba(255,255,255,.07); }
+    .tabbar { flex:none; margin:2px 0 0; }
+    .search { margin:0; }
+    .tip { display:none; }
+    .results:not(:has(.tip)) { margin-top:8px; }
     .tabs { -webkit-mask-image:none; mask-image:none; padding-right:0; overflow:visible; }
-    .tab { width:36px; height:36px; padding:0; justify-content:center; border-radius:10px; }
-    .tab .tl { display:none; }
+    .tab { min-width:36px; padding:0 8px; border-radius:10px; }
     .tab ha-icon { --mdc-icon-size:19px; }
     .pane { flex:1; min-width:0; min-height:0; }
     .grid { padding:0; gap:6px; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent); }
@@ -693,6 +711,13 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
       this._bind();
       this._update();
       this._renderTabs();
+      // Wide card: the menu stays level with the tabs whatever the height above or below them.
+      if (this._sizes) this._sizes.disconnect();
+      if (typeof ResizeObserver !== 'undefined') {
+        const $ = (sel) => this.shadowRoot.querySelector(sel);
+        this._sizes = new ResizeObserver(() => $('ha-card').style.setProperty('--mh-browse-top', `${$('.browse').offsetTop}px`));
+        ['.hero', '.speakers', '.alert-host'].forEach((sel) => this._sizes.observe($(sel)));
+      }
     }
 
     _bind() {
@@ -1004,11 +1029,11 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
       }
       this._speakersKey = key;
       const many = rows.length > 1;
-      host.innerHTML = (shared && many ? '<div class="how">Dotknij głośnika, żeby przenieść tam muzykę. „Dołącz” gra na kilku naraz.</div>' : '') + rows.map((r) => `
+      host.innerHTML = (shared && many ? '<div class="how">Dotknij nazwy głośnika, żeby przenieść tam muzykę. „Dołącz” gra na kilku naraz.</div>' : '') + rows.map((r) => `
         <div class="sp ${r.current || (shared && r.joined) ? 'current' : ''} ${r.playing ? 'playing' : ''} ${r.state === 'unavailable' ? 'unavailable' : ''}"
-             data-entity="${escapeHtml(r.entity)}" role="button" tabindex="0" aria-pressed="${r.current}">
+             data-entity="${escapeHtml(r.entity)}">
           <div class="ic"><ha-icon icon="${escapeHtml(r.icon)}"></ha-icon></div>
-          <div class="nm"><b>${escapeHtml(r.name)}</b><small>${escapeHtml(r.sub)}</small></div>
+          <button class="nm" aria-pressed="${r.current}"><b>${escapeHtml(r.name)}</b><small>${escapeHtml(r.sub)}</small></button>
           ${r.stray ? '<button class="off" title="Wyłącz tę drugą muzykę"><ha-icon icon="mdi:stop"></ha-icon>Wyłącz</button>' : r.current && !r.leads ? '' : r.leads
     ? '<button class="link on" aria-pressed="true" title="Przestań grać tutaj"><ha-icon icon="mdi:link-variant"></ha-icon>Razem</button>' : `<button class="link ${r.joined ? 'on' : ''}" ${r.canGroup ? '' : 'disabled title="Grupowanie niedostępne"'}
               aria-pressed="${r.joined}" title="${r.joined ? 'Odłącz od grupy' : 'Graj razem'}">
@@ -1028,8 +1053,8 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
           this._speakersKey = null;
           this._update();
         };
-        el.addEventListener('click', pick);
-        el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } });
+        el.querySelector('.nm').addEventListener('click', pick);
+        el.querySelector('.ic').addEventListener('click', pick);
         const input = el.querySelector('input');
         this._bindRange(input, (v) => this._call('media_player', 'volume_set', { volume_level: v }, { entity_id: entity }), input.nextElementSibling);
         const off = el.querySelector('.off');
@@ -1062,14 +1087,16 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
       bar.style.display = tabs.length > 1 ? '' : 'none';
       // Search is a round button on the right; the other tabs scroll next to it.
       const btn = (t) => (t === 'search'
-        ? `<button class="tab icon ${t === this._tab ? 'on' : ''}" data-tab="${t}" title="${TABS[t].label}" aria-label="${TABS[t].label}"><ha-icon icon="${TABS[t].icon}"></ha-icon></button>`
-        : `<button class="tab ${t === this._tab ? 'on' : ''}" data-tab="${t}" title="${TABS[t].label}"><ha-icon icon="${TABS[t].icon}"></ha-icon><span class="tl">${TABS[t].label}</span></button>`);
+        ? `<button class="tab icon ${t === this._tab ? 'on' : ''}" data-tab="${t}" title="${TABS[t].label}" aria-label="${TABS[t].label}" aria-pressed="${t === this._tab}"><ha-icon icon="${TABS[t].icon}"></ha-icon></button>`
+        : `<button class="tab ${t === this._tab ? 'on' : ''}" data-tab="${t}" title="${TABS[t].label}" aria-label="${TABS[t].label}" aria-pressed="${t === this._tab}"><ha-icon icon="${TABS[t].icon}"></ha-icon><span class="tl">${TABS[t].label}</span></button>`);
       host.innerHTML = tabs.filter((t) => t !== 'search').map(btn).join('');
       bar.querySelector('.tab-end').innerHTML = tabs.includes('search') ? btn('search') : '';
       bar.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => {
         this._tab = b.dataset.tab;
-        bar.querySelectorAll('.tab').forEach((x) => x.classList.toggle('on', x === b));
+        bar.querySelectorAll('.tab').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); });
         this._renderPane();
+        // Inside the tap, so that a phone opens its keyboard.
+        if (this._tab === 'search') this.shadowRoot.querySelector('.search input').focus();
       }));
       this._renderPane();
     }
@@ -1268,7 +1295,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
       const host = this.shadowRoot.querySelector('.results');
       if (!host) return;
       const s = this._search;
-      if (s.query.length < 2) { host.innerHTML = '<div class="msg">Wpisz co najmniej 2 znaki.</div>'; return; }
+      if (s.query.length < 2) { host.innerHTML = '<div class="msg tip">Wpisz co najmniej 2 znaki.</div>'; return; }
       if (s.loading) { host.innerHTML = this._skeleton(); return; }
       if (s.error) { host.innerHTML = '<div class="msg">Wyszukiwanie nie powiodło się.</div>'; return; }
       if (!s.sections.length) { host.innerHTML = `<div class="msg">Nic nie znaleziono dla „${escapeHtml(s.query)}”.</div>`; return; }
