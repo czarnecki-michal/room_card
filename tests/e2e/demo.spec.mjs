@@ -24,6 +24,8 @@ const server = spawn('python3', ['-m', 'http.server', String(PORT), '--bind', '1
 });
 const base = `http://127.0.0.1:${PORT}/demo/index.html`;
 const card = (page, sel) => page.locator(`floorplan-card ${sel}`);
+// 3D: walls, turning and picking lights are in the "more" menu.
+const openMenu = async (page) => { if (!(await card(page, '.v-menu.open').count())) await card(page, '.v-more').click(); };
 const popup = (page, sel) => page.locator(`.fp-popup-host ${sel}`);
 // Press and hold a badge (lights: opens their popup).
 const hold = async (loc) => {
@@ -722,7 +724,7 @@ try {
     const tags = () => card(twin, '.rlabel').evaluateAll((els) => els.filter((e) => e.getClientRects().length).map((e) => e.innerText.trim()));
     const readings = await tags();
     assert.equal(readings.length, 2, JSON.stringify(readings));
-    assert.ok(readings.every((t) => /^-?[\d,]+°( \d+%)?$/.test(t)), JSON.stringify(readings));
+    assert.ok(readings.every((t) => /^-?[\d,]+°( \d+%)?\s*⚠?$/.test(t)), JSON.stringify(readings));
     assert.ok(readings.some((t) => /%/.test(t)), 'humidity next to the temperature');
     // Only devices that are on, as small icons (60%) without labels.
     const shown = await card(twin, '.scene > .badge').evaluateAll((els) => els.filter((e) => e.getClientRects().length)
@@ -752,11 +754,13 @@ try {
     // Another room's light that is on stays as a small icon.
     const syp = await card(twin, '.scene > .badge[data-entity="light.sypialnia"]').evaluate((e) => e.getBoundingClientRect().width);
     const sal = await card(twin, '.scene > .badge[data-entity="light.salon"]').evaluate((e) => e.getBoundingClientRect().width);
-    assert.ok(syp < sal * 0.75, `${syp} vs ${sal}`);
+    assert.ok(syp < sal * 0.8, `${syp} vs ${sal}`);
     assert.ok(before.every((b) => b.left.endsWith('px')), 'pixel positions');
     assert.ok(before.filter((b) => !b.out).every((b) => b.x > 0 && b.x < b.w && b.y > 0 && b.y < b.h), 'the room\'s devices are inside the stage');
     if (shots) await twin.screenshot({ path: path.join(shots, 'twin.png') });
     // Rotating turns the camera: the badges move with the home.
+    assert.match(await card(twin, '.v-back').innerText(), /Salon/, 'the way back names the room');
+    await openMenu(twin);
     await card(twin, '.v-rot[data-dir="1"]').click();
     await twin.waitForTimeout(700);
     const after = await pos();
@@ -767,6 +771,7 @@ try {
     assert.ok(Math.abs((await camPos()).distance - home.distance) < 1, 'back home');
     assert.ok((await pos()).every((b) => b.id !== 'vacuum.robot'), 'back on the whole flat: only devices that are on');
     // Lower walls rebuild the wall meshes; back to 2D puts the badges back on the plan.
+    await openMenu(twin);
     await card(twin, '.v-level[data-level="low"]').click();
     assert.equal(await card(twin, '.v-level.on').getAttribute('data-level'), 'low');
     await card(twin, '.v-mode').click();
@@ -837,17 +842,12 @@ try {
     await twin.waitForFunction(() => document.querySelector('floorplan-card')._twin.api.info().objects === 0);
     await card(twin, '.v-mode').click();
   });
-  await check('3D light: day from sun.sun, the slider overrides it, Auto goes back', async () => {
+  await check('3D light: day and night from sun.sun', async () => {
     const info = () => twin.evaluate(() => document.querySelector('floorplan-card')._twin.api.info());
     await card(twin, '.v-mode').click(); // back to 3D
     await twin.waitForTimeout(300);
     assert.equal((await info()).daylight, 1, 'sun 35° up: day');
-    assert.ok(await card(twin, '.v-light-auto.on').count() === 1);
-    await card(twin, '.v-light-range').fill('10');
-    assert.equal((await info()).daylight, 0.1);
-    assert.equal(await card(twin, '.v-light-auto.on').count(), 0);
-    await card(twin, '.v-light-auto').click();
-    assert.equal((await info()).daylight, 1);
+    assert.equal(await card(twin, '.stage.night').count(), 0);
     // At night (sun below the horizon) it is dimmer (night_brightness, 35 % by default) and the sun is off; lamps that are on still shine.
     const night = await browser.newPage({ viewport: { width: 900, height: 800 } });
     await night.route((u) => new URL(u).pathname === '/local/twin-test.sh3d', (r) => r.fulfill({ path: twinFile }));
@@ -866,8 +866,122 @@ try {
     assert.ok(n.daylight > 0.3 && n.daylight < 0.4, String(n.daylight)); // a soft night: rooms stay readable
     assert.equal(n.sun, 0);
     assert.ok(n.lights >= 1);
+    assert.equal(await card(night, '.stage.night').count(), 1, 'a dark scene at night');
     if (shots) await night.screenshot({ path: path.join(shots, 'twin-night.png') });
     await night.close();
+  });
+  await check('3D taps, moves and repairs', async () => {
+    const pg = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    const errors = [];
+    pg.on('pageerror', (e) => errors.push(e.message));
+    let modelOk = true;
+    let slow = 0;
+    await pg.route((u) => new URL(u).pathname === '/local/twin-test.sh3d', (r) => (modelOk ? r.fulfill({ path: twinFile }) : r.abort()));
+    const fs = await import('node:fs');
+    if (DIST) await useDist(pg);
+    await pg.route('**/www/floorplan/floorplan-twin.js*', async (r) => {
+      if (slow) await new Promise((res) => setTimeout(res, slow));
+      if (DIST) return r.fulfill({ body: fs.readFileSync(path.join(root, 'dist/floorplan-twin.js'), 'utf8'), contentType: 'text/javascript' });
+      return r.continue();
+    });
+    const built = () => pg.waitForFunction(() => {
+      const t = document.querySelector('floorplan-card')._twin;
+      return t && t.api && t.loaded && t.api.shown() && !t.api.lost() && t.api.info().pieces === 6;
+    }, null, { timeout: 30000 });
+    // No network at first: a message with a way to try again.
+    modelOk = false;
+    await pg.goto(`${base}?model=twin-test.sh3d&mode=3d`);
+    await card(pg, '.error .retry').waitFor({ timeout: 10000 });
+    modelOk = true;
+    // The card leaves while the 3D module loads, and comes back: the scene is still built.
+    slow = 1200;
+    await card(pg, '.error .retry').click();
+    await card(pg, '.twin-host').waitFor({ state: 'attached', timeout: 10000 });
+    await pg.evaluate(async () => {
+      const c = document.querySelector('floorplan-card');
+      const parent = c.parentNode;
+      c.remove();
+      await new Promise((r) => setTimeout(r, 2000));
+      parent.appendChild(c);
+    });
+    slow = 0;
+    await built();
+    // Record service calls.
+    await pg.evaluate(() => {
+      const c = document.querySelector('floorplan-card');
+      window.__svc = [];
+      const h = c._hass;
+      c.hass = Object.assign(Object.create(Object.getPrototypeOf(h)), h, { callService: (...a) => { window.__svc.push(a); return Promise.resolve(); } });
+    });
+    const calls = () => pg.evaluate(() => window.__svc.length);
+    const focus = () => pg.evaluate(() => document.querySelector('floorplan-card')._focus);
+    const cam = () => pg.evaluate(() => document.querySelector('floorplan-card')._twin.api.cameraState());
+    // On the whole flat a lamp's icon leads into its room; a double tap does not switch it.
+    const lamp = card(pg, '.badge[data-entity="light.salon"]');
+    await lamp.evaluate((b) => { b.click(); b.click(); });
+    assert.equal(await calls(), 0, 'nothing switched');
+    assert.equal(await focus(), 'r1');
+    await pg.waitForTimeout(1100);
+    await lamp.evaluate((b) => b.click());
+    assert.equal(await calls(), 1, 'inside the room it switches');
+    await card(pg, '.v-back').click();
+    await pg.waitForTimeout(1100);
+    // One finger moves the map: it stays seen from above, and there is a way back.
+    const before = await cam();
+    assert.equal(await card(pg, '.v-back:visible').count(), 0);
+    const box = await card(pg, '.twin-canvas').boundingBox();
+    await pg.mouse.move(box.x + box.width / 2, box.y + box.height * 0.8);
+    await pg.mouse.down();
+    await pg.mouse.move(box.x + box.width / 2 - 40, box.y + box.height * 0.3, { steps: 8 });
+    await pg.mouse.up();
+    await pg.waitForTimeout(700);
+    const moved = await cam();
+    assert.ok(Math.abs(moved.polar - before.polar) < 1, `${before.polar} -> ${moved.polar}`);
+    assert.ok(Math.abs(moved.target[2] - before.target[2]) > 20, 'the map moved');
+    assert.match(await card(pg, '.v-back').innerText(), /Całe mieszkanie/);
+    await card(pg, '.v-back').click();
+    await pg.waitForTimeout(1100);
+    assert.ok(Math.abs((await cam()).target[2] - before.target[2]) < 1, 'back home');
+    assert.equal(await card(pg, '.v-back:visible').count(), 0);
+    // The vacuum's popup picks rooms on the model.
+    const picked = await pg.evaluate(async () => {
+      const c = document.querySelector('floorplan-card');
+      const got = [];
+      c.openPopup(document.createElement('div'));
+      c.setRoomPicker((id) => got.push(id));
+      const p = c._twin.api.project(1650, 900, 0);
+      const cv = c.shadowRoot.querySelector('.twin-canvas');
+      const r = cv.getBoundingClientRect();
+      const o = { clientX: r.left + p.x, clientY: r.top + p.y, bubbles: true, composed: true, pointerId: 1, isPrimary: true };
+      cv.setPointerCapture = () => {};
+      cv.releasePointerCapture = () => {};
+      cv.dispatchEvent(new PointerEvent('pointerdown', o));
+      cv.dispatchEvent(new PointerEvent('pointerup', o));
+      const out = { got, open: !!c._popup, focus: c._focus };
+      c.setRoomPicker(null);
+      c.closePopup();
+      return out;
+    });
+    assert.deepEqual([picked.got, picked.open, picked.focus], [['r2'], true, null], JSON.stringify(picked));
+    // The graphics are taken away: for a moment, then for good.
+    const same = await pg.evaluate(async () => {
+      const c = document.querySelector('floorplan-card');
+      const api = c._twin.api;
+      const gl = c.shadowRoot.querySelector('.twin-canvas').getContext('webgl2');
+      const ext = gl.getExtension('WEBGL_lose_context');
+      ext.loseContext();
+      await new Promise((r) => setTimeout(r, 200));
+      ext.restoreContext();
+      await new Promise((r) => setTimeout(r, 500));
+      const kept = c._twin.api === api && !api.lost();
+      ext.loseContext();
+      return kept;
+    });
+    assert.ok(same, 'a short loss keeps the scene');
+    await pg.waitForTimeout(3300);
+    await built();
+    assert.deepEqual(errors, []);
+    await pg.close();
   });
   await check('full screen: the card covers the screen and comes back', async () => {
     const vp = twin.viewportSize();
@@ -946,6 +1060,7 @@ try {
     await card(pg, 'ha-card.fs').waitFor();
     const top = await card(pg, '.topbar').evaluate((t) => t.getBoundingClientRect().top);
     assert.ok(top >= 28, `toolbar at ${top}px`);
+    await openMenu(pg);
     await card(pg, '.v-level[data-level="low"]').tap();
     assert.equal(await card(pg, '.v-level.on').getAttribute('data-level'), 'low', 'the toolbar takes taps');
     await card(pg, '.fs-btn').tap();

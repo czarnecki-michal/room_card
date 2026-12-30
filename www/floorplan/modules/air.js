@@ -113,7 +113,7 @@ const STYLE = BASE_STYLE + SIBLING_STYLE + HERO_STYLE + `
   .cur b { display:block; font-size:1.4rem; font-weight:500; opacity:1; }
   .set { display:flex; align-items:center; gap:10px; }
   .set button { width:40px; height:40px; border-radius:50%; border:0; cursor:pointer; color:inherit; font-size:1.3rem;
-                background: rgba(255,255,255,.08); }
+                background: color-mix(in srgb, var(--primary-text-color, #e6e9ee) 8%, transparent); }
   .target { font-size:2rem; font-weight:300; min-width:3.4ch; text-align:center; }
   :host([data-off]) .temps, :host([data-off]) .speed { opacity:.45; }
 `;

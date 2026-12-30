@@ -409,7 +409,7 @@ var init_registry = __esm({
 var CARD_VERSION;
 var init_version = __esm({
   "www/floorplan/version.js"() {
-    CARD_VERSION = "0.37.0";
+    CARD_VERSION = "0.38.0";
   }
 });
 
@@ -1253,14 +1253,14 @@ var init_popup_style = __esm({
   .label { font-size:.72rem; text-transform:uppercase; letter-spacing:.08em; opacity:.6; margin:14px 0 6px; }
   .btns { display:grid; grid-template-columns: repeat(auto-fit, minmax(68px, 1fr)); gap:8px; }
   .btns button, .chips button { font:inherit; color:inherit; border:0; cursor:pointer; border-radius:12px;
-         background: rgba(255,255,255,.07); padding:10px 4px 8px; display:flex; flex-direction:column; align-items:center;
+         background: color-mix(in srgb, var(--primary-text-color, #e6e9ee) 7%, transparent); padding:10px 4px 8px; display:flex; flex-direction:column; align-items:center;
          gap:4px; font-size:.75rem; }
-  .btns button:hover, .chips button:hover { background: rgba(255,255,255,.12); }
+  .btns button:hover, .chips button:hover { background: color-mix(in srgb, var(--primary-text-color, #e6e9ee) 12%, transparent); }
   .btns button.primary { background: var(--primary-color, #4fa3ff); color:#fff; }
   .chips { display:flex; flex-wrap:wrap; gap:6px; }
   .chips button { flex-direction:row; padding:6px 12px; border-radius:16px; font-size:.8rem; }
   .power { width:48px; height:28px; border-radius:14px; border:0; cursor:pointer; position:relative; flex:none;
-           background: rgba(255,255,255,.15); transition: background .2s; padding:0; }
+           background: color-mix(in srgb, var(--primary-text-color, #e6e9ee) 15%, transparent); transition: background .2s; padding:0; }
   .power::after { content:''; position:absolute; top:3px; left:3px; width:22px; height:22px; border-radius:50%;
                   background:#fff; transition: transform .2s; }
   .power.on { background: var(--accent, var(--primary-color, #4fa3ff)); }
@@ -1323,10 +1323,9 @@ var init_hero = __esm({
   .hero { display:flex; align-items:center; gap:16px; margin:12px 0 4px; }
   .ring { position:relative; width:112px; height:112px; flex:none; }
   .ring svg { width:100%; height:100%; transform: rotate(-90deg); overflow:visible; }
-  .ring .track { fill:none; stroke: rgba(255,255,255,.08); stroke-width:9; }
+  .ring .track { fill:none; stroke: color-mix(in srgb, var(--primary-text-color, #e6e9ee) 8%, transparent); stroke-width:9; }
   .ring .val { fill:none; stroke: var(--ring, #4fa3ff); stroke-width:9; stroke-linecap:round;
-               transition: stroke-dashoffset .8s cubic-bezier(.2,.8,.2,1), stroke .6s ease;
-               filter: drop-shadow(0 0 6px var(--ring, #4fa3ff)); }
+               transition: stroke-dashoffset .8s cubic-bezier(.2,.8,.2,1), stroke .6s ease; }
   .ring .mid { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
                text-align:center; line-height:1.05; }
   .ring .mid ha-icon { --mdc-icon-size:22px; color: var(--ring, #4fa3ff); margin-bottom:2px; }
@@ -1338,19 +1337,15 @@ var init_hero = __esm({
   .fact ha-icon { --mdc-icon-size:16px; opacity:.7; flex:none; }
   .fact span { opacity:.7; flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .fact b { font-weight:600; white-space:nowrap; }
-  .fact.warn { color:#fbbf24; }
+  .fact.warn { color: color-mix(in srgb, #d98a2b 60%, var(--primary-text-color, #e6e9ee)); }
   .fact.warn span { opacity:1; }
-  /* Glow behind the ring while the device works. */
-  .ring.live::before { content:''; position:absolute; inset:8px; border-radius:50%; background: var(--ring, #4fa3ff);
-                       opacity:.14; filter: blur(14px); animation: hero-breathe 3s ease-in-out infinite; }
-  @keyframes hero-breathe { 50% { opacity:.28; transform: scale(1.06); } }
   /* Particles: air rising (purifier), bubbles (dishwasher), drops (humidifier). */
   .fx { position:absolute; inset:14px; border-radius:50%; overflow:hidden; pointer-events:none; }
   .fx i { position:absolute; bottom:-8px; width:5px; height:5px; border-radius:50%; background: var(--ring, #4fa3ff);
           opacity:0; animation: hero-rise 2.8s linear infinite; }
   .fx.bubbles i { width:8px; height:8px; background:none; border:1.5px solid var(--ring, #4fa3ff); }
   .fx.drops i { width:4px; height:7px; border-radius:50% 50% 50% 50% / 60% 60% 40% 40%; }
-  .fx.snow i { top:-8px; bottom:auto; width:6px; height:6px; background:#e0f2fe; box-shadow:0 0 6px var(--ring, #4fa3ff);
+  .fx.snow i { top:-8px; bottom:auto; width:6px; height:6px; background: color-mix(in srgb, var(--ring, #4fa3ff) 55%, #e0f2fe);
                animation-name: hero-fall; animation-duration:3.2s; }
   @keyframes hero-fall { 0% { transform: translate(0, 0) scale(.6); opacity:0; } 20% { opacity:.85; }
                          100% { transform: translate(8px, 96px) scale(1); opacity:0; } }
@@ -1373,7 +1368,7 @@ var init_hero = __esm({
            mask: radial-gradient(circle, transparent 46px, #000 47px, #000 55px, transparent 56px);
            animation: hero-spin 1.6s linear infinite; opacity:.8; }
   @keyframes hero-spin { to { transform: rotate(360deg); } }
-  @media (prefers-reduced-motion: reduce) { .fx i, .water i, .sweep, .ring.live::before { animation:none; } }
+  @media (prefers-reduced-motion: reduce) { .fx i, .water i, .sweep { animation:none; } }
 `;
     R = 48;
     C = 2 * Math.PI * R;
@@ -1473,7 +1468,7 @@ var init_device = __esm({
     };
     SIBLING_STYLE = `
   .tiles { display:grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap:8px; }
-  .tile { background: rgba(255,255,255,.05); border-radius:12px; padding:8px 10px; min-width:0; }
+  .tile { background: color-mix(in srgb, var(--primary-text-color, #e6e9ee) 5%, transparent); border-radius:12px; padding:8px 10px; min-width:0; }
   .tile .v { font-size:1.05rem; font-weight:500; white-space:nowrap; }
   .tile .v small { font-size:.72rem; opacity:.7; font-weight:400; }
   .tile .n { font-size:.72rem; opacity:.6; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:flex; gap:4px; align-items:center; }
@@ -2826,6 +2821,11 @@ function daylightFromSun(sunState, night = NIGHT_LEVEL) {
   const n3 = Math.min(1, Math.max(0, Number.isFinite(night) ? night : NIGHT_LEVEL));
   return { level: Math.round((n3 + (1 - n3) * t) * 1e3) / 1e3, azimuth, elevation };
 }
+function sunSteps(d) {
+  const step = (v, n3) => typeof v === "number" ? Math.round(v / n3) * n3 : v;
+  const up = typeof d.elevation !== "number" || d.elevation > 0;
+  return { level: Math.round(step(d.level, 0.05) * 100) / 100, azimuth: up ? step(d.azimuth, 3) : null, elevation: up && typeof d.elevation === "number" ? Math.max(1, step(d.elevation, 3)) : up ? d.elevation : -1 };
+}
 
 // www/floorplan/image-url.js
 function isLocalHost(host) {
@@ -3028,7 +3028,7 @@ registerModule("speaker", speakerModule);
 var STYLE = BASE_STYLE + `
   :host { font-family: var(--paper-font-body1_-_font-family, inherit); }
   .head { margin-bottom:12px; }
-  .np { display:flex; gap:12px; align-items:center; padding:10px; border-radius:14px; background: rgba(255,255,255,.05); }
+  .np { display:flex; gap:12px; align-items:center; padding:10px; border-radius:14px; background: color-mix(in srgb, var(--primary-text-color, #e6e9ee) 5%, transparent); }
   .np .art { width:56px; height:56px; border-radius:10px; flex:none; background:#2b333e center/cover no-repeat;
              display:flex; align-items:center; justify-content:center; color:#7d8794; }
   .np .meta { flex:1; min-width:0; }
@@ -3037,7 +3037,7 @@ var STYLE = BASE_STYLE + `
   .controls { display:flex; align-items:center; gap:4px; flex:none; }
   .controls button { border:0; color:inherit; cursor:pointer; border-radius:50%; display:flex; align-items:center;
                      justify-content:center; width:36px; height:36px; background:none; padding:0; }
-  .controls button:hover { background: rgba(255,255,255,.08); }
+  .controls button:hover { background: color-mix(in srgb, var(--primary-text-color, #e6e9ee) 8%, transparent); }
   .controls .playpause { width:42px; height:42px; background: var(--primary-color, #4fa3ff); color:#fff; }
   .controls .playpause:hover { background: var(--primary-color, #4fa3ff); filter: brightness(1.1); }
   :host([data-off]) .np, :host([data-off]) .vol-host { opacity:.45; }
@@ -3061,7 +3061,7 @@ var STYLE = BASE_STYLE + `
            background: rgba(255,107,107,.12); border:1px solid rgba(255,107,107,.35); }
   .alert .actions { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
   .alert button, .alert .x { font:inherit; font-size:.78rem; border:0; border-radius:14px; padding:5px 10px; cursor:pointer;
-           background: rgba(255,255,255,.1); color:inherit; }
+           background: color-mix(in srgb, var(--primary-text-color, #e6e9ee) 10%, transparent); color:inherit; }
   .alert button.primary { background: var(--primary-color, #4fa3ff); color:#fff; }
   .alert-head { display:flex; gap:8px; align-items:flex-start; }
   .alert-head span { flex:1; }
@@ -3070,11 +3070,11 @@ var STYLE = BASE_STYLE + `
   .group-host { margin-top:2px; }
   .pills { display:flex; flex-wrap:wrap; gap:8px; }
   .pill { font:inherit; font-size:.84rem; color:inherit; cursor:pointer; display:flex; align-items:center; gap:8px;
-          padding:6px 14px 6px 6px; border-radius:20px; border:1px solid rgba(255,255,255,.12);
-          background: rgba(255,255,255,.04); transition: background .15s, border-color .15s; }
-  .pill:hover { background: rgba(255,255,255,.09); }
+          padding:6px 14px 6px 6px; border-radius:20px; border:1px solid color-mix(in srgb, var(--primary-text-color, #e6e9ee) 12%, transparent);
+          background: color-mix(in srgb, var(--primary-text-color, #e6e9ee) 4%, transparent); transition: background .15s, border-color .15s; }
+  .pill:hover { background: color-mix(in srgb, var(--primary-text-color, #e6e9ee) 9%, transparent); }
   .pill .mark { width:24px; height:24px; border-radius:50%; display:flex; align-items:center; justify-content:center;
-                background: rgba(255,255,255,.1); font-size:.85rem; flex:none; }
+                background: color-mix(in srgb, var(--primary-text-color, #e6e9ee) 10%, transparent); font-size:.85rem; flex:none; }
   .pill.on { background: color-mix(in srgb, var(--primary-color, #4fa3ff) 22%, transparent);
              border-color: var(--primary-color, #4fa3ff); }
   .pill.on .mark { background: var(--primary-color, #4fa3ff); color:#fff; }
@@ -6232,6 +6232,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-dock-card"))
       window.addEventListener("popstate", this._onLocation);
       this._mark();
       docksOnScreen += 1;
+      document.documentElement.style.setProperty("--home-dock-space", "84px");
       if (this._config && this._config.hide_header) {
         setHeaderHidden(true);
         clearInterval(this._hideTimer);
@@ -6244,7 +6245,9 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-dock-card"))
       clearInterval(this._hideTimer);
       docksOnScreen = Math.max(0, docksOnScreen - 1);
       setTimeout(() => {
-        if (!docksOnScreen) setHeaderHidden(false);
+        if (docksOnScreen) return;
+        setHeaderHidden(false);
+        document.documentElement.style.removeProperty("--home-dock-space");
       }, 400);
     }
     _render() {
@@ -6572,8 +6575,8 @@ var STYLE13 = BASE_STYLE + `
   .view .msg { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:.85rem; opacity:.7; }
   .actions { display:flex; justify-content:flex-end; margin-top:10px; }
   .actions button { font:inherit; font-size:.8rem; color:inherit; border:0; cursor:pointer; border-radius:14px; padding:7px 12px;
-                    background: rgba(255,255,255,.08); }
-  .actions button:hover { background: rgba(255,255,255,.14); }
+                    background: color-mix(in srgb, var(--primary-text-color, #e6e9ee) 8%, transparent); }
+  .actions button:hover { background: color-mix(in srgb, var(--primary-text-color, #e6e9ee) 14%, transparent); }
 `;
 if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-camera-popup")) {
   class FloorplanCameraPopup extends HTMLElement {
@@ -8363,7 +8366,7 @@ var STYLE17 = `
   .head h2 { flex:1; margin:0; font-size:1rem; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .head .sub { font-size:.8rem; opacity:.65; }
   .power { width:52px; height:30px; border-radius:15px; border:0; cursor:pointer; position:relative; flex:none;
-           background: rgba(255,255,255,.15); transition: background .2s; }
+           background: color-mix(in srgb, var(--primary-text-color, #e6e9ee) 15%, transparent); transition: background .2s; }
   .power::after { content:''; position:absolute; top:3px; left:3px; width:24px; height:24px; border-radius:50%;
                   background:#fff; transition: transform .2s; }
   .power.on { background: var(--light-color, #ffc46b); }
@@ -8379,7 +8382,7 @@ var STYLE17 = `
   .bri { --track: linear-gradient(90deg, #2a2f36, var(--light-color, #ffc46b)); }
   .temp { --track: linear-gradient(90deg, rgb(255,160,60), rgb(255,240,225), rgb(200,220,255)); }
   .swatches { display:flex; flex-wrap:wrap; gap:8px; }
-  .sw { width:30px; height:30px; border-radius:50%; border:2px solid rgba(255,255,255,.15); cursor:pointer; padding:0; }
+  .sw { width:30px; height:30px; border-radius:50%; border:2px solid color-mix(in srgb, var(--primary-text-color, #e6e9ee) 15%, transparent); cursor:pointer; padding:0; }
   .sw:hover { transform: scale(1.1); }
   .custom { position:relative; overflow:hidden;
             background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red); }
@@ -8499,6 +8502,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-light-p
 }
 
 // www/floorplan/floorplan-card.js
+init_default();
 init_vacuum();
 
 // www/floorplan/modules/climate.js
@@ -8613,19 +8617,19 @@ var climateModule = {
 };
 registerModule("climate", climateModule);
 var STYLE18 = BASE_STYLE + HERO_STYLE + `
-  :host { --accent: rgb(255,120,60); }
+  :host { --accent: #d2551f; }
   .temps { display:flex; align-items:center; justify-content:space-between; margin-top:14px; gap:10px; }
   .cur { font-size:.8rem; opacity:.7; }
   .cur b { display:block; font-size:1.4rem; font-weight:500; opacity:1; }
   .set { display:flex; align-items:center; gap:10px; }
   .set button { width:40px; height:40px; border-radius:50%; border:0; cursor:pointer; color:inherit; font-size:1.3rem;
-                background: rgba(255,255,255,.08); }
-  .set button:hover { background: rgba(255,255,255,.14); }
+                background: color-mix(in srgb, var(--primary-text-color, #e6e9ee) 8%, transparent); }
+  .set button:hover { background: color-mix(in srgb, var(--primary-text-color, #e6e9ee) 14%, transparent); }
   :host([data-off]) .temps { opacity:.45; }
   .target { font-size:2rem; font-weight:300; min-width:3.2ch; text-align:center; }
-  .heating { color: var(--accent); }
-  .action { font-size:.8rem; margin-top:2px; }
-  .action.ac { color: var(--accent); }
+  .heating { color: color-mix(in srgb, var(--accent) 75%, var(--primary-text-color, #e6e9ee)); }
+  .head .action { font-size:.8rem; margin-top:2px; opacity:1; }
+  .action.ac { color: color-mix(in srgb, var(--accent) 55%, var(--primary-text-color, #e6e9ee)); }
   .chips button ha-icon { --mdc-icon-size:16px; margin-right:4px; vertical-align:-3px; }
   .ac .set { justify-content:center; width:100%; margin-top:6px; }
 `;
@@ -8848,7 +8852,7 @@ var STYLE19 = BASE_STYLE + SIBLING_STYLE + HERO_STYLE + `
   .cur b { display:block; font-size:1.4rem; font-weight:500; opacity:1; }
   .set { display:flex; align-items:center; gap:10px; }
   .set button { width:40px; height:40px; border-radius:50%; border:0; cursor:pointer; color:inherit; font-size:1.3rem;
-                background: rgba(255,255,255,.08); }
+                background: color-mix(in srgb, var(--primary-text-color, #e6e9ee) 8%, transparent); }
   .target { font-size:2rem; font-weight:300; min-width:3.4ch; text-align:center; }
   :host([data-off]) .temps, :host([data-off]) .speed { opacity:.45; }
 `;
@@ -9270,6 +9274,13 @@ var CARD_STYLE = `
   .door { stroke:#1b2027; stroke-width:9; }
   .room-label { fill:rgba(255,255,255,.55); font: 500 26px system-ui, sans-serif; text-anchor:middle;
                 dominant-baseline:middle; pointer-events:none; letter-spacing:.5px; }
+  /* Controls over the plan follow the dashboard's theme. */
+  .stage { --fp-solid: var(--card-background-color, #1b2027); --fp-text: var(--primary-text-color, #e6e9ee);
+           --fp-chip: color-mix(in srgb, var(--fp-solid) 92%, transparent); --fp-line: color-mix(in srgb, var(--fp-text) 12%, transparent);
+           --fp-on-accent: var(--text-primary-color, #fff);
+           --fp-day: color-mix(in srgb, var(--fp-solid) 90%, var(--primary-color, #4fa3ff)); }
+  .stage.istwin .badge:not(.active) { background: var(--fp-chip); color: var(--fp-text); border-color: var(--fp-line); box-shadow:0 2px 8px rgba(0,0,0,.2); }
+  .stage.istwin .badge .lbl { background: var(--fp-chip); color: var(--fp-text); }
   .badge { position:absolute; transform:translate(-50%,-50%); width:38px; height:38px; border-radius:50%;
            border:1px solid rgba(255,255,255,.14); background:rgba(32,39,48,.88); color:#aab4c0; padding:0;
            display:flex; align-items:center; justify-content:center; cursor:pointer;
@@ -9278,8 +9289,8 @@ var CARD_STYLE = `
   .badge:hover { transform:translate(-50%,-50%) scale(1.08); }
   .badge ha-icon { --mdc-icon-size:20px; pointer-events:none; }
   .badge.active { background: var(--primary-color, #4fa3ff); color:#fff; border-color: transparent; }
-  .badge.active.colored { background: var(--on-color); color:#1b2027; box-shadow: 0 0 14px var(--on-color), 0 2px 8px rgba(0,0,0,.45); }
-  .badge.active.colored.flat { box-shadow: 0 2px 8px rgba(0,0,0,.45); }
+  .badge.active.colored { background: var(--on-color); color:#1b2027; box-shadow: 0 2px 8px rgba(0,0,0,.3); }
+  .badge .hit { position:absolute; inset:-3px; border-radius:50%; } /* 44 px to touch */
   .glow { transition: opacity .6s ease; pointer-events:none; mix-blend-mode: screen; transform-box: fill-box; transform-origin: center; }
   .glow.pulse { animation: fp-breathe 2.6s ease-in-out infinite; }
   @keyframes fp-breathe { 0%,100% { transform: scale(.85); } 50% { transform: scale(1.05); } }
@@ -9291,7 +9302,7 @@ var CARD_STYLE = `
   .badge.lbl-left .lbl { top:50%; left:auto; right:100%; transform:translateY(-50%); margin:0 4px 0 0; }
   .rlabel { display:none; }
   /* Room tags in 3D: small, see-through, readings on the same line ("Sypialnia 21,6\xB0 41%"). */
-  .rlabel .t { margin-left:5px; color:#ffcf9a; font-weight:600; font-size:.9em; }
+  .rlabel .t { margin-left:5px; font-weight:600; }
   .rlabel .t:empty { display:none; }
   .room-temp { fill:#ffcf9a; font-weight:600; white-space:pre; text-anchor:middle; dominant-baseline:middle; pointer-events:none; }
   /* 3D: the whole flat shows rooms (name, temperature); a tapped room zooms in and shows its devices. */
@@ -9302,16 +9313,21 @@ var CARD_STYLE = `
   .stage.istwin .scene > .badge { transition: opacity .5s ease, background .2s ease, color .2s ease, transform .15s ease; }
   .stage.istwin.twin-wait .scene > .badge, .stage.istwin.twin-wait .rlabel { opacity:0; pointer-events:none; }
   .stage.istwin:not(.focused) .scene > .badge:not(.active), .stage.istwin.focused .scene > .badge.out:not(.active) { display:none; }
-  .stage.istwin:not(.focused) .scene > .badge, .stage.istwin.focused .scene > .badge.out { transform: translate(-50%,-50%) scale(.6); }
-  .stage.istwin:not(.focused) .scene > .badge:hover, .stage.istwin.focused .scene > .badge.out:hover { transform: translate(-50%,-50%) scale(.7); }
+  .stage.istwin:not(.focused) .scene > .badge, .stage.istwin.focused .scene > .badge.out { transform: translate(-50%,-50%) scale(.75); }
+  .stage.istwin:not(.focused) .scene > .badge .hit, .stage.istwin.focused .scene > .badge.out .hit { inset:-10px; }
+  /* Picking lights: every light at full size, nothing else. */
+  .stage.istwin.selecting .scene > .badge:not(.light) { display:none; }
+  .stage.istwin.selecting .scene > .badge.light:not(.behind) { display:flex; transform: translate(-50%,-50%); }
+  .stage.istwin:not(.focused) .scene > .badge:hover, .stage.istwin.focused .scene > .badge.out:hover { transform: translate(-50%,-50%) scale(.8); }
   .stage.istwin:not(.focused) .scene > .badge .lbl, .stage.istwin.focused .scene > .badge.out .lbl { display:none; }
-  .view-ctl .v-back { display:none; }
-  .stage.focused .view-ctl .v-back { display:inline-block; }
   .stage.istwin .rlabel { display:block; position:absolute; transform:translate(-50%,-100%); pointer-events:auto; cursor:pointer;
-                          padding:1px 7px; border-radius:7px; background:rgba(16,20,26,.58); color:rgba(255,255,255,.9);
-                          -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); border:1px solid rgba(255,255,255,.08);
-                          font:600 11px/1.45 system-ui, sans-serif; white-space:nowrap; transition: opacity .2s; }
-  @container (max-width: 520px) { .stage.istwin .rlabel { font-size:10px; padding:0 5px; } }
+                          padding:2px 8px; border-radius:9px; background: var(--fp-chip); color: var(--fp-text);
+                          border:1px solid var(--fp-line); font-family:inherit; font-size:13px; font-weight:600; line-height:1.45; white-space:nowrap; transition: opacity .2s; }
+  @container (max-width: 520px) { .stage.istwin .rlabel { font-size:12px; padding:1px 6px; } }
+  /* A device in the room does not answer. */
+  .rlabel .w { display:none; color: color-mix(in srgb, #d98a2b 75%, var(--fp-text)); --mdc-icon-size:14px; vertical-align:-2px; }
+  .rlabel.warn .w { display:inline-flex; }
+  .rlabel.warn .t:not(:empty) + .w { margin-left:4px; }
   .stage.istwin .rlabel.behind { display:none; }
   /* 3D: no room names (rooms are plain to see), only the readings ("21,6\xB0 41%"); a hint says
      rooms can be tapped. A room without sensors has no tag. */
@@ -9319,11 +9335,10 @@ var CARD_STYLE = `
   .stage.istwin .rlabel .t { margin-left:0; }
   .stage.istwin .rlabel.empty { display:none; }
   .room-hint { display:none; position:absolute; left:50%; bottom:14px; transform:translateX(-50%); z-index:2; pointer-events:none;
-               padding:7px 14px; border-radius:999px; background:rgba(16,20,26,.75); color:#e6e9ee; white-space:nowrap;
-               -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); border:1px solid rgba(255,255,255,.12);
-               font:500 12px system-ui, sans-serif; transition: opacity .6s ease, transform .6s ease; }
-  .room-hint::before { content:'\u{1F446} '; }
-  .stage.istwin:not(.focused) .room-hint { display:block; }
+               padding:7px 14px; border-radius:999px; background: var(--fp-chip); color: var(--fp-text); white-space:nowrap; border:1px solid var(--fp-line);
+               font-size:13px; font-weight:500; transition: opacity .6s ease, transform .6s ease; }
+  .stage.istwin .room-hint { display:block; }
+  .stage.selecting .room-hint { display:none; }
   .room-hint.gone { opacity:0; transform: translate(-50%, 8px); }
   /* A tag that would cover a bigger room's tag gives way (the room stays tappable on its floor). */
   .stage.istwin .rlabel.crowded { visibility:hidden; }
@@ -9341,7 +9356,7 @@ var CARD_STYLE = `
                 border:2px dashed var(--primary-color, #4fa3ff); animation: fp-spin 4s linear infinite; }
   @keyframes fp-spin { to { transform: rotate(360deg); } }
   @keyframes fp-wiggle { 0%,100% { transform: rotate(-10deg); } 50% { transform: rotate(10deg); } }
-  .badge.selected { outline:3px solid #ffd166; outline-offset:2px; }
+  .badge.selected { outline:3px solid var(--home-accent, var(--primary-color, #4fa3ff)); outline-offset:2px; }
   .gplate { position:absolute; transform:translate(-50%,-50%); pointer-events:none; z-index:1; }
   .gplate svg.goo { position:absolute; left:0; top:0; overflow:visible; }
   svg.goo g { fill: #3a4657; transition: fill .3s ease; }
@@ -9361,14 +9376,15 @@ var CARD_STYLE = `
   .sel-toggle { width:36px; height:36px; border-radius:10px; cursor:pointer;
                 border:1px solid rgba(255,255,255,.14); background:rgba(32,39,48,.88); color:#aab4c0;
                 display:flex; align-items:center; justify-content:center; --mdc-icon-size:20px; }
-  .stage.selecting .sel-toggle { background: #ffd166; color:#1b2027; }
+  .stage.selecting .sel-toggle { background: var(--primary-color, #4fa3ff); color:#fff; }
+  .stage.istwin .sel-toggle { display:none; } /* 3D: in the menu */
   .selbar { position:absolute; left:8px; right:8px; bottom:8px; display:none; align-items:center; gap:6px; flex-wrap:wrap;
-            padding:8px 10px; border-radius:14px; background:rgba(24,29,36,.95); box-shadow:0 6px 20px rgba(0,0,0,.5);
-            color:#e6e9ee; font-size:.85rem; }
+            padding:8px 10px; border-radius:14px; background: var(--fp-chip); box-shadow:0 6px 20px rgba(0,0,0,.2); z-index:2;
+            color: var(--fp-text); border:1px solid var(--fp-line); font-size:.85rem; }
   .stage.selecting .selbar { display:flex; }
   .selbar .cnt { flex:1; min-width:100px; }
-  .selbar button { font:inherit; font-size:.8rem; color:inherit; border:0; border-radius:10px; padding:6px 10px; cursor:pointer;
-                   background:rgba(255,255,255,.1); }
+  .selbar button { font:inherit; font-size:.8rem; color:inherit; border:0; border-radius:12px; padding:0 12px; min-height:40px; cursor:pointer;
+                   background: color-mix(in srgb, var(--fp-text) 10%, transparent); }
   .selbar button.primary { background: var(--primary-color, #4fa3ff); color:#fff; }
   .badge.unavailable { opacity:.45; filter:grayscale(1); }
   .badge.muted { opacity:.6; box-shadow: inset 0 0 0 2px rgba(255,107,107,.7); }
@@ -9380,23 +9396,34 @@ var CARD_STYLE = `
   .stage { container-type:inline-size; }
   .topbar { position:absolute; top:8px; left:8px; right:8px; display:flex; align-items:flex-start; gap:6px; z-index:2;
             pointer-events:none; }
-  .topbar button, .topbar input, .topbar .v3d { pointer-events:auto; }
+  .topbar button { pointer-events:auto; }
   .view-ctl { display:flex; flex-wrap:wrap; gap:6px; flex:1 1 auto; min-width:0; align-items:center; }
   .ctl-right { display:flex; gap:6px; flex:none; margin-left:auto; }
-  .view-ctl .v3d { flex-wrap:wrap; align-items:center; }
-  .lv .sm, .v-back .sm { display:none; }
-  @container (max-width: 560px) {
-    .lv .lg, .v-back .lg { display:none; }
-    .lv .sm, .v-back .sm { display:inline; }
-    .v-light input { width:54px; }
-    .view-ctl .v3d button { padding:5px 6px; }
-  }
-  .view-ctl .v3d { display:none; gap:4px; padding:3px; border-radius:12px; background:rgba(24,29,36,.85); }
-  .stage.istwin .view-ctl .v3d { display:flex; }
+  .topbar .tb { min-width:44px; height:44px; padding:0; border-radius:14px; cursor:pointer; box-sizing:border-box;
+                display:inline-flex; align-items:center; justify-content:center; --mdc-icon-size:22px;
+                font:inherit; font-size:14px; font-weight:600; color: var(--fp-text); background: var(--fp-chip); border:1px solid var(--fp-line); }
+  .topbar .tb ha-icon { display:inline-flex; }
+  .topbar .v-back { padding:0 14px 0 10px; gap:8px; max-width:100%; }
+  .stage:not(.istwin) .topbar .v-back, .stage:not(.focused):not(.moved) .topbar .v-back { display:none; }
+  .v-back .vt { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .v-back .vr { font-weight:500; opacity:.75; white-space:nowrap; }
+  /* What is used now and then: walls, turning, picking lights. */
+  .stage:not(.istwin) .v-more { display:none; }
+  .v-menu { position:absolute; top:52px; right:0; width:min(264px, 100%); box-sizing:border-box; padding:12px; border-radius:18px; display:none;
+            flex-direction:column; gap:10px; pointer-events:auto; color: var(--fp-text); background: var(--fp-solid); border:1px solid var(--fp-line);
+            box-shadow:0 10px 30px rgba(20,25,50,.18); font-size:14px; }
+  .stage.istwin .v-menu.open { display:flex; }
+  .v-menu .mh { font-size:12px; font-weight:600; opacity:.7; margin-bottom:-4px; }
+  .v-menu .seg { display:flex; gap:4px; }
+  .v-menu button { flex:1 1 0; min-width:0; min-height:44px; padding:0 8px; border:0; border-radius:12px; cursor:pointer; font:inherit; font-size:13px; font-weight:600;
+                   color: var(--fp-text); background: color-mix(in srgb, var(--fp-text) 8%, transparent);
+                   display:flex; align-items:center; justify-content:center; gap:6px; --mdc-icon-size:18px; }
+  .v-menu button.on { background: var(--primary-color, #4fa3ff); color: var(--fp-on-accent); }
   /* Digital twin: the three.js canvas under the badges, which follow the projected points. */
   .twin-host { display:none; }
   .stage.istwin { aspect-ratio: var(--ar); overflow:hidden; touch-action:none;
-                  background: radial-gradient(ellipse at 50% 40%, #26303b, #14181d 75%); }
+                  background: var(--fp-day); transition: background-color .6s ease; }
+  .stage.istwin.night { background:#1c2130; }
   @media (max-width: 600px) { .stage.istwin { aspect-ratio: 0.95; } }
   .stage.istwin .twin-host { display:block; position:absolute; inset:0; }
   .twin-host canvas { display:block; width:100%; height:100%; cursor:grab; }
@@ -9405,23 +9432,13 @@ var CARD_STYLE = `
   .stage.istwin .scene > svg { display:none; }
   .stage.istwin .scene > .badge { pointer-events:auto; }
   .stage.istwin .badge.behind { display:none; }
-  .twin-status { position:absolute; left:50%; bottom:12px; transform:translateX(-50%); padding:5px 12px; border-radius:12px;
-                 background:rgba(20,24,30,.88); color:#cfd6de; font:500 12px system-ui, sans-serif; pointer-events:none; }
+  .twin-status { position:absolute; left:50%; bottom:12px; transform:translateX(-50%); padding:6px 14px; border-radius:14px; max-width:88%; box-sizing:border-box;
+                 background: var(--fp-chip); color: var(--fp-text); border:1px solid var(--fp-line); font-size:13px; font-weight:500; text-align:center; pointer-events:none; }
   .twin-status:empty { display:none; }
-  .view-ctl button { font:600 12px system-ui, sans-serif; color:#cfd6de; border:1px solid rgba(255,255,255,.14);
-                     background:rgba(32,39,48,.88); border-radius:10px; padding:6px 9px; cursor:pointer; }
-  .view-ctl .v3d button { border:0; background:none; padding:5px 8px; border-radius:9px; }
-  .view-ctl .v3d button.on { background: var(--primary-color, #4fa3ff); color:#fff; }
-  .view-ctl .v-mode { min-width:40px; }
-  .view-ctl .pv-note { font:500 11px system-ui, sans-serif; color:#aab4c0; padding:4px 8px; border-radius:8px; background:rgba(20,24,30,.7); }
-  .v-light { display:none; align-items:center; gap:4px; padding:0 4px; color:#cfd6de; font:600 12px system-ui, sans-serif; }
-  .stage.istwin .v-light { display:inline-flex; }
-  .v-light input { width:80px; accent-color: var(--primary-color, #4fa3ff); }
-  .v-light .v-light-auto.on { background: var(--primary-color, #4fa3ff); color:#fff; }
+  .retry { display:block; margin:8px auto 4px; min-height:44px; padding:0 18px; border:0; border-radius:14px; cursor:pointer; pointer-events:auto;
+           font:inherit; font-weight:600; background: var(--primary-color, #4fa3ff); color: var(--text-primary-color, #fff); }
+  .view-ctl .pv-note { font-size:12px; color: var(--fp-text); padding:4px 8px; border-radius:8px; background: var(--fp-chip); }
   /* Full screen: the card fills the screen (native fullscreen where the browser allows it). */
-  .fs-btn { width:36px; height:36px; border-radius:10px; cursor:pointer;
-            border:1px solid rgba(255,255,255,.14); background:rgba(32,39,48,.88); color:#cfd6de; padding:0;
-            display:flex; align-items:center; justify-content:center; font-size:17px; line-height:1; }
   /* Full screen: the card moves into a modal <dialog> (the browser's top layer, above everything
      Home Assistant draws); its popups open inside it. */
   .fs-dialog { padding:0; border:0; margin:0; width:100vw; height:100vh; height:100dvh; max-width:100vw; max-height:100vh;
@@ -9440,8 +9457,8 @@ var CARD_STYLE = `
   /* A phone: the 3D card takes the screen's height under Home Assistant's header (mini player included). */
   @media (max-width: 600px) {
     ha-card.tall:not(.fs) { display:flex; flex-direction:column;
-      height: calc(100vh - var(--header-height, 56px) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 16px);
-      height: calc(100dvh - var(--header-height, 56px) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 16px); }
+      height: calc(100vh - var(--header-height, 56px) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 16px - var(--home-dock-space, 0px));
+      height: calc(100dvh - var(--header-height, 56px) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 16px - var(--home-dock-space, 0px)); }
     ha-card.tall:not(.fs) .stage.istwin { flex:1; min-height:0; aspect-ratio:auto; }
   }
   /* A computer: the 2D plan is never taller than the screen either; narrower, centred. */
@@ -9453,8 +9470,8 @@ var CARD_STYLE = `
   /* A computer: the 3D view never grows taller than the screen (a wide panel view would need scrolling). */
   @media (min-width: 601px) {
     ha-card.tall:not(.fs) .stage.istwin {
-      max-height: calc(100vh - var(--header-height, 56px) - 24px);
-      max-height: calc(100dvh - var(--header-height, 56px) - 24px); }
+      max-height: calc(100vh - var(--header-height, 56px) - 24px - var(--fp-mini, 0px) - var(--home-dock-space, 0px));
+      max-height: calc(100dvh - var(--header-height, 56px) - 24px - var(--fp-mini, 0px) - var(--home-dock-space, 0px)); }
   }
   ha-card.fs { height:100%; border-radius:0; display:flex; flex-direction:column; margin:0; }
   ha-card.fs .stage { flex:1; min-height:0; aspect-ratio:auto; overflow:hidden; container-type:size; }
@@ -9484,35 +9501,42 @@ var CARD_STYLE = `
 `;
 var POPUP_STYLE = `
   .fp-pop { position:fixed; z-index:9999; left:0; top:0; animation: fp-pop .14s ease-out; }
-  /* Frosted glass: the plan shows through, blurred. */
+  /* The dashboard card's own colours (copied from the plan: this sits in the page's body). */
   .fp-dialog { position:relative; box-sizing:border-box; width:min(340px, calc(100vw - 16px));
                max-height:min(72vh, 520px); overflow:auto; padding:14px; border-radius:20px;
-               background: linear-gradient(160deg, rgba(255,255,255,.09), rgba(255,255,255,0) 45%), rgba(24,29,37,.72);
-               -webkit-backdrop-filter: blur(22px) saturate(1.5); backdrop-filter: blur(22px) saturate(1.5);
-               border:1px solid rgba(255,255,255,.12);
-               box-shadow: 0 18px 50px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.08); overscroll-behavior: contain; }
+               color: var(--primary-text-color, #e6e9ee); background: var(--card-background-color, #1b2027);
+               border:1px solid color-mix(in srgb, var(--primary-text-color, #e6e9ee) 10%, transparent);
+               box-shadow: 0 18px 50px rgba(15,20,45,.28); overscroll-behavior: contain; }
   .fp-dialog.wide { width:min(600px, calc(100vw - 16px)); max-height:min(88vh, 640px); }
-  .fp-arrow { position:absolute; width:14px; height:14px; background: rgba(24,29,37,.8);
-              -webkit-backdrop-filter: blur(22px); backdrop-filter: blur(22px);
-              border:1px solid rgba(255,255,255,.12); transform: rotate(45deg); }
+  .fp-arrow { position:absolute; width:14px; height:14px; background: var(--card-background-color, #1b2027);
+              border:1px solid color-mix(in srgb, var(--primary-text-color, #e6e9ee) 10%, transparent); transform: rotate(45deg); }
   .fp-pop.top .fp-arrow { bottom:-7px; left: calc(var(--arrow) - 7px); border-top:0; border-left:0; }
   .fp-pop.bottom .fp-arrow { top:-7px; left: calc(var(--arrow) - 7px); border-bottom:0; border-right:0; }
   .fp-pop.right .fp-arrow { left:-7px; top: calc(var(--arrow) - 7px); border-top:0; border-right:0; }
   .fp-pop.left .fp-arrow { right:-7px; top: calc(var(--arrow) - 7px); border-bottom:0; border-left:0; }
   .fp-pop.top .fp-arrow, .fp-pop.bottom .fp-arrow, .fp-pop.left .fp-arrow, .fp-pop.right .fp-arrow { z-index:1; }
-  .fp-close { position:absolute; top:8px; right:8px; width:30px; height:30px; border-radius:50%; border:0; z-index:2;
-              background:rgba(255,255,255,.06); color: var(--primary-text-color, #e6e9ee); cursor:pointer;
+  .fp-close { position:absolute; top:6px; right:6px; width:40px; height:40px; border-radius:50%; border:0; z-index:2;
+              background: color-mix(in srgb, var(--primary-text-color, #e6e9ee) 7%, transparent); color: var(--primary-text-color, #e6e9ee); cursor:pointer;
               display:flex; align-items:center; justify-content:center; --mdc-icon-size:18px; }
   .fp-pop.sheet { left:0 !important; right:0; top:auto !important; bottom:0; animation: fp-sheet .2s ease-out; }
-  .fp-pop.sheet .fp-dialog { width:100vw; max-height:60vh; border-radius:20px 20px 0 0; padding:16px 16px 20px; }
+  .fp-pop.sheet .fp-dialog { width:100vw; max-height:60vh; border-radius:20px 20px 0 0; padding:16px 16px calc(20px + env(safe-area-inset-bottom, 0px)); }
   .fp-pop.sheet .fp-arrow { display:none; }
   .fp-pop.sheet .fp-dialog::before { content:''; display:block; width:40px; height:4px; border-radius:2px;
-              background:rgba(255,255,255,.2); margin:-6px auto 10px; }
+              background: color-mix(in srgb, var(--primary-text-color, #e6e9ee) 22%, transparent); margin:-6px auto 10px; }
   @keyframes fp-pop { from { opacity:0; transform: scale(.96); } }
   @keyframes fp-sheet { from { transform: translateY(100%); } }
 `;
 var TWINS = /* @__PURE__ */ new Map();
 var TWIN_KEEP_MS = 10 * 60 * 1e3;
+var twinScriptFails = 0;
+function dropTwin(t) {
+  t.gone = true;
+  clearTimeout(t.releaseTimer);
+  if (TWINS.get(t.url) === t) TWINS.delete(t.url);
+  if (t.api) t.api.dispose();
+  t.host.remove();
+  t.status.remove();
+}
 var FloorplanCard = class extends HTMLElement {
   constructor() {
     super();
@@ -9619,8 +9643,11 @@ var FloorplanCard = class extends HTMLElement {
     }
     const fail = (msg) => {
       if (this._sourceKey(this._config) !== key) return;
-      card.innerHTML = `<div class="error">${escapeHtml(msg)}</div>`;
+      this._loadFailed = true;
+      card.innerHTML = `<div class="error">${escapeHtml(msg)}<button class="retry">Spr\xF3buj ponownie</button></div>`;
+      card.querySelector(".retry").addEventListener("click", () => this._load());
     };
+    this._loadFailed = false;
     let base = null;
     const model = configModel(config);
     if (model) {
@@ -9705,7 +9732,7 @@ var FloorplanCard = class extends HTMLElement {
       this._roomAreas = null;
       tag.dataset.roomId = lbl.dataset.roomId;
       const room = this._plan.rooms.find((r) => r.id === lbl.dataset.roomId);
-      tag.innerHTML = `<span class="n"></span><span class="t"></span>`;
+      tag.innerHTML = '<span class="n"></span><span class="t"></span><span class="w" title="Urz\u0105dzenie nie odpowiada"><ha-icon icon="mdi:alert-circle-outline"></ha-icon></span>';
       tag.firstChild.textContent = room ? room.name : lbl.textContent;
       tag.style.left = `${(Number(lbl.getAttribute("x")) - vb.x) / vb.w * 100}%`;
       tag.style.top = `${(Number(lbl.getAttribute("y")) - vb.y) / vb.h * 100}%`;
@@ -9724,7 +9751,8 @@ var FloorplanCard = class extends HTMLElement {
       const { left, top } = toPercent(vb, conf.x, conf.y);
       btn.style.left = `${left}%`;
       btn.style.top = `${top}%`;
-      btn.innerHTML = "<ha-icon></ha-icon>";
+      btn.innerHTML = '<ha-icon></ha-icon><i class="hit"></i>';
+      btn.classList.toggle("light", moduleFor(conf) === lightModule);
       this._bindTap(btn, conf);
       scene.appendChild(btn);
       this._badges.set(conf.entity, { btn, conf });
@@ -9758,8 +9786,7 @@ var FloorplanCard = class extends HTMLElement {
       const mode = saved.mode || c.view;
       this._view = {
         mode: mode === "3d" || mode === "twin" ? "3d" : "2d",
-        level: saved.level || (WALL_LEVELS[c.walls] ? c.walls : "medium"),
-        light: typeof saved.light === "number" ? saved.light : null
+        level: saved.level || (WALL_LEVELS[c.walls] ? c.walls : "medium")
       };
     }
     const kind = this._cardMode();
@@ -9806,22 +9833,50 @@ var FloorplanCard = class extends HTMLElement {
     const right = document.createElement("div");
     right.className = "ctl-right";
     const fsBtn = document.createElement("button");
-    fsBtn.className = "fs-btn";
+    fsBtn.className = "tb fs-btn";
     fsBtn.addEventListener("click", () => this._setFullscreen(!this._fs));
     right.appendChild(fsBtn);
     const sel = stage.querySelector(".sel-toggle");
-    if (sel) right.appendChild(sel);
+    if (sel) {
+      sel.classList.add("tb");
+      right.appendChild(sel);
+    }
     const ctl = document.createElement("div");
     ctl.className = "view-ctl";
     const kind = this._cardMode();
     const has3d = !!this._model && kind !== "2d" && !this._inPreview();
-    const bars = { high: "\u2587", medium: "\u2585", low: "\u2582" };
-    ctl.innerHTML = has3d ? `${kind === "both" ? '<button class="v-mode" title="Widok 2D / 3D"></button>' : ""}
-      <span class="v3d">${Object.keys(WALL_LEVELS).map((l) => `<button class="v-level lv" data-level="${l}" title="\u015Aciany: ${LEVEL_NAMES[l].toLowerCase()}"><span class="lg">${LEVEL_NAMES[l]}</span><span class="sm">${bars[l]}</span></button>`).join("")}
-        <button class="v-rot" data-dir="-1" title="Obr\xF3\u0107 w lewo">\u27F2</button><button class="v-rot" data-dir="1" title="Obr\xF3\u0107 w prawo">\u27F3</button>
-        <span class="v-light" title="Jasno\u015B\u0107 dzienna (Auto: wed\u0142ug s\u0142o\u0144ca)">\u2600<input type="range" class="v-light-range" min="0" max="100" step="1">
-          <button class="v-light-auto">Auto</button></span></span>
-        <button class="v-back" title="Poka\u017C ca\u0142e mieszkanie">\u2190<span class="lg"> Mieszkanie</span></button>` : this._model && kind !== "2d" ? '<span class="pv-note">Podgl\u0105d 2D \xB7 model 3D zobaczysz na pulpicie</span>' : "";
+    ctl.innerHTML = has3d ? `${kind === "both" ? '<button class="tb v-mode" title="Widok 2D / 3D"></button>' : ""}
+        <button class="tb v-back" title="Poka\u017C ca\u0142e mieszkanie"><ha-icon icon="mdi:arrow-left"></ha-icon><span class="vt"></span><span class="vr"></span></button>` : this._model && kind !== "2d" ? '<span class="pv-note">Podgl\u0105d 2D \xB7 model 3D zobaczysz na pulpicie</span>' : "";
+    if (has3d) {
+      const more = document.createElement("button");
+      more.className = "tb v-more";
+      more.title = "Wi\u0119cej";
+      more.setAttribute("aria-label", "Wi\u0119cej");
+      more.setAttribute("aria-expanded", "false");
+      more.innerHTML = '<ha-icon icon="mdi:dots-horizontal"></ha-icon>';
+      right.appendChild(more);
+      const menu = document.createElement("div");
+      menu.className = "v-menu";
+      menu.innerHTML = `<div class="mh">\u015Aciany</div>
+        <div class="seg">${Object.keys(WALL_LEVELS).map((l) => `<button class="v-level" data-level="${l}">${LEVEL_NAMES[l]}</button>`).join("")}</div>
+        <div class="mh">Obr\xF3t</div>
+        <div class="seg"><button class="v-rot" data-dir="-1"><ha-icon icon="mdi:rotate-left"></ha-icon>W lewo</button><button class="v-rot" data-dir="1"><ha-icon icon="mdi:rotate-right"></ha-icon>W prawo</button></div>
+        ${this._lightIds().length > 1 ? '<button class="m-select"><ha-icon icon="mdi:checkbox-multiple-marked-outline"></ha-icon>Zaznacz kilka \u015Bwiate\u0142</button>' : ""}`;
+      topbar.appendChild(menu);
+      const open = (on) => {
+        menu.classList.toggle("open", on);
+        more.setAttribute("aria-expanded", String(on));
+      };
+      more.addEventListener("click", () => open(!menu.classList.contains("open")));
+      stage.addEventListener("pointerdown", (e) => {
+        if (!e.composedPath().some((n3) => n3 === menu || n3 === more)) open(false);
+      });
+      const pick = menu.querySelector(".m-select");
+      if (pick) pick.addEventListener("click", () => {
+        open(false);
+        this._setSelecting(true);
+      });
+    }
     topbar.append(ctl, right);
     stage.appendChild(topbar);
     this._syncFullscreenButton();
@@ -9832,26 +9887,16 @@ var FloorplanCard = class extends HTMLElement {
         this._saveView();
         this._applyView();
       });
-      ctl.querySelector(".v-back").addEventListener("click", () => this._focusRoom(null));
-      ctl.querySelectorAll(".v-level").forEach((b) => b.addEventListener("click", () => {
+      ctl.querySelector(".v-back").addEventListener("click", () => this._goHome());
+      topbar.querySelectorAll(".v-level").forEach((b) => b.addEventListener("click", () => {
         this._viewState().level = b.dataset.level;
         this._saveView();
         if (this._twin && this._twin.api) this._twin.api.setLevel(b.dataset.level);
         this._applyView();
       }));
-      ctl.querySelectorAll(".v-rot").forEach((b) => b.addEventListener("click", () => {
+      topbar.querySelectorAll(".v-rot").forEach((b) => b.addEventListener("click", () => {
         if (this._twin && this._twin.api) this._twin.api.rotate(Number(b.dataset.dir) * 45);
       }));
-      ctl.querySelector(".v-light-range").addEventListener("input", (e) => {
-        this._viewState().light = Number(e.target.value) / 100;
-        this._saveView();
-        this._updateDaylight();
-      });
-      ctl.querySelector(".v-light-auto").addEventListener("click", () => {
-        this._viewState().light = null;
-        this._saveView();
-        this._updateDaylight();
-      });
     }
     if (this._ro) this._ro.disconnect();
     if (typeof ResizeObserver !== "undefined") {
@@ -9880,7 +9925,8 @@ var FloorplanCard = class extends HTMLElement {
     const ctl = stage.querySelector(".view-ctl");
     const modeBtn = ctl && ctl.querySelector(".v-mode");
     if (modeBtn) modeBtn.textContent = is3d ? "2D" : "3D";
-    if (ctl) ctl.querySelectorAll(".v-level").forEach((b) => b.classList.toggle("on", b.dataset.level === v.level));
+    stage.querySelectorAll(".v-level").forEach((b) => b.classList.toggle("on", b.dataset.level === v.level));
+    this._updateBack();
     this._layoutGroups();
     if (is3d) {
       const entering = !this._twinShown;
@@ -9889,23 +9935,51 @@ var FloorplanCard = class extends HTMLElement {
     } else if (this._twinShown) this._hideTwin();
   }
   // A short hint when the whole flat appears in 3D: tap a room to see its devices.
-  _showRoomHint(stage) {
+  _showRoomHint(stage, text = "Dotknij pokoju, \u017Ceby zobaczy\u0107 urz\u0105dzenia") {
     let hint = stage.querySelector(".room-hint");
     if (!hint) {
       hint = document.createElement("div");
       hint.className = "room-hint";
-      hint.textContent = "Dotknij pokoju, \u017Ceby zobaczy\u0107 urz\u0105dzenia";
       stage.appendChild(hint);
     }
+    hint.textContent = text;
     hint.classList.remove("gone");
     clearTimeout(this._hintTimer);
     this._hintTimer = setTimeout(() => hint.classList.add("gone"), 3500);
+  }
+  // The way back: from a room (its name and readings on the button), or after moving the camera.
+  _goHome() {
+    const t = this._twin;
+    if (t) t.moved = false;
+    if (this._focus) this._focusRoom(null);
+    else {
+      if (t && t.api) t.api.focusHome();
+      this._applyView();
+    }
+  }
+  _updateBack() {
+    const stage = this.shadowRoot.querySelector(".stage");
+    const b = stage && stage.querySelector(".v-back");
+    if (!b) return;
+    stage.classList.toggle("moved", !!(this._twin && this._twin.moved));
+    const room = this._focus && this._plan.rooms.find((r) => r.id === this._focus);
+    const tag = room && [...stage.querySelectorAll(".rlabel")].find((x) => x.dataset.roomId === room.id);
+    const set = (sel, text) => {
+      const el = b.querySelector(sel);
+      if (el.textContent !== text) el.textContent = text;
+    };
+    set(".vt", room && room.name || "Ca\u0142e mieszkanie");
+    set(".vr", tag ? tag.querySelector(".t").textContent : "");
   }
   // Flies into a room (its devices appear) or, with null, back out to the whole flat.
   _focusRoom(id) {
     if ((id || null) === (this._focus || null)) return;
     this._focus = id || null;
-    if (this._twin) this._twin.focus = this._focus;
+    this._focusedAt = performance.now();
+    if (this._twin) {
+      this._twin.focus = this._focus;
+      if (!id) this._twin.moved = false;
+    }
     const hint = this.shadowRoot.querySelector(".room-hint");
     if (hint) hint.classList.add("gone");
     const t = this._twin;
@@ -9923,7 +9997,11 @@ var FloorplanCard = class extends HTMLElement {
   _showTwin(stage) {
     let t = this._twin;
     if (!t) {
-      const kept = TWINS.get(this._model.url);
+      let kept = TWINS.get(this._model.url);
+      if (kept && (!kept.owner || !kept.owner.isConnected) && (kept.failed || kept.api && kept.api.lost())) {
+        dropTwin(kept);
+        kept = null;
+      }
       if (kept && (!kept.owner || !kept.owner.isConnected || kept.owner === this)) {
         clearTimeout(kept.releaseTimer);
         t = this._twin = kept;
@@ -9941,48 +10019,76 @@ var FloorplanCard = class extends HTMLElement {
       host.className = "twin-host";
       const status = document.createElement("div");
       status.className = "twin-status";
-      status.textContent = "Wczytywanie bli\u017Aniaka\u2026";
+      status.textContent = "Wczytywanie modelu 3D\u2026";
       t = this._twin = { url: this._model.url, host, status, api: null, owner: this, focus: null };
       TWINS.set(t.url, t);
-      const script = this._twinScript();
+      let script = this._twinScript();
+      if (twinScriptFails) script += `${script.includes("?") ? "&" : "?"}try=${twinScriptFails}`;
+      const failed = (msg) => {
+        if (t.gone) return;
+        t.failed = true;
+        status.innerHTML = `${escapeHtml(msg)}<button class="retry">Spr\xF3buj ponownie</button>`;
+        status.querySelector(".retry").addEventListener("click", () => t.owner && t.owner._rebuildTwin());
+      };
+      const model = this._model;
+      const conf = this._config;
+      const level2 = this._viewState().level;
       import(
         /* @vite-ignore */
         script
       ).then((mod) => {
-        if (this._twin !== t) return;
+        if (t.gone) return;
         t.api = mod.createTwin(host, {
           url: t.url,
-          buffer: this._model.buffer || void 0,
-          level: this._viewState().level,
-          shadows: this._config.twin_shadows !== false,
-          intro: this._config.intro !== false,
+          buffer: model.buffer || void 0,
+          level: level2,
+          shadows: conf.twin_shadows !== false,
+          intro: conf.intro !== false,
           // The same top view on every screen: a small tilt from straight down.
-          tilt: this._config.tilt ?? 18,
-          rotation: this._config.rotation || 0,
+          tilt: conf.tilt ?? 18,
+          rotation: conf.rotation || 0,
           onFrame: () => t.owner && t.owner._placeTwinBadges(),
-          onPick: (pt) => t.owner && t.owner._focusRoom(pt ? roomAt(t.owner._plan.rooms, pt.x, pt.y, 0) : null),
+          onPick: (pt) => {
+            const o2 = t.owner;
+            if (!o2) return;
+            const id = pt ? roomAt(o2._plan.rooms, pt.x, pt.y, 0) : null;
+            if (o2._roomPicker) {
+              if (id) o2._roomPicker(id);
+            } else if (!o2._selecting) o2._focusRoom(id);
+          },
+          onMove: () => {
+            t.moved = true;
+            if (t.owner) t.owner._updateBack();
+          },
+          // Usually the graphics come back by themselves in a moment; if not, build the scene again.
+          onLost: () => setTimeout(() => {
+            if (!t.gone && t.owner && t.api.lost() && document.visibilityState !== "hidden") t.owner._rebuildTwin();
+          }, 3e3),
           onStatus: (s) => {
             if (s.phase === "models") status.textContent = `Modele mebli: ${s.done}/${s.total}`;
             else if (s.phase === "download") status.textContent = "Pobieranie modelu\u2026";
             else if (s.phase === "done") {
               status.textContent = "";
               t.loaded = true;
-              const o = t.owner;
-              const st = o && o.shadowRoot.querySelector(".stage");
-              if (o && st && !o._focus && o._viewState().mode === "3d") o._showRoomHint(st);
+              const o2 = t.owner;
+              const st = o2 && o2.shadowRoot.querySelector(".stage");
+              if (o2 && st && !o2._focus && o2._viewState().mode === "3d") o2._showRoomHint(st);
             } else if (s.phase === "objects") status.textContent = `Obiekty 3D: ${s.errors.join("; ")}`;
           }
         });
         t.api.ready.catch((err) => {
-          status.textContent = `Nie uda\u0142o si\u0119 wczyta\u0107 bli\u017Aniaka: ${err.message}`;
+          failed(`Nie uda\u0142o si\u0119 wczyta\u0107 modelu 3D: ${err.message}`);
         });
-        t.api.setLevel(this._viewState().level);
-        this._syncTwinObjects();
-        this._updateTwinLights();
-        this._updateDaylight();
+        const o = t.owner;
+        if (!o) return;
+        t.api.setLevel(o._viewState().level);
+        o._syncTwinObjects();
+        o._updateTwinLights();
+        o._updateDaylight();
         t.api.resize();
       }).catch((err) => {
-        status.textContent = `Nie uda\u0142o si\u0119 wczyta\u0107 ${script.split("?")[0].split("/").pop()}: ${err.message}`;
+        twinScriptFails += 1;
+        failed(`Nie uda\u0142o si\u0119 wczyta\u0107 ${script.split("?")[0].split("/").pop()}: ${err.message}`);
       });
     }
     if (t.host.parentNode !== stage) stage.insertBefore(t.host, stage.firstChild);
@@ -10090,12 +10196,20 @@ var FloorplanCard = class extends HTMLElement {
     const text = (room) => [temperatureText(st(temps[room])), humidityText(st(hums[room]))].filter(Boolean).join("  \xB7  ");
     for (const tag of root.querySelectorAll(".rlabel")) {
       const t = text(tag.dataset.roomId).replace(/ °C/g, "\xB0").replace(/ %/g, "%").replace(/\s+·\s+/g, " ");
-      if (tag.lastChild.textContent !== t) {
-        tag.lastChild.textContent = t;
-        tag.classList.toggle("empty", !t);
+      const warn = [...this._badges.values()].some(({ btn, conf }) => {
+        if (btn.dataset.room !== tag.dataset.roomId) return false;
+        const s = st(conf.entity);
+        return !s || s.state === "unavailable";
+      });
+      const el = tag.querySelector(".t");
+      if (el.textContent !== t || tag.classList.contains("warn") !== warn) {
+        el.textContent = t;
+        tag.classList.toggle("warn", warn);
+        tag.classList.toggle("empty", !t && !warn);
         if (this._twinShown) this._placeTwinBadges();
       }
     }
+    this._updateBack();
     for (const lbl of root.querySelectorAll("svg .room-label")) {
       const t = text(lbl.dataset.roomId);
       const next = lbl.nextElementSibling;
@@ -10118,17 +10232,15 @@ var FloorplanCard = class extends HTMLElement {
       if (el.textContent !== t) el.textContent = t;
     }
   }
-  // Outdoor light in the twin: from sun.sun (dim at night, so lamps that are on light the rooms),
-  // or the brightness slider. `daylight: false` keeps it always day.
+  // Outdoor light in the twin: from sun.sun (dim at night, so lamps that are on light the rooms).
+  // `daylight: false` keeps it always day.
   _updateDaylight() {
-    const v = this._viewState();
     const sunState = this._hass && this._hass.states["sun.sun"];
-    const auto = this._config.daylight === false ? { level: 1, azimuth: null, elevation: null } : daylightFromSun(sunState, this._config.night_brightness != null ? Number(this._config.night_brightness) / 100 : void 0);
-    const d = typeof v.light === "number" ? { ...auto, level: v.light } : auto;
-    const range = this.shadowRoot.querySelector(".v-light-range");
-    if (range && this.shadowRoot.activeElement !== range) range.value = String(Math.round(d.level * 100));
-    const autoBtn = this.shadowRoot.querySelector(".v-light-auto");
-    if (autoBtn) autoBtn.classList.toggle("on", typeof v.light !== "number");
+    const night = this._config.night_brightness;
+    const sun = this._config.daylight === false ? { level: 1, azimuth: null, elevation: null } : daylightFromSun(sunState, night != null ? Number(night) / 100 : void 0);
+    const d = sunSteps(sun);
+    const stage = this.shadowRoot.querySelector(".stage");
+    if (stage) stage.classList.toggle("night", this._config.daylight !== false && typeof sun.elevation === "number" && sun.elevation < 0);
     const t = this._twin;
     if (!t || !t.api || !t.api.setDaylight) return;
     const key = `${d.level}|${d.azimuth}|${d.elevation}`;
@@ -10195,7 +10307,8 @@ var FloorplanCard = class extends HTMLElement {
   _syncFullscreenButton() {
     const b = this.shadowRoot.querySelector(".fs-btn");
     if (!b) return;
-    b.textContent = this._fs ? "\u2715" : "\u26F6";
+    b.innerHTML = `<ha-icon icon="${this._fs ? "mdi:close" : "mdi:fullscreen"}"></ha-icon>`;
+    b.setAttribute("aria-label", this._fs ? "Zamknij pe\u0142ny ekran" : "Pe\u0142ny ekran");
     b.title = this._fs ? "Zamknij pe\u0142ny ekran" : "Pe\u0142ny ekran";
   }
   // Lights that are on in Home Assistant light up the twin around their badge.
@@ -10215,11 +10328,22 @@ var FloorplanCard = class extends HTMLElement {
     if (!t) return;
     this._twin = null;
     this._twinShown = false;
-    if (TWINS.get(t.url) === t) TWINS.delete(t.url);
-    clearTimeout(t.releaseTimer);
-    if (t.api) t.api.dispose();
-    t.host.remove();
-    t.status.remove();
+    dropTwin(t);
+  }
+  // After a failed download or lost graphics: the same view, from the start.
+  _rebuildTwin() {
+    this._disposeTwin();
+    if (this._viewState().mode === "3d") {
+      this._applyView();
+      this._updateBadges();
+    }
+  }
+  // Back on screen (the app from the background, the network again): repair what broke meanwhile.
+  _wake() {
+    if (document.visibilityState === "hidden" || !this.isConnected || !this._config) return;
+    const t = this._twin;
+    if (this._loadFailed) this._load();
+    else if (t && t.owner === this && (t.failed || t.api && t.api.lost())) this._rebuildTwin();
   }
   // The card leaves the page: keep its scene for a while, a new card may take it over.
   _releaseTwin() {
@@ -10231,11 +10355,7 @@ var FloorplanCard = class extends HTMLElement {
     t.owner = null;
     clearTimeout(t.releaseTimer);
     t.releaseTimer = setTimeout(() => {
-      if (t.owner) return;
-      if (TWINS.get(t.url) === t) TWINS.delete(t.url);
-      if (t.api) t.api.dispose();
-      t.host.remove();
-      t.status.remove();
+      if (!t.owner) dropTwin(t);
     }, TWIN_KEEP_MS);
   }
   // Objects added in the card, seen from above on the 2D plan (a box with the object's name).
@@ -10278,6 +10398,8 @@ var FloorplanCard = class extends HTMLElement {
     const key = JSON.stringify(rows);
     if (key === this._miniKey) return;
     this._miniKey = key;
+    const card = this.shadowRoot.querySelector("ha-card");
+    if (card) card.style.setProperty("--fp-mini", rows.length ? `${10 + rows.length * 58}px` : "0px");
     host.innerHTML = rows.map((r) => `<div class="row ${r.playing ? "playing" : ""}" data-entity="${escapeHtml(r.entity)}">
           <button class="info" title="Otw\xF3rz">
             <span class="art" ${r.picture ? `style="background-image:url(&quot;${escapeHtml(r.picture)}&quot;)"` : ""}>${r.picture ? "" : '<ha-icon icon="mdi:music"></ha-icon>'}</span>
@@ -10294,7 +10416,7 @@ var FloorplanCard = class extends HTMLElement {
       row.querySelector(".nx").addEventListener("click", () => call("media_next_track"));
       row.querySelector(".info").addEventListener("click", () => {
         const badge = this._badges.get(id);
-        if (badge) badge.btn.click();
+        if (badge) this._tap(badge.btn, badge.conf);
       });
     });
   }
@@ -10593,8 +10715,17 @@ var FloorplanCard = class extends HTMLElement {
     let timer = null;
     let held = false;
     const cancel = () => clearTimeout(timer);
-    btn.addEventListener("pointerdown", () => {
+    let from = null;
+    let dragged = false;
+    btn.addEventListener("pointermove", (e) => {
+      if (!from || Math.hypot(e.clientX - from.x, e.clientY - from.y) <= 6) return;
+      dragged = true;
+      cancel();
+    });
+    btn.addEventListener("pointerdown", (e) => {
       held = false;
+      dragged = false;
+      from = { x: e.clientX, y: e.clientY };
       timer = setTimeout(() => {
         held = true;
         if (navigator.vibrate) navigator.vibrate(15);
@@ -10610,13 +10741,29 @@ var FloorplanCard = class extends HTMLElement {
     btn.addEventListener("contextmenu", (e) => e.preventDefault());
     btn.addEventListener("click", (e) => {
       e.stopPropagation();
-      if (held) return;
+      if (held || dragged && e.detail !== 0) return;
       if (!this._hass) return;
-      const stateObj = this._hass.states[conf.entity];
       if (this._selecting && moduleFor(conf) === lightModule) return this._toggleSelected(conf.entity);
-      if (!stateObj) return this.fireMoreInfo(conf.entity);
-      moduleFor(conf).tap({ hass: this._hass, conf, stateObj, card: this, anchor: btn });
+      if (this._viewState().mode === "3d") {
+        const room = btn.dataset.room;
+        if (room && room !== this._focus && this._plan.rooms.some((r) => r.id === room)) return this._focusRoom(room);
+        if (this._focusedAt && performance.now() - this._focusedAt < 600) return;
+      }
+      this._tap(btn, conf);
     });
+  }
+  _tap(btn, conf) {
+    const stateObj = this._hass.states[conf.entity];
+    if (!stateObj) return this.fireMoreInfo(conf.entity);
+    const mod = moduleFor(conf);
+    if (stateObj.state === "unavailable" && (mod === lightModule || mod === defaultModule)) {
+      const stage = this.shadowRoot.querySelector(".stage");
+      const name = conf.name || stateObj.attributes.friendly_name || conf.entity;
+      if (this._viewState().mode === "3d") this._showRoomHint(stage, `${name}: nie odpowiada`);
+      else this.fireMoreInfo(conf.entity);
+      return;
+    }
+    mod.tap({ hass: this._hass, conf, stateObj, card: this, anchor: btn });
   }
   _lightIds() {
     return this._config.entities.filter((c) => moduleFor(c) === lightModule).map((c) => c.entity);
@@ -10718,6 +10865,20 @@ var FloorplanCard = class extends HTMLElement {
       <div class="fp-pop" role="dialog"><div class="fp-arrow"></div><div class="fp-dialog">
         <button class="fp-close" aria-label="Zamknij"><ha-icon icon="mdi:close"></ha-icon></button>
       </div></div>`;
+    const look = getComputedStyle(this);
+    for (const v of [
+      "--primary-text-color",
+      "--secondary-text-color",
+      "--card-background-color",
+      "--primary-color",
+      "--text-primary-color",
+      "--divider-color",
+      "--home-accent",
+      "--error-color"
+    ]) {
+      const val = look.getPropertyValue(v).trim();
+      if (val) host.style.setProperty(v, val);
+    }
     const pop = root.querySelector(".fp-pop");
     const dialog = root.querySelector(".fp-dialog");
     dialog.appendChild(content);
@@ -10729,7 +10890,7 @@ var FloorplanCard = class extends HTMLElement {
     const onDown = (e) => {
       const path = e.composedPath();
       if (path.includes(host) || anchor && path.includes(anchor)) return;
-      if (this._roomPicker && path.some((el) => el.classList && el.classList.contains("room") && el.dataset.roomId)) return;
+      if (this._roomPicker && path.some((el) => el.classList && (el.dataset && el.dataset.roomId || el.classList.contains("twin-canvas")))) return;
       this.closePopup();
     };
     const place = () => {
@@ -10773,6 +10934,8 @@ var FloorplanCard = class extends HTMLElement {
   }
   highlightRooms(ids2 = []) {
     const set = new Set(ids2);
+    const t = this._twin;
+    if (t && t.api) t.api.highlight(ids2, getComputedStyle(this).getPropertyValue("--primary-color").trim() || void 0);
     this.shadowRoot.querySelectorAll("path.room").forEach((p) => p.classList.toggle("vac-sel", set.has(p.dataset.roomId)));
   }
   closePopup() {
@@ -10791,10 +10954,18 @@ var FloorplanCard = class extends HTMLElement {
   connectedCallback() {
     const stage = this.shadowRoot.querySelector(".stage");
     if (this._ro && stage) this._ro.observe(stage);
-    if (this._vb && this._config && this._viewState().mode === "3d") this._applyView();
+    this._onWake = this._onWake || (() => this._wake());
+    document.addEventListener("visibilitychange", this._onWake);
+    window.addEventListener("online", this._onWake);
+    if (this._loadFailed) this._load();
+    else if (this._vb && this._config && this._viewState().mode === "3d") this._applyView();
   }
   disconnectedCallback() {
     this._previewChecked = void 0;
+    if (this._onWake) {
+      document.removeEventListener("visibilitychange", this._onWake);
+      window.removeEventListener("online", this._onWake);
+    }
     if (this._fs) this._setFullscreen(false);
     if (this._ro) this._ro.disconnect();
     this._releaseTwin();

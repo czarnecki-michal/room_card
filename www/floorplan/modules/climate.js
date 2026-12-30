@@ -103,19 +103,19 @@ export const climateModule = {
 registerModule('climate', climateModule);
 
 const STYLE = BASE_STYLE + HERO_STYLE + `
-  :host { --accent: rgb(255,120,60); }
+  :host { --accent: #d2551f; }
   .temps { display:flex; align-items:center; justify-content:space-between; margin-top:14px; gap:10px; }
   .cur { font-size:.8rem; opacity:.7; }
   .cur b { display:block; font-size:1.4rem; font-weight:500; opacity:1; }
   .set { display:flex; align-items:center; gap:10px; }
   .set button { width:40px; height:40px; border-radius:50%; border:0; cursor:pointer; color:inherit; font-size:1.3rem;
-                background: rgba(255,255,255,.08); }
-  .set button:hover { background: rgba(255,255,255,.14); }
+                background: color-mix(in srgb, var(--primary-text-color, #e6e9ee) 8%, transparent); }
+  .set button:hover { background: color-mix(in srgb, var(--primary-text-color, #e6e9ee) 14%, transparent); }
   :host([data-off]) .temps { opacity:.45; }
   .target { font-size:2rem; font-weight:300; min-width:3.2ch; text-align:center; }
-  .heating { color: var(--accent); }
-  .action { font-size:.8rem; margin-top:2px; }
-  .action.ac { color: var(--accent); }
+  .heating { color: color-mix(in srgb, var(--accent) 75%, var(--primary-text-color, #e6e9ee)); }
+  .head .action { font-size:.8rem; margin-top:2px; opacity:1; }
+  .action.ac { color: color-mix(in srgb, var(--accent) 55%, var(--primary-text-color, #e6e9ee)); }
   .chips button ha-icon { --mdc-icon-size:16px; margin-right:4px; vertical-align:-3px; }
   .ac .set { justify-content:center; width:100%; margin-top:6px; }
 `;

@@ -131,7 +131,7 @@ const SHADOW_SIZE = 2048;
 const INTRO_MS = 2600;
 const INTRO_TURN = -1.1;
 
-export function createTwin(host, { url, buffer: given, level = 'medium', shadows = true, intro = true, tilt = 18, rotation = 0, onFrame, onStatus, onPick } = {}) {
+export function createTwin(host, { url, buffer: given, level = 'medium', shadows = true, intro = true, tilt = 18, rotation = 0, onFrame, onStatus, onPick, onMove, onLost } = {}) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: false });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -153,9 +153,13 @@ export function createTwin(host, { url, buffer: given, level = 'medium', shadows
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
   controls.dampingFactor = 0.12;
-  controls.maxPolarAngle = Math.PI * 0.47;
+  // A map: one finger (left button) moves it, two fingers zoom and turn (right button turns).
+  // It leans only a little, so the home never ends up on its side.
+  controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
+  controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
+  controls.maxPolarAngle = THREE.MathUtils.degToRad(Math.min(80, Math.max(35, (Number(tilt) || 0) + 10)));
   controls.minDistance = 120;
-  controls.screenSpacePanning = true;
+  controls.screenSpacePanning = false; // along the floor
   controls.zoomToCursor = true;
 
   const hemi = new THREE.HemisphereLight(0xf4f6ff, 0x6a6058, 1.9);
@@ -193,6 +197,7 @@ export function createTwin(host, { url, buffer: given, level = 'medium', shadows
     raf = 0;
     if (disposed) return;
     let more = controls.update();
+    keepNear();
     if (introTween && homeView) {
       // The first look: the camera comes in from far and high on an arc, turning, and settles on the home view.
       // The clock starts on the third frame: the first ones compile shaders and can take a second.
@@ -243,6 +248,25 @@ export function createTwin(host, { url, buffer: given, level = 'medium', shadows
     if (more) request();
   }
 
+  // Moving the map stops at the home's edge: it cannot be pushed off the screen.
+  function keepNear() {
+    if (!data || !userMoved || camTween || introTween) return;
+    const b = data.bounds;
+    const t = controls.target;
+    const x = Math.min(b.maxX, Math.max(b.minX, t.x)) - t.x;
+    const z = Math.min(b.maxY, Math.max(b.minY, t.z)) - t.z;
+    if (!x && !z) return;
+    t.x += x;
+    t.z += z;
+    camera.position.x += x;
+    camera.position.z += z;
+  }
+
+  // The system may take the graphics away (a phone in the background). three.js sets itself up again
+  // when it comes back; the shadows must be drawn anew, or the sun and lamps stay dark.
+  canvas.addEventListener('webglcontextlost', () => { if (!disposed && onLost) onLost(); });
+  canvas.addEventListener('webglcontextrestored', () => { if (!disposed) refreshShadows(); });
+
   function refreshShadows() {
     renderer.shadowMap.needsUpdate = true;
     request();
@@ -253,11 +277,13 @@ export function createTwin(host, { url, buffer: given, level = 'medium', shadows
   }
 
   let userMoved = false;
+  let grabbed = null;
   let camTween = null;
   let introTween = null;
   let shown = false; // the home is built and the intro is over: icons may show
   function flyTo(pos, target) {
     rotTween = null;
+    grabbed = null; // from here on the camera moves by itself
     if (introTween) shown = true;
     introTween = null;
     camTween = { fromPos: camera.position.clone(), fromTarget: controls.target.clone(), toPos: pos, toTarget: target, start: performance.now() };
@@ -310,10 +336,19 @@ export function createTwin(host, { url, buffer: given, level = 'medium', shadows
     if (tap && onPick) onPick(floorAt(e.clientX, e.clientY));
   });
   controls.addEventListener('change', request);
+  // A plain tap starts the controls too: only a changed camera counts as moved.
+  const place3 = () => [...camera.position.toArray(), ...controls.target.toArray()];
   controls.addEventListener('start', () => {
-    userMoved = true;
     if (introTween) shown = true;
     introTween = null;
+    camTween = null;
+    grabbed = place3();
+  });
+  controls.addEventListener('change', () => {
+    if (!grabbed || userMoved) return;
+    if (place3().every((v, i) => Math.abs(v - grabbed[i]) < 3)) return;
+    userMoved = true;
+    if (onMove) onMove();
   });
 
   function resize() {
@@ -372,6 +407,7 @@ export function createTwin(host, { url, buffer: given, level = 'medium', shadows
       mesh.position.y = 0.2;
       mesh.receiveShadow = true;
       mesh.name = `floor:${room.id}`;
+      mesh.userData.room = room.id;
       homeGroup.add(mesh);
     }
   }
@@ -838,12 +874,26 @@ export function createTwin(host, { url, buffer: given, level = 'medium', shadows
       focused = { pos, target };
       flyTo(pos.clone(), target.clone());
     },
+    // Rooms picked in a popup (the vacuum): their floors in the given colour.
+    highlight(ids, color = '#5465e8') {
+      const set = new Set(ids);
+      for (const o of homeGroup.children) {
+        if (!o.userData.room) continue;
+        const on = set.has(o.userData.room);
+        o.material.emissive.set(on ? color : '#000000');
+        o.material.emissiveIntensity = on ? 0.75 : 1;
+      }
+      request();
+    },
+    lost() {
+      return renderer.getContext().isContextLost();
+    },
     // Built and done flying in: the card shows its icons then.
     shown() {
       return shown;
     },
     cameraState() {
-      return { distance: camera.position.distanceTo(controls.target), target: controls.target.toArray() };
+      return { distance: camera.position.distanceTo(controls.target), target: controls.target.toArray(), polar: THREE.MathUtils.radToDeg(controls.getPolarAngle()) };
     },
     focusHome() {
       focused = null;
@@ -851,6 +901,8 @@ export function createTwin(host, { url, buffer: given, level = 'medium', shadows
       if (homeView) flyTo(homeView.pos.clone(), homeView.target.clone());
     },
     rotate(deg) {
+      userMoved = true;
+      if (onMove) onMove();
       if (introTween) shown = true;
       introTween = null;
       const offset = camera.position.clone().sub(controls.target);
@@ -878,7 +930,7 @@ export function createTwin(host, { url, buffer: given, level = 'medium', shadows
       lightsKey = key;
       while (lampLights.length < list.length && lampLights.length < 8) {
         const l = new THREE.PointLight(0xffffff, 0, 650, 0);
-        if (shadows && lampLights.length < 4) {
+        if (shadows && lampLights.length < 6) {
           l.castShadow = true;
           l.shadow.mapSize.set(512, 512);
           l.shadow.bias = -0.003;
@@ -907,6 +959,7 @@ export function createTwin(host, { url, buffer: given, level = 'medium', shadows
       });
       for (const t of textures.values()) t.then((x) => x && x.dispose());
       renderer.dispose();
+      renderer.forceContextLoss(); // give the graphics memory back at once
       if (archive) archive.dispose();
       canvas.remove();
     },

@@ -72,7 +72,7 @@ const fmtValue = (s) => {
 
 export const SIBLING_STYLE = `
   .tiles { display:grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap:8px; }
-  .tile { background: rgba(255,255,255,.05); border-radius:12px; padding:8px 10px; min-width:0; }
+  .tile { background: color-mix(in srgb, var(--primary-text-color, #e6e9ee) 5%, transparent); border-radius:12px; padding:8px 10px; min-width:0; }
   .tile .v { font-size:1.05rem; font-weight:500; white-space:nowrap; }
   .tile .v small { font-size:.72rem; opacity:.7; font-weight:400; }
   .tile .n { font-size:.72rem; opacity:.6; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:flex; gap:4px; align-items:center; }
