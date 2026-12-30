@@ -421,10 +421,12 @@ const STYLE = `
   .sp .nm { grid-area:name; min-width:0; display:flex; align-items:baseline; gap:8px; }
   .sp .nm b { font-weight:500; font-size:.84em; white-space:nowrap; }
   .sp .nm small { font-size:.7em; color: var(--secondary-text-color, #9aa3ad); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .sp .link { grid-area:act; display:flex; align-items:center; gap:4px; font-size:.7em; padding:3px 8px; border-radius:999px;
+  .sp .link, .sp .off, .speaker-btn { position:relative; }
+  .sp .link::after, .sp .off::after, .speaker-btn::after { content:''; position:absolute; inset:-9px -4px; } /* about 40 px to touch */
+  .sp .link { grid-area:act; display:flex; align-items:center; gap:4px; font-size:.74em; padding:4px 10px; border-radius:999px;
               border:1px solid var(--divider-color, rgba(127,127,127,.3)); color: var(--secondary-text-color, #9aa3ad); }
   .sp .link ha-icon { --mdc-icon-size:14px; }
-  .sp .off { grid-area:act; display:flex; align-items:center; gap:4px; font-size:.7em; padding:3px 8px; border-radius:999px; background: rgba(255,255,255,.12); }
+  .sp .off { grid-area:act; display:flex; align-items:center; gap:4px; font-size:.74em; padding:4px 10px; border-radius:999px; background: rgba(255,255,255,.12); }
   .sp .off ha-icon { --mdc-icon-size:14px; }
   .speakers .how { padding:6px 8px 4px; font-size:.74em; color: rgba(255,255,255,.62); }
   .sp .link.on { background: var(--mh-accent); border-color: var(--mh-accent); color:#fff; }
@@ -497,6 +499,12 @@ const STYLE = `
   .results { max-height:260px; overflow-y:auto; }
   .msg { color: var(--secondary-text-color, #9aa3ad); font-size:.78em; padding:10px 4px; text-align:center; }
   @keyframes shimmer { to { background-position: -200% 0; } }
+  /* Phone: no empty place where the progress would be. */
+  @container mh (max-width: 499px) {
+    .progress.is-live { display:none; }
+    .progress.is-live + .controls { margin-top:12px; }
+    :host([data-idle]) .progress .times { display:none; }
+  }
   /* Wide card: cover and title on the left, progress, controls and volume on the right;
      below, the tabs as icons and the stations in one row, Music Assistant and more at its end. */
   @container mh (min-width: 500px) {

@@ -150,3 +150,19 @@ test('smoothSeries averages readings into even steps', () => {
   assert.equal(s[0][0], 0);
   assert.equal(s[s.length - 1][0], 1000);
 });
+
+test('sparkline: a small wobble stays small with a least range', () => {
+  const pts = [[0, 21], [50, 21.3], [100, 21]];
+  const ys = (d) => [...d.matchAll(/,(-?[\d.]+)/g)].map((m) => Number(m[1]));
+  const spread = (d) => Math.max(...ys(d)) - Math.min(...ys(d));
+  assert.ok(spread(sparkPath(pts, 100, 40, 0, 100, 0, 0)) > 39);
+  assert.ok(spread(sparkPath(pts, 100, 40, 0, 100, 0, 0, 3)) < 5);
+});
+
+test('vacuum: an unknown room is an error that names the rooms on the map', async () => {
+  const { roomSegment, unknownRoom } = await import('../../www/floorplan/home/rooms-card.js');
+  const map = [{ name: 'Kuchnia', segment: 3 }];
+  assert.equal(roomSegment({ name: 'Salon' }, map), null);
+  assert.match(unknownRoom({ name: 'Salon' }, map), /Salon.*Kuchnia/);
+  assert.match(unknownRoom({ name: 'Salon' }, []), /mapa jest niedostępna/);
+});

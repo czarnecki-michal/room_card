@@ -227,7 +227,8 @@ Pokój w `home-room-card` (te same pola przyjmuje lista `rooms` w `home-rooms-ca
   climate: [climate.grzejnik_salon]   # wiersz z +/−; klik w ikonę włącza/wyłącza
   devices: [fan.oczyszczacz]          # chipy: klik włącza, przytrzymanie = szczegóły
   vacuum: vacuum.roborock        # 1. klik pyta, 2. sprząta tylko ten pokój
-  vacuum_segment: 16             # opcjonalnie, gdy nazwy pokoi w Roborock są inne
+  vacuum_segment: 16             # opcjonalnie, gdy nazwy pokoi w Roborock są inne; nieznany pokój = błąd,
+                                 # nigdy sprzątanie całości (całe mieszkanie: vacuum_room: false)
   navigation_path: salon
 ```
 
@@ -246,7 +247,8 @@ name: A1 mini
 #   light: light.a1mini_swiatlo
 ```
 
-Alerty w `home-alerts-card`: każdy ma `entity` i warunek (`state`, `state_not`,
+Alert o niedostępnym urządzeniu: `state: unavailable` (bez tego brak odczytu nie jest
+alertem). Alerty w `home-alerts-card`: każdy ma `entity` i warunek (`state`, `state_not`,
 `above`, `below`, opcjonalnie `attribute`). `text` może zawierać `{name}`, `{state}`
 i `{attr.nazwa}`. Klik przenosi do `path` (widok), a bez niego otwiera
 szczegóły encji. `level: warn` lub `bad` barwi ikonę na pomarańczowo lub czerwono.
