@@ -167,3 +167,34 @@ test('maPanelUrl: from the config, else the Music Assistant panel in the sidebar
   assert.equal(maPanelUrl(hass, 'http://ma.local:8095'), 'http://ma.local:8095');
   assert.equal(maPanelUrl({ panels: { lovelace: { url_path: 'lovelace' } } }), null);
 });
+
+import { groupVolumes, moveKind, pickSession } from '../../www/floorplan/media-card.js';
+
+test('one music: the card follows it, the used speaker keeps the card while it has something loaded', () => {
+  const [a, b, c] = ['media_player.a', 'media_player.b', 'media_player.c'];
+  const speakers = normalizeSpeakers({ entities: [a, b, c] });
+  const hass = { states: { [a]: st(a, 'idle'), [b]: st(b, 'playing', { media_title: 'X' }), [c]: st(c, 'idle') } };
+  assert.equal(pickSession(hass, speakers, null, a), b);
+  assert.equal(pickSession(hass, speakers, a), b);
+  hass.states[a] = st(a, 'paused', { media_title: 'Y' });
+  assert.equal(pickSession(hass, speakers, a), a);
+  hass.states[a] = st(a, 'idle');
+  hass.states[b] = st(b, 'idle');
+  assert.equal(pickSession(hass, speakers, c, a), c);
+  assert.equal(pickSession(hass, speakers, null, b), b);
+  // A follower listed first: the card shows the leader.
+  const group = { group_members: [b, a], media_title: 'Z' };
+  hass.states[a] = st(a, 'playing', group);
+  hass.states[b] = st(b, 'playing', group);
+  assert.equal(pickSession(hass, speakers, null), b);
+});
+
+test('moving the music and the volume of a group', () => {
+  const [a, b] = ['media_player.a', 'media_player.b'];
+  const hass = { states: { [a]: st(a, 'playing', { media_title: 'X', volume_level: 0.4 }), [b]: st(b, 'idle', { volume_level: 0.95 }) } };
+  assert.equal(moveKind(hass, a, b), 'move');
+  assert.equal(moveKind(hass, b, a), 'pick');
+  hass.entities = { [a]: { platform: 'music_assistant' }, [b]: { platform: 'alexa_media' } };
+  assert.equal(moveKind(hass, a, b), 'foreign');
+  assert.deepEqual(groupVolumes(hass, [a, b], 0.4, 0.5), [[a, 0.5], [b, 1]]);
+});

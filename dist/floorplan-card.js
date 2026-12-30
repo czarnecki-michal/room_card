@@ -409,7 +409,7 @@ var init_registry = __esm({
 var CARD_VERSION;
 var init_version = __esm({
   "www/floorplan/version.js"() {
-    CARD_VERSION = "0.34.0";
+    CARD_VERSION = "0.35.0";
   }
 });
 
@@ -3465,6 +3465,27 @@ function pickSpeaker(hass, speakers, picked) {
   const found = by(["playing", "buffering"]) || by(["paused"]) || speakers.find((s) => ok(s.entity) && isMaPlayer(hass, s.entity)) || speakers.find((s) => ok(s.entity)) || speakers[0];
   return found ? found.entity : null;
 }
+function pickSession(hass, speakers, picked, fallback) {
+  const st = picked && speakers.some((s) => s.entity === picked) ? hass.states[picked] : null;
+  if (st && st.state !== "unavailable" && nowPlayingInfo(hass.states[leaderOf(hass, picked)]).active) return picked;
+  const playing = speakers.find((s) => hass.states[s.entity] && ["playing", "buffering"].includes(hass.states[s.entity].state));
+  if (playing) return leaderIn(hass, speakers, playing.entity);
+  if (st && st.state !== "unavailable") return picked;
+  return pickSpeaker(hass, speakers, fallback);
+}
+var leaderIn = (hass, speakers, id) => {
+  const lead = leaderOf(hass, id);
+  return speakers.some((s) => s.entity === lead) ? lead : id;
+};
+function moveKind(hass, from, to) {
+  const lead = hass.states[from];
+  if (from === to || !nowPlayingInfo(lead).active) return "pick";
+  const other = (id) => !!(hass.entities && hass.entities[id]) && !isMaPlayer(hass, id);
+  return other(from) || other(to) ? "foreign" : "move";
+}
+function groupVolumes(hass, members, from, to) {
+  return members.filter((id) => hass.states[id] && typeof hass.states[id].attributes.volume_level === "number").map((id) => [id, Math.round(Math.max(0, Math.min(1, hass.states[id].attributes.volume_level + to - from)) * 100) / 100]);
+}
 function leaderOf(hass, entity) {
   const st = hass.states[entity];
   const members = st && st.attributes.group_members || [];
@@ -3746,6 +3767,9 @@ var STYLE2 = `
   .sp .link { grid-area:act; display:flex; align-items:center; gap:4px; font-size:.7em; padding:3px 8px; border-radius:999px;
               border:1px solid var(--divider-color, rgba(127,127,127,.3)); color: var(--secondary-text-color, #9aa3ad); }
   .sp .link ha-icon { --mdc-icon-size:14px; }
+  .sp .off { grid-area:act; display:flex; align-items:center; gap:4px; font-size:.7em; padding:3px 8px; border-radius:999px; background: rgba(255,255,255,.12); }
+  .sp .off ha-icon { --mdc-icon-size:14px; }
+  .speakers .how { padding:6px 8px 4px; font-size:.74em; color: rgba(255,255,255,.62); }
   .sp .link.on { background: var(--mh-accent); border-color: var(--mh-accent); color:#fff; }
   .sp .link[disabled] { opacity:.35; cursor:not-allowed; }
   .sp .link.busy { opacity:.5; pointer-events:none; }
@@ -3881,7 +3905,8 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
       this._config = config;
       this._speakers = speakers;
       this._stations = normalizeStations(config.stations);
-      this._picked = config.default || null;
+      this._shared = config.single_stream !== false;
+      this._picked = this._shared ? null : config.default || null;
       this._lists = {};
       this._tab = null;
       this.shadowRoot.innerHTML = "";
@@ -3912,7 +3937,9 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
       clearInterval(this._timer);
     }
     get _entity() {
-      return pickSpeaker(this._hass, this._speakers, this._picked);
+      if (!this._shared) return pickSpeaker(this._hass, this._speakers, this._picked);
+      if (this._moving) return this._moving;
+      return pickSession(this._hass, this._speakers, this._picked, this._config.default);
     }
     get _stateObj() {
       return this._hass.states[this._entity];
@@ -3995,7 +4022,10 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
         this._speakersKey = null;
         this._renderSpeakers();
       });
-      const media = (service, data = {}) => this._call("media_player", service, data, { entity_id: this._target });
+      const media = (service, data = {}) => {
+        this._keep();
+        return this._call("media_player", service, data, { entity_id: this._target });
+      };
       $(".play").addEventListener("click", () => {
         const st = this._hass.states[this._target];
         if (!st || !ACTIVE.includes(st.state)) {
@@ -4022,11 +4052,67 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
       $(".repeat").addEventListener("click", () => media("repeat_set", { repeat: nextRepeat(nowPlayingInfo(this._hass.states[this._target]).repeat) }));
       $(".mute").addEventListener("click", () => {
         const st = this._stateObj;
-        if (has(st, F.VOLUME_MUTE)) this._call("media_player", "volume_mute", { is_volume_muted: !st.attributes.is_volume_muted }, { entity_id: this._entity });
-        else this._call("media_player", "volume_set", { volume_level: 0 }, { entity_id: this._entity });
+        if (has(st, F.VOLUME_MUTE)) this._call("media_player", "volume_mute", { is_volume_muted: !st.attributes.is_volume_muted }, { entity_id: this._together() });
+        else this._setVolume(0);
       });
-      this._bindRange($(".vol"), (v) => this._call("media_player", "volume_set", { volume_level: v }, { entity_id: this._entity }), $(".pct"));
+      this._bindRange($(".vol"), (v) => this._setVolume(v), $(".pct"));
       this._bindSeek($(".bar"));
+    }
+    // Using the card holds it on this speaker, also when it is paused and another one plays.
+    _keep() {
+      if (this._shared) this._picked = this._entity;
+    }
+    // The speakers that play together now (from the card's point of view: one).
+    _together() {
+      const st = this._stateObj;
+      const members = (st && st.attributes.group_members || []).filter((id) => this._hass.states[id]);
+      return this._shared && members.length > 1 ? members : [this._entity];
+    }
+    async _setVolume(v) {
+      const members = this._together();
+      if (members.length < 2) return this._call("media_player", "volume_set", { volume_level: v }, { entity_id: this._entity });
+      const from = nowPlayingInfo(this._stateObj).volume;
+      const done = await Promise.all(groupVolumes(this._hass, members, from, v).map(([id, level2]) => this._call("media_player", "volume_set", { volume_level: level2 }, { entity_id: id })));
+      return done.every(Boolean);
+    }
+    // The music goes to `entity` and leaves the speaker it was on.
+    async _moveTo(entity) {
+      const from = this._target;
+      const kind = moveKind(this._hass, from, entity);
+      if (kind === "move") {
+        this._moving = entity;
+        this._redrawSpeakers();
+        const ok = await this._call("music_assistant", "transfer_queue", { source_player: from }, { entity_id: entity });
+        if (ok) {
+          this._picked = entity;
+          await this._until(() => nowPlayingInfo(this._hass.states[entity]).active);
+        }
+        this._moving = null;
+        this._redrawSpeakers();
+        return;
+      }
+      this._picked = entity;
+      this._moving = null;
+      this._redrawSpeakers();
+      if (kind === "foreign") this._setAlert({ kind: "generic", text: "Tego g\u0142o\u015Bnika nie obs\u0142uguje Music Assistant, wi\u0119c muzyka tam nie przejdzie. Mo\u017Cesz w\u0142\u0105czy\u0107 na nim co\u015B od nowa." });
+    }
+    async _joinIn(entity) {
+      this._keep();
+      const lead = this._target;
+      if (!await this._call("media_player", "join", { group_members: [entity] }, { entity_id: lead })) return false;
+      const joined = () => ((this._hass.states[lead] || { attributes: {} }).attributes.group_members || []).includes(entity);
+      if (await this._until(joined, 8e3)) return true;
+      this._setAlert({ kind: "generic", text: `${speakerName(this._hass, this._speakers, entity)} nie do\u0142\u0105czy\u0142. G\u0142o\u015Bniki r\xF3\u017Cnych system\xF3w (np. Google i Echo) cz\u0119sto nie graj\u0105 razem. Dotknij jego nazwy, a muzyka si\u0119 tam przeniesie.` });
+      return false;
+    }
+    async _until(test, ms = 5e3) {
+      const end = Date.now() + ms;
+      while (!test() && Date.now() < end) await new Promise((ok) => setTimeout(ok, 150));
+      return test();
+    }
+    _redrawSpeakers() {
+      this._speakersKey = null;
+      this._update();
     }
     _bindRange(input, commit, label) {
       const paint = () => {
@@ -4093,7 +4179,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
       $(".title").innerHTML = idle ? "" : `<span class="eq"><i></i><i></i><i></i></span>${escapeHtml(np.title)}`;
       $(".artist").textContent = np.artist;
       $(".album").textContent = np.album;
-      $(".hint").textContent = !self ? "G\u0142o\u015Bnik niedost\u0119pny" : self.state === "unavailable" ? "G\u0142o\u015Bnik niedost\u0119pny" : "";
+      $(".hint").textContent = !self ? "G\u0142o\u015Bnik niedost\u0119pny" : self.state === "unavailable" ? "G\u0142o\u015Bnik niedost\u0119pny" : this._strayText();
       const art = $(".art");
       if (art.dataset.pic !== String(np.picture)) {
         art.dataset.pic = String(np.picture);
@@ -4135,6 +4221,14 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
       this._renderSpeakers();
       this._markActive();
     }
+    // Other music still playing elsewhere (started by voice or in another app).
+    _strays() {
+      return this._shared ? stopTargets(this._hass, this._target, this._speakers) : [];
+    }
+    _strayText() {
+      const names = this._moving ? [] : this._strays().map((id) => speakerName(this._hass, this._speakers, id));
+      return names.length ? `Co innego gra: ${names.join(", ")}` : "";
+    }
     _tick() {
       if (!this._hass || !this._config) return;
       const root = this.shadowRoot;
@@ -4160,6 +4254,8 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
       const cur = hass.states[current];
       const curMembers = cur && cur.attributes.group_members || [current];
       const canGroupCur = has(cur, F.GROUPING);
+      const shared = this._shared;
+      const strays = this._strays();
       const rows = this._speakers.map((s) => {
         const st = hass.states[s.entity];
         const np = nowPlayingInfo(st);
@@ -4169,10 +4265,12 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
           name: speakerName(hass, this._speakers, s.entity),
           icon: s.icon || "mdi:speaker",
           state: st ? st.state : "unavailable",
-          sub: !st || st.state === "unavailable" ? "Niedost\u0119pny" : np.active ? `${np.playing ? "Gra" : "Pauza"} \xB7 ${np.title}${np.artist ? " \u2013 " + np.artist : ""}` : st.state === "off" ? "Wy\u0142\u0105czony" : "Wolny",
+          stray: strays.includes(s.entity),
+          leads: shared && s.entity === current && curMembers.length > 1,
+          sub: !st || st.state === "unavailable" ? "Niedost\u0119pny" : shared ? this._moving === s.entity ? "Przenosz\u0119 muzyk\u0119\u2026" : s.entity === current || joined ? nowPlayingInfo(hass.states[this._target]).playing ? "Gra" : nowPlayingInfo(hass.states[this._target]).active ? "Pauza" : "Wybrany" : strays.includes(s.entity) ? `Gra co innego: ${np.title}` : "" : np.active ? `${np.playing ? "Gra" : "Pauza"} \xB7 ${np.title}${np.artist ? " \u2013 " + np.artist : ""}` : st.state === "off" ? "Wy\u0142\u0105czony" : "Wolny",
           volume: np.volume,
           current: s.entity === current,
-          playing: np.playing,
+          playing: shared ? np.playing && (s.entity === current || joined) : np.playing,
           joined,
           canGroup: canGroupCur && has(st, F.GROUPING) && s.entity !== current
         };
@@ -4190,19 +4288,25 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
         return;
       }
       this._speakersKey = key;
-      host.innerHTML = rows.map((r) => `
-        <div class="sp ${r.current ? "current" : ""} ${r.playing ? "playing" : ""} ${r.state === "unavailable" ? "unavailable" : ""}"
+      const many = rows.length > 1;
+      host.innerHTML = (shared && many ? '<div class="how">Dotknij g\u0142o\u015Bnika, \u017Ceby przenie\u015B\u0107 tam muzyk\u0119. \u201EDo\u0142\u0105cz\u201D gra na kilku naraz.</div>' : "") + rows.map((r) => `
+        <div class="sp ${r.current || shared && r.joined ? "current" : ""} ${r.playing ? "playing" : ""} ${r.state === "unavailable" ? "unavailable" : ""}"
              data-entity="${escapeHtml(r.entity)}" role="button" tabindex="0" aria-pressed="${r.current}">
           <div class="ic"><ha-icon icon="${escapeHtml(r.icon)}"></ha-icon></div>
           <div class="nm"><b>${escapeHtml(r.name)}</b><small>${escapeHtml(r.sub)}</small></div>
-          ${r.current ? "" : `<button class="link ${r.joined ? "on" : ""}" ${r.canGroup ? "" : 'disabled title="Grupowanie niedost\u0119pne"'}
+          ${r.stray ? '<button class="off" title="Wy\u0142\u0105cz t\u0119 drug\u0105 muzyk\u0119"><ha-icon icon="mdi:stop"></ha-icon>Wy\u0142\u0105cz</button>' : r.current && !r.leads ? "" : r.leads ? '<button class="link on" aria-pressed="true" title="Przesta\u0144 gra\u0107 tutaj"><ha-icon icon="mdi:link-variant"></ha-icon>Razem</button>' : `<button class="link ${r.joined ? "on" : ""}" ${r.canGroup ? "" : 'disabled title="Grupowanie niedost\u0119pne"'}
               aria-pressed="${r.joined}" title="${r.joined ? "Od\u0142\u0105cz od grupy" : "Graj razem"}">
               <ha-icon icon="${r.joined ? "mdi:link-variant" : "mdi:plus"}"></ha-icon>${r.joined ? "Razem" : "Do\u0142\u0105cz"}</button>`}
           <div class="vol"><input type="range" min="0" max="1" step="0.01" value="${r.volume}" style="--v:${r.volume * 100}%" aria-label="G\u0142o\u015Bno\u015B\u0107 ${escapeHtml(r.name)}"><span>${Math.round(r.volume * 100)}%</span></div>
         </div>`).join("");
       host.querySelectorAll(".sp").forEach((el) => {
         const entity = el.dataset.entity;
+        const row = rows.find((x) => x.entity === entity);
         const pick = () => {
+          if (shared) {
+            if (!row.current && !row.joined && !this._moving) this._moveTo(entity);
+            return;
+          }
           this._picked = entity;
           this._speakersKey = null;
           this._update();
@@ -4216,12 +4320,17 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
         });
         const input = el.querySelector("input");
         this._bindRange(input, (v) => this._call("media_player", "volume_set", { volume_level: v }, { entity_id: entity }), input.nextElementSibling);
+        const off = el.querySelector(".off");
+        if (off) off.addEventListener("click", (e) => {
+          e.stopPropagation();
+          this._call("media_player", "media_stop", {}, { entity_id: entity });
+        });
         const link = el.querySelector(".link");
         if (link) {
           link.addEventListener("click", async (e) => {
             e.stopPropagation();
             link.classList.add("busy");
-            const ok = link.classList.contains("on") ? await this._call("media_player", "unjoin", {}, { entity_id: entity }) : await this._call("media_player", "join", { group_members: [entity] }, { entity_id: this._target });
+            const ok = link.classList.contains("on") ? await this._call("media_player", "unjoin", {}, { entity_id: entity }) : shared ? await this._joinIn(entity) : await this._call("media_player", "join", { group_members: [entity] }, { entity_id: this._target });
             link.classList.remove("busy");
             if (!ok) {
               this._speakersKey = null;
@@ -4363,6 +4472,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
     // Music off. Music Assistant's stop keeps the queue, so the track stays there as if paused:
     // clearing the queue ends it and the card goes back to its idle look.
     async _turnOff() {
+      this._picked = this._shared ? this._entity : this._picked;
       const id = this._target;
       const ok = await this._call("media_player", "media_stop", {}, { entity_id: id });
       if (!ok || !has(this._hass.states[id], F.CLEAR_PLAYLIST)) return;
@@ -4375,7 +4485,8 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
     // One thing at a time: stop the other speakers (and `stop_also` players) that play
     // something else, so a station here does not run next to Spotify there.
     async _stopOthers() {
-      if (this._config.single_stream === false) return;
+      if (!this._shared) return;
+      this._keep();
       const ids2 = stopTargets(this._hass, this._target, this._speakers, this._config.stop_also);
       for (const id of ids2) await this._call("media_player", "media_stop", {}, { entity_id: id });
     }
