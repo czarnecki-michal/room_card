@@ -24,6 +24,8 @@ import './modules/climate.js';
 import './modules/air.js';
 import './modules/appliance.js';
 import './modules/camera.js';
+import { followLook } from './look.js';
+import { PLAN_PIGMENT } from './pigment.js';
 
 const HOLD_MS = 500;
 
@@ -61,7 +63,7 @@ const CARD_STYLE = `
            transition: background .2s ease, color .2s ease, transform .15s ease; touch-action: manipulation; }
   .badge:hover { transform:translate(-50%,-50%) scale(1.08); }
   .badge ha-icon { --mdc-icon-size:20px; pointer-events:none; }
-  .badge.active { background: var(--primary-color, #4fa3ff); color:#fff; border-color: transparent; }
+  .badge.active { background: var(--primary-color, #4fa3ff); color:var(--home-on-accent, #fff); border-color: transparent; }
   .badge.active.colored { background: var(--on-color); color:#1b2027; box-shadow: 0 2px 8px rgba(0,0,0,.3); }
   .badge.wait ha-icon { animation: fp-wait 1.1s ease-in-out .5s infinite alternate; } /* sent, not confirmed yet */
   @keyframes fp-wait { to { opacity:.4; } }
@@ -151,7 +153,7 @@ const CARD_STYLE = `
   .sel-toggle { width:36px; height:36px; border-radius:10px; cursor:pointer;
                 border:1px solid rgba(255,255,255,.14); background:rgba(32,39,48,.88); color:#aab4c0;
                 display:flex; align-items:center; justify-content:center; --mdc-icon-size:20px; }
-  .stage.selecting .sel-toggle { background: var(--primary-color, #4fa3ff); color:#fff; }
+  .stage.selecting .sel-toggle { background: var(--primary-color, #4fa3ff); color:var(--home-on-accent, #fff); }
   .stage.istwin .sel-toggle { display:none; } /* 3D: in the menu */
   .selbar { position:absolute; left:8px; right:8px; bottom:8px; display:none; align-items:center; gap:6px; flex-wrap:wrap;
             padding:8px 10px; border-radius:14px; background: var(--fp-chip); box-shadow:0 6px 20px rgba(0,0,0,.2); z-index:2;
@@ -161,7 +163,7 @@ const CARD_STYLE = `
   .selbar button { font:inherit; font-size:.8rem; color:inherit; border:0; border-radius:12px; padding:0 12px; min-height:40px; cursor:pointer;
   .selbar button:disabled { opacity:.4; }
                    background: color-mix(in srgb, var(--fp-text) 10%, transparent); }
-  .selbar button.primary { background: var(--primary-color, #4fa3ff); color:#fff; }
+  .selbar button.primary { background: var(--primary-color, #4fa3ff); color:var(--home-on-accent, #fff); }
   .badge.unavailable { opacity:.45; filter:grayscale(1); }
   .badge.muted { opacity:.6; box-shadow: inset 0 0 0 2px rgba(255,107,107,.7); }
   .badge.pulse::after { content:''; position:absolute; inset:-1px; border-radius:50%;
@@ -269,12 +271,12 @@ const CARD_STYLE = `
   .mini button.pp, .mini button.nx { width:36px; height:36px; border-radius:50%; border:0; cursor:pointer; flex:none;
                display:flex; align-items:center; justify-content:center; color: var(--primary-text-color, #e6e9ee);
                background: rgba(255,255,255,.08); }
-  .mini button.pp { background: var(--primary-color, #4fa3ff); color:#fff; }
+  .mini button.pp { background: var(--primary-color, #4fa3ff); color:var(--home-on-accent, #fff); }
   .error { padding:16px; color: var(--error-color, #ff6b6b); }
   .loading { padding:40px 16px; text-align:center; color: var(--secondary-text-color, #9aa4b1); font-size:.9rem; }
   .debug { position:absolute; left:8px; bottom:8px; padding:4px 10px; border-radius:8px; font:12px monospace;
            background:rgba(0,0,0,.7); color:#ffd166; pointer-events:none; }
-`;
+` + PLAN_PIGMENT;
 
 const POPUP_STYLE = `
   .fp-pop { position:fixed; z-index:9999; left:0; top:0; animation: fp-pop .14s ease-out; }
@@ -382,6 +384,7 @@ class FloorplanCard extends HTMLElement {
   }
 
   set hass(hass) {
+    followLook(this, hass);
     const prev = this._hass;
     this._hass = live(hass, this);
     hass = this._hass;
@@ -1728,10 +1731,11 @@ class FloorplanCard extends HTMLElement {
     // The view's theme does not reach the page's body: take its colours along.
     const look = getComputedStyle(this);
     for (const v of ['--primary-text-color', '--secondary-text-color', '--card-background-color', '--primary-color', '--text-primary-color',
-      '--divider-color', '--home-accent', '--error-color']) {
+      '--divider-color', '--home-accent', '--home-on-accent', '--error-color']) {
       const val = look.getPropertyValue(v).trim();
       if (val) host.style.setProperty(v, val);
     }
+    if (this.hasAttribute('look')) host.style.fontFamily = look.fontFamily;
     const pop = root.querySelector('.fp-pop');
     const dialog = root.querySelector('.fp-dialog');
     dialog.appendChild(content);

@@ -1,6 +1,8 @@
 // Shared look and helpers of the home-* cards (header, weather, rooms, lights, device).
 import { escapeHtml } from '../plan-render.js';
 import { live, waiting, setSoon } from '../live.js';
+import { followLook } from '../look.js';
+import { BASE_PIGMENT } from '../pigment.js';
 import '../press.js';
 
 export { escapeHtml, waiting, setSoon };
@@ -38,7 +40,7 @@ export const BASE = `
   .card-head h2 { margin:0; font-size:1.05em; font-weight:600; letter-spacing:-.01em; }
   .card-head span { font-size:.75em; color: var(--h-muted); }
   @media (prefers-reduced-motion: reduce) { * { animation:none !important; transition:none !important; } }
-`;
+` + BASE_PIGMENT;
 
 // Colours of the round icons, by name (config `color`) or by domain.
 export const COLORS = {
@@ -192,6 +194,7 @@ export class HomeCard extends (typeof HTMLElement !== 'undefined' ? HTMLElement 
   set hass(hass) {
     const old = this._hass;
     this._hass = live(hass, this);
+    followLook(this, hass);
     if (!this._config) return;
     if (!this.shadowRoot.firstChild) this.render();
     else if (!old || this.changed(old, this._hass)) this.update();

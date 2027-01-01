@@ -100,7 +100,7 @@ const STYLE = BASE + `
   .btn.on { background: color-mix(in srgb, var(--h-accent) 20%, transparent); color: var(--h-accent-text, var(--h-accent)); }
   .btn .n { font-variant-numeric: tabular-nums; }
   .btn.lights.on { padding: 0 10px 0 8px; }
-  .btn.confirm { padding: 0 12px 0 10px; background: var(--h-accent); color: #fff; }
+  .btn.confirm { padding: 0 12px 0 10px; background: var(--h-accent); color: var(--home-on-accent, #fff); }
   .btn.busy { opacity:.6; pointer-events:none; }
   .btn.vac.on ha-icon { animation: wiggle 1.6s ease-in-out infinite; }
   @keyframes wiggle { 0%,100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg); } }

@@ -5,6 +5,7 @@ import { sending, track } from '../live.js';
 import { on, paint } from '../paint.js';
 import { BASE, HomeCard, escapeHtml, moreInfo, clock } from './common.js';
 import { snapshotUrl, streamUrl } from '../modules/camera.js';
+import { PRINTER_PIGMENT } from '../pigment.js';
 
 // Entity of each part: tried as `<domain>.<prefix>_<suffix>`, else by the entity's translation key.
 export const PARTS = {
@@ -356,7 +357,7 @@ const STYLE = BASE + `
          background: rgba(127,127,127,.12); }
   .btn:hover { background: rgba(127,127,127,.2); }
   .btn ha-icon { --mdc-icon-size:19px; }
-  .btn.primary { background: var(--h-accent); color:#fff; }
+  .btn.primary { background: var(--h-accent); color:var(--home-on-accent, #fff); }
   .btn.primary:hover { filter: brightness(1.08); background: var(--h-accent); }
   .btn:disabled { opacity:.65; cursor:default; }
   .btn.stop.confirm { background:#d94848; color:#fff; }
@@ -383,7 +384,7 @@ const STYLE = BASE + `
     .speed button { padding:0 6px; }
   }
   :host { container-type: inline-size; }
-`;
+` + PRINTER_PIGMENT;
 
 const KIND_COLOR = { run: '#4caf7d', pause: '#f2b544', done: 'var(--h-accent)', bad: '#e05555', off: 'rgba(127,127,127,.7)', idle: 'rgba(127,127,127,.7)' };
 

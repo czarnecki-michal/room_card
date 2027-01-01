@@ -50,6 +50,13 @@
   <div class="page" id="page"></div>
   <script type="module">
     await customElements.whenDefined('home-header-card');
+    // ?theme=pigment: the values of themes/pigment.yaml.
+    const theme = new URLSearchParams(location.search).get('theme');
+    if (theme) {
+      const yaml = (await (await fetch(`../themes/${theme}.yaml`)).text()).split('modes:')[0];
+      for (const [, k, v] of yaml.matchAll(/^  ([\w-]+): "(.*)"$/gm)) document.documentElement.style.setProperty(`--${k}`, v);
+      document.documentElement.style.setProperty('background', 'var(--lovelace-background)', 'important');
+    }
     const page = document.getElementById('page');
     const add = (type, config, cls = '', parent = page) => {
       const el = document.createElement(type);

@@ -152,7 +152,7 @@ const STYLE = BASE_STYLE + `
   .controls button { border:0; color:inherit; cursor:pointer; border-radius:50%; display:flex; align-items:center;
                      justify-content:center; width:36px; height:36px; background:none; padding:0; }
   .controls button:hover { background: color-mix(in srgb, var(--primary-text-color, #e6e9ee) 8%, transparent); }
-  .controls .playpause { width:42px; height:42px; background: var(--primary-color, #4fa3ff); color:#fff; }
+  .controls .playpause { width:42px; height:42px; background: var(--primary-color, #4fa3ff); color:var(--home-on-accent, #fff); }
   .controls .playpause:hover { background: var(--primary-color, #4fa3ff); filter: brightness(1.1); }
   :host([data-off]) .np, :host([data-off]) .vol-host { opacity:.45; }
   .vol { display:flex; align-items:center; gap:10px; font-size:.8rem; margin-top:12px; }
@@ -176,7 +176,7 @@ const STYLE = BASE_STYLE + `
   .alert .actions { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
   .alert button, .alert .x { font:inherit; font-size:.78rem; border:0; border-radius:14px; padding:5px 10px; cursor:pointer;
            background: color-mix(in srgb, var(--primary-text-color, #e6e9ee) 10%, transparent); color:inherit; }
-  .alert button.primary { background: var(--primary-color, #4fa3ff); color:#fff; }
+  .alert button.primary { background: var(--primary-color, #4fa3ff); color:var(--home-on-accent, #fff); }
   .alert-head { display:flex; gap:8px; align-items:flex-start; }
   .alert-head span { flex:1; }
   .alert .x { padding:0 6px; background:none; opacity:.7; }
@@ -191,7 +191,7 @@ const STYLE = BASE_STYLE + `
                 background: color-mix(in srgb, var(--primary-text-color, #e6e9ee) 10%, transparent); font-size:.85rem; flex:none; }
   .pill.on { background: color-mix(in srgb, var(--primary-color, #4fa3ff) 22%, transparent);
              border-color: var(--primary-color, #4fa3ff); }
-  .pill.on .mark { background: var(--primary-color, #4fa3ff); color:#fff; }
+  .pill.on .mark { background: var(--primary-color, #4fa3ff); color:var(--home-on-accent, #fff); }
   .pill.busy { opacity:.6; pointer-events:none; }
   .pill:disabled { opacity:.4; cursor:not-allowed; }
   .pill .who { display:flex; align-items:center; gap:6px; }

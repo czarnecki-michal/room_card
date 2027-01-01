@@ -9,6 +9,7 @@ import { roomInfo, roomSegment, unknownRoom } from './rooms-card.js';
 import { fetchSegments, segmentCleanCall, vacuumInfo } from '../modules/vacuum.js';
 import './lights-card.js';
 import './climate-card.js';
+import { ROOM_PIGMENT, pigmentOf } from '../pigment.js';
 
 // History API (minimal response) → [[ms, value], ...].
 export function historyPoints(list) {
@@ -112,7 +113,7 @@ const STYLE = BASE + `
          background: rgba(127,127,127,.12); }
   .act ha-icon { --mdc-icon-size:16px; }
   .act:hover { background: rgba(127,127,127,.2); }
-  .act.confirm { background: var(--h-accent); color:#fff; }
+  .act.confirm { background: var(--h-accent); color: var(--home-on-accent, #fff); }
   .act.busy { opacity:.6; pointer-events:none; }
   .chips { display:flex; flex-wrap:wrap; gap:6px; }
   .chip { display:flex; align-items:center; gap:7px; height:34px; padding:0 12px 0 5px; border-radius:17px; background: var(--home-tile, rgba(127,127,127,.07));
@@ -124,7 +125,7 @@ const STYLE = BASE + `
   .err { font-size:.72em; color:#dc2626; }
   .vac.on .dot ha-icon { animation: wiggle 1.6s ease-in-out infinite; }
   @keyframes wiggle { 0%,100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg); } }
-`;
+` + ROOM_PIGMENT;
 
 const TOGGLE = ['light', 'switch', 'fan', 'humidifier', 'input_boolean', 'climate', 'media_player', 'script', 'scene'];
 
@@ -179,6 +180,9 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-room-card'))
       const $ = (s) => this.shadowRoot.querySelector(s);
       const color = roomColor(c.color);
       if (color) $('.card').style.setProperty('--room', color);
+      const [deep, tint] = pigmentOf(c.color);
+      $('.card').style.setProperty('--deep', deep);
+      $('.card').style.setProperty('--tint', tint);
       if (c.temperature) {
         $('.clim').addEventListener('click', () => moreInfo(this, c.temperature));
         $('.graph').addEventListener('click', () => moreInfo(this, c.temperature));

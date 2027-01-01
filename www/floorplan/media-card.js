@@ -3,6 +3,8 @@
 // radio stations from the config, Music Assistant playlists, albums, artists and search.
 import { live, actual, expect } from './live.js';
 import { on, paint, holdRange } from './paint.js';
+import { followLook } from './look.js';
+import { MEDIA_PIGMENT } from './pigment.js';
 import './press.js';
 import { escapeHtml } from './plan-render.js';
 import { safeImageUrl } from './image-url.js';
@@ -562,7 +564,7 @@ const STYLE = `
   }
 
   @media (prefers-reduced-motion: reduce) { * { animation:none !important; transition:none !important; } }
-`;
+` + MEDIA_PIGMENT;
 
 const css = (v) => String(v).replace(/["\\]/g, '\\$&');
 // For element.style.cssText …
@@ -609,6 +611,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
     set hass(hass) {
       const first = !this._hass;
       this._hass = live(hass, this);
+      followLook(this, hass);
       if (!this._config) return;
       if (!this.shadowRoot.firstChild) this._render();
       else this._update();

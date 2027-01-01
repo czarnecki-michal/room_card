@@ -406,7 +406,7 @@ var init_registry = __esm({
 var CARD_VERSION;
 var init_version = __esm({
   "www/floorplan/version.js"() {
-    CARD_VERSION = "0.41.0";
+    CARD_VERSION = "0.42.0";
   }
 });
 
@@ -1716,7 +1716,7 @@ var init_popup_style = __esm({
          background: color-mix(in srgb, var(--primary-text-color, #e6e9ee) 7%, transparent); padding:10px 4px 8px; display:flex; flex-direction:column; align-items:center;
          gap:4px; font-size:.75rem; }
   .btns button:hover, .chips button:hover { background: color-mix(in srgb, var(--primary-text-color, #e6e9ee) 12%, transparent); }
-  .btns button.primary { background: var(--primary-color, #4fa3ff); color:#fff; }
+  .btns button.primary { background: var(--primary-color, #4fa3ff); color:var(--home-on-accent, #fff); }
   .chips { display:flex; flex-wrap:wrap; gap:6px; }
   .chips button { flex-direction:row; min-height:36px; box-sizing:border-box; padding:6px 13px; border-radius:16px; font-size:.8rem; }
   .power { width:48px; height:28px; border-radius:14px; border:0; cursor:pointer; position:relative; flex:none;
@@ -1729,7 +1729,7 @@ var init_popup_style = __esm({
   input[type=range] { height:40px; }
   .power.on { background: var(--accent, var(--primary-color, #4fa3ff)); }
   .power.on::after { transform: translateX(20px); }
-  .chips button.on { background: var(--accent, var(--primary-color, #4fa3ff)); color:#fff; }
+  .chips button.on { background: var(--accent, var(--primary-color, #4fa3ff)); color:var(--home-on-accent, #fff); }
 `;
   }
 });
@@ -2093,7 +2093,7 @@ var init_vacuum = __esm({
   .hint { font-size:.75rem; opacity:.55; margin:-2px 0 8px; }
   .rooms-row { display:flex; gap:8px; margin-top:10px; align-items:center; }
   .rooms-row .go { flex:1; font:inherit; border:0; border-radius:12px; padding:10px; cursor:pointer;
-                   background: var(--primary-color, #4fa3ff); color:#fff; font-size:.85rem; }
+                   background: var(--primary-color, #4fa3ff); color:var(--home-on-accent, #fff); font-size:.85rem; }
   .rooms-row .go:disabled { opacity:.35; cursor:default; }
   .chips button.rep { padding:6px 10px; }
   .msg { font-size:.8rem; opacity:.6; }
@@ -3563,7 +3563,7 @@ var STYLE = BASE_STYLE + `
   .controls button { border:0; color:inherit; cursor:pointer; border-radius:50%; display:flex; align-items:center;
                      justify-content:center; width:36px; height:36px; background:none; padding:0; }
   .controls button:hover { background: color-mix(in srgb, var(--primary-text-color, #e6e9ee) 8%, transparent); }
-  .controls .playpause { width:42px; height:42px; background: var(--primary-color, #4fa3ff); color:#fff; }
+  .controls .playpause { width:42px; height:42px; background: var(--primary-color, #4fa3ff); color:var(--home-on-accent, #fff); }
   .controls .playpause:hover { background: var(--primary-color, #4fa3ff); filter: brightness(1.1); }
   :host([data-off]) .np, :host([data-off]) .vol-host { opacity:.45; }
   .vol { display:flex; align-items:center; gap:10px; font-size:.8rem; margin-top:12px; }
@@ -3587,7 +3587,7 @@ var STYLE = BASE_STYLE + `
   .alert .actions { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
   .alert button, .alert .x { font:inherit; font-size:.78rem; border:0; border-radius:14px; padding:5px 10px; cursor:pointer;
            background: color-mix(in srgb, var(--primary-text-color, #e6e9ee) 10%, transparent); color:inherit; }
-  .alert button.primary { background: var(--primary-color, #4fa3ff); color:#fff; }
+  .alert button.primary { background: var(--primary-color, #4fa3ff); color:var(--home-on-accent, #fff); }
   .alert-head { display:flex; gap:8px; align-items:flex-start; }
   .alert-head span { flex:1; }
   .alert .x { padding:0 6px; background:none; opacity:.7; }
@@ -3602,7 +3602,7 @@ var STYLE = BASE_STYLE + `
                 background: color-mix(in srgb, var(--primary-text-color, #e6e9ee) 10%, transparent); font-size:.85rem; flex:none; }
   .pill.on { background: color-mix(in srgb, var(--primary-color, #4fa3ff) 22%, transparent);
              border-color: var(--primary-color, #4fa3ff); }
-  .pill.on .mark { background: var(--primary-color, #4fa3ff); color:#fff; }
+  .pill.on .mark { background: var(--primary-color, #4fa3ff); color:var(--home-on-accent, #fff); }
   .pill.busy { opacity:.6; pointer-events:none; }
   .pill:disabled { opacity:.4; cursor:not-allowed; }
   .pill .who { display:flex; align-items:center; gap:6px; }
@@ -3929,6 +3929,241 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-speaker
 // www/floorplan/media-card.js
 init_live();
 init_paint();
+
+// www/floorplan/look.js
+var cards2 = /* @__PURE__ */ new Set();
+var timers = [];
+var themeKey = null;
+var fontAsked = false;
+function loadFont() {
+  if (fontAsked || typeof FontFace === "undefined") return;
+  fontAsked = true;
+  const base = /\/www\/floorplan\//.test(import.meta.url) ? "../../dist/" : "./";
+  const files = [
+    ["pigment-latin.woff2", "U+0000-00FF, U+0131, U+0152-0153, U+2000-206F, U+20AC, U+2122, U+2212"],
+    ["pigment-latin-ext.woff2", "U+0100-0130, U+0132-0151, U+0154-02BA, U+1E00-1E9F, U+20A0-20AB"]
+  ];
+  for (const [file, unicodeRange] of files) {
+    const face = new FontFace(
+      "Bricolage Grotesque",
+      `url("${new URL(base + file, import.meta.url).href}") format("woff2")`,
+      { weight: "200 800", display: "swap", unicodeRange }
+    );
+    document.fonts.add(face);
+  }
+}
+function read2(el) {
+  const look = getComputedStyle(el).getPropertyValue("--home-look").trim().replace(/["']/g, "");
+  if ((el.getAttribute("look") || "") === look) return;
+  if (look) el.setAttribute("look", look);
+  else el.removeAttribute("look");
+  if (look === "pigment") loadFont();
+}
+function refreshLooks() {
+  timers.forEach(clearTimeout);
+  timers = [0, 250, 1500].map((ms) => setTimeout(() => cards2.forEach((el) => {
+    if (el.isConnected) read2(el);
+    else if (ms === 1500) cards2.delete(el);
+  }), ms));
+}
+function followLook(el, hass) {
+  const t = hass && hass.themes;
+  const key = t ? `${t.darkMode}|${t.theme}|${JSON.stringify(hass.selectedTheme || "")}|${Object.keys(t.themes || {}).length}` : "";
+  const changed = key !== themeKey || t && t !== followLook.themes;
+  themeKey = key;
+  followLook.themes = t;
+  if (!cards2.has(el)) {
+    cards2.add(el);
+    if (el.isConnected) read2(el);
+    refreshLooks();
+  } else if (changed) refreshLooks();
+}
+if (typeof window !== "undefined" && window.addEventListener) window.addEventListener("settheme", refreshLooks);
+
+// www/floorplan/pigment.js
+var P = ':host([look="pigment"])';
+var INK = "#101715";
+var PIGMENTS = {
+  teal: ["#17493b", "#bde8d4"],
+  blue: ["#184468", "#bcdcf5"],
+  pink: ["#7a2a48", "#f9cbda"],
+  purple: ["#43346f", "#d9cdf8"],
+  indigo: ["#2f3a78", "#cdd5fa"],
+  cyan: ["#124c57", "#b9e6ee"],
+  green: ["#24502b", "#c6e9c4"],
+  orange: ["#6b3a1c", "#fad3b4"],
+  amber: ["#5e431a", "#f3dcae"],
+  red: ["#74302b", "#f9c9c2"],
+  brown: ["#4f3a2a", "#e6d2bf"],
+  grey: ["#343c3a", "#d8e0dc"]
+};
+var pigmentOf = (name) => PIGMENTS[name] || (name ? [`color-mix(in srgb, ${name} 42%, #0d1211)`, `color-mix(in srgb, ${name} 32%, #ffffff)`] : PIGMENTS.grey);
+var BASE_PIGMENT = `
+  ${P} { font-family: var(--home-font-family, 'Bricolage Grotesque', system-ui, sans-serif); --on: var(--look-on, var(--h-accent)); --ink: ${INK}; }
+  ${P} .card { border:0; box-shadow:none; -webkit-backdrop-filter:none; backdrop-filter:none; }
+`;
+var ROOM_PIGMENT = `
+  ${P} .card { background: var(--deep); color:#fff; padding:0 16px 16px; gap:8px;
+    --h-text:#fff; --h-muted: var(--tint); --look-on: var(--tint); --on: var(--tint); --home-tile: rgba(255,255,255,.09); }
+  ${P} .card::before { display:none; }
+  ${P} .head { display:grid; grid-template-columns: minmax(0,1fr) auto; gap:8px 12px; align-items:start; padding:20px 4px 0; }
+  ${P} .head .dot { width:24px; height:24px; background:none; color:#fff; border-radius:0; }
+  ${P} .head .dot ha-icon { --mdc-icon-size:24px; }
+  ${P} .title { grid-row:2; }
+  ${P} .title b { font-size:1.55em; line-height:1.08; letter-spacing:-.025em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  ${P} .title small { font-size:.78em; margin-top:4px; }
+  ${P} .clim { grid-area:1 / 2 / 3 / 3; }
+  ${P} .clim b { font-size:2.3em; letter-spacing:-.045em; }
+  ${P} .clim small { display:block; font-size:.78em; margin-top:5px; }
+  ${P} .clim small[data-level] { color: var(--tint); font-weight:500; }
+  /* the last day's temperature: a wave; below it the card is a shade darker */
+  ${P} .graph, ${P} .graph:empty { display:block; height:44px; margin:-4px -16px 2px; }
+  ${P} .graph:empty { height:10px; margin-bottom:6px; }
+  ${P} .graph::after { content:''; position:absolute; left:0; right:0; top:100%; height:4000px; background: rgba(0,0,0,.2); pointer-events:none; }
+  ${P} .graph .a { fill: rgba(0,0,0,.2); }
+  ${P} .graph .t, ${P} .graph .h { display:none; }
+  ${P} .chips { gap:8px; }
+  ${P} .chip { height:44px; padding:0 14px; border-radius:14px; gap:8px; font-size:.84em; background: var(--home-tile); transition: background-color .2s, color .2s; }
+  ${P} .chip .dot, ${P} .chip .dot.on { width:auto; height:auto; background:none; color:inherit; }
+  ${P} .chip .dot ha-icon { --mdc-icon-size:19px; }
+  ${P} .chip small { color:inherit; font-size:.92em; }
+  ${P} .chip.on, ${P} .chip.confirm { background: var(--tint); color: var(--ink); }
+  ${P} .chip.confirm small { color:inherit; }
+  ${P} .err { color: var(--tint); }
+`;
+var LIGHTS_PIGMENT = `
+  ${P} .tile { transition: background-color .2s, color .2s; border-radius:18px; }
+  ${P}([compact]) .tile { border-radius:18px; }
+  ${P} .tile::before { display:none; }
+  ${P} .tile.on { background: var(--on); color: var(--ink); --h-text: var(--ink); --h-muted: var(--ink); }
+  ${P} .ic, ${P} .tile.on .ic { background:none; color:inherit; width:22px; height:22px; }
+  ${P} .ic ha-icon { --mdc-icon-size:21px; }
+  ${P} .top { align-items:center; }
+  ${P} .pct { font-size:.78em; color:inherit; }
+  ${P} .bar, ${P} .bar .fill { border-radius:3px; }
+  ${P} .bar { height:6px; background: rgba(127,127,127,.3); }
+  ${P} .bar::after { inset:-12px -4px -14px; }
+  ${P} .bar .fill { background: currentColor; }
+  ${P} .sub { color:inherit; }
+`.replaceAll(`${P}([compact])`, ':host([look="pigment"][compact])') + `
+  :host([look="pigment"][compact]) .grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  :host([look="pigment"][compact]) .tile:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  :host([look="pigment"][compact]) .tile { padding:13px 14px 14px; }
+  :host([look="pigment"][compact]) .tile.on { background: var(--on); }
+  :host([look="pigment"][compact]) .tile .ic { width:22px; height:22px; }
+  :host([look="pigment"][compact]) .tile .ic ha-icon { --mdc-icon-size:21px; }
+  :host([look="pigment"][compact]) .name { font-size:.88em; margin-top:8px; }
+  :host([look="pigment"][compact]) .bar { height:6px; border-radius:3px; margin-top:9px; }
+  :host([look="pigment"][compact]) .sub { font-size:.72em; margin-top:0; padding-top:0; min-height:15px; line-height:15px; }
+`;
+var CLIMATE_PIGMENT = `
+  ${P} .row { border-radius:18px; border:0; box-shadow:none; transition: background-color .2s, color .2s; }
+  ${P} .row::before { display:none; }
+  ${P} .row, ${P} .row[data-tone] { --tone: currentColor; --tone-text: inherit; }
+  ${P} .row.active[data-tone="heat"] { background:#ffc9ae; }
+  ${P} .row.active[data-tone="cool"] { background:#bfddf7; }
+  ${P} .row.active[data-tone="heat"], ${P} .row.active[data-tone="cool"] { color: var(--ink); --h-text: var(--ink); --h-muted: var(--ink); }
+  ${P} .row .dot, ${P} .row:not(.off) .dot, ${P} .row.active .dot { background:none; color:inherit; width:28px; }
+  ${P} .row .dot ha-icon { --mdc-icon-size:22px; }
+  ${P} .nm b { font-size:.88em; }
+  ${P} .nm small, ${P} .row.active .nm small { font-size:.74em; color:inherit; }
+  ${P} .step button { border-radius:13px; background: rgba(127,127,127,.24); }
+  ${P} .row .step span { font-weight:600; }
+  ${P} .row.off .step span { color:inherit; }
+  ${P} .bar { height:6px; border-radius:3px; background: rgba(127,127,127,.3); }
+  ${P} .row .bar .fill, ${P} .row.active .bar .fill { background: currentColor; }
+  ${P} .bar .now { background: currentColor; box-shadow:none; top:-4px; bottom:-4px; }
+`;
+var WEATHER_PIGMENT = `
+  ${P} .card { background:#bcdcf5; color: var(--ink); --h-text: var(--ink); --h-muted:#2b3d49; --home-sun: var(--ink); --home-tile: transparent; --h-accent:#184468; }
+  ${P} .temp { font-weight:500; letter-spacing:-.06em; }
+  ${P} .card.today .temp { font-size:2.75em; line-height:.85; }
+  ${P} .now .big, ${P} .hour ha-icon, ${P} .day ha-icon { color: var(--ink) !important; }
+  ${P} .facts span { background: rgba(16,23,21,.08); }
+  ${P} .card.today .facts span { background:none; }
+  ${P} .card.today .hours { padding:7px 0 2px; }
+  ${P} .hour .t { font-weight:600; }
+`;
+var ALERTS_PIGMENT = `
+  ${P} .chip { border:0; border-radius:20px; padding:5px 16px 5px 8px; -webkit-backdrop-filter:none; backdrop-filter:none; }
+  ${P} .chip .dot { background:none; color:inherit; width:30px; }
+  ${P} .chip.warn { background:#f3dcae; color: var(--ink); }
+  ${P} .chip.bad { background:#ffc9ae; color: var(--ink); }
+`;
+var COMMUTE_PIGMENT = `
+  ${P} .box { border:0; box-shadow:none; border-radius:20px; -webkit-backdrop-filter:none; backdrop-filter:none; }
+  ${P} .box.go { background:#cfea7c; } ${P} .box.care { background:#f3dcae; } ${P} .box.no { background:#ffc9ae; }
+  ${P} .box.go, ${P} .box.care, ${P} .box.no { color: var(--ink); --h-text: var(--ink); --h-muted:#36423c; --home-tile: rgba(16,23,21,.08); --c: var(--ink); }
+  ${P} .top .dot { background:none; color:inherit; width:36px; height:40px; }
+  ${P} .box.go, ${P} .box.care, ${P} .box.no { --h-accent: var(--ink); --h-accent-text: var(--ink); }
+  ${P} .box .radar { --h-accent:#cfea7c; --h-text:#f1f5f2; --h-muted:#a3afa9; }
+  ${P} .ride.dry, ${P} .ride.wet, ${P} .ride.bad { --c: var(--ink); }
+`;
+var PRINTER_PIGMENT = `
+  ${P} .card::before { display:none; }
+  ${P} .view { background:#232d2a; }
+  ${P} .pct { font-size:3.6em; font-weight:500; letter-spacing:-.06em; line-height:.9; }
+  ${P} .pct small { font-size:.4em; color:inherit; }
+  ${P} .ib { border-radius:14px; background:#232d2a; }
+  ${P} .ib.on { background: var(--h-accent); color: var(--ink); }
+  ${P} .ticks i.on, ${P} .ticks i.now { border-radius:3px; }
+  ${P} .t, ${P} .sp.one { background:#232d2a; }
+  ${P} .t .tb i { background:#ff8a5c; }
+  ${P} .btn { border-radius:16px; background:#232d2a; }
+  ${P} .btn.primary { background: var(--h-accent); }
+  ${P} .btn.stop.confirm { background:#ffc9ae; color: var(--ink); }
+  ${P} .speed { border-radius:16px; background:#232d2a; }
+  ${P} .speed button.on { background:#f1f5f2; color: var(--ink); box-shadow:none; }
+`;
+var PROXMOX_PIGMENT = `
+  ${P} .m { background:#232d2a; }
+  ${P} .m b { font-weight:600; }
+  ${P} .m .l { stroke:#f1f5f2; } ${P} .m .f { fill:#f1f5f2; }
+  ${P} .bar i { background:#f1f5f2; }
+  ${P} .bar.warn i, ${P} .bar.bad i { background:#ff8a5c; }
+`;
+var DOCK_PIGMENT = `
+  ${P} { font-family: var(--home-font-family, 'Bricolage Grotesque', system-ui, sans-serif); }
+  ${P} nav, ${P} .menu { background: var(--home-dock-background, #232d2a); border:0; box-shadow: 0 10px 30px rgba(0,0,0,.45); -webkit-backdrop-filter:none; backdrop-filter:none; }
+  ${P} button { color:#f1f5f2; }
+  ${P} nav span { font-size:12px; letter-spacing:0; }
+  ${P} button.on { background:#f1f5f2; color:${INK}; }
+`;
+var TABS_PIGMENT = `
+  ${P} { font-family: var(--home-font-family, 'Bricolage Grotesque', system-ui, sans-serif); }
+  ${P} .switch { border:0; background:#232d2a; }
+  ${P} button.on { background:#f1f5f2; color:${INK}; }
+`;
+var PLAN_PIGMENT = `
+  ${P} { font-family: var(--home-font-family, 'Bricolage Grotesque', system-ui, sans-serif); }
+  ${P} svg.plan { background:#18201e; }
+  ${P} .room { fill:#232d2a; stroke:#2b3633; }
+  ${P} .door { stroke:#18201e; }
+`;
+var MEDIA_PIGMENT = `
+  ${P} { font-family: var(--home-font-family, 'Bricolage Grotesque', system-ui, sans-serif); }
+  ${P} ha-card { background:#18201e !important; border:0; box-shadow:none; --mh-mark: var(--mh-accent); --mh-on-mark:${INK}; }
+  ${P} ha-card::after { display:none; }
+  ${P} .art { border-radius:18px; box-shadow:none; }
+  ${P} .title { font-size:1.3em; font-weight:600; letter-spacing:-.025em; line-height:1.12; }
+  ${P} .speaker-btn { height:28px; border-radius:10px; background:#232d2a; color:#f1f5f2; }
+  ${P} .controls .play { width:58px; border-radius:17px; background: var(--mh-accent); color:${INK}; }
+  ${P} .controls .play:hover { background: var(--mh-accent); }
+  ${P} .bar, ${P} .bar .fill { border-radius:3px; }
+  ${P} .bar { height:6px; background:#232d2a; }
+  ${P} .bar .fill { background:#f1f5f2; }
+  ${P} .volume input { --fill:#a3afa9; --rest:#2b3633; }
+  ${P} .speakers { background:#101715; -webkit-backdrop-filter:none; backdrop-filter:none; }
+  ${P} .sp.current { background:#232d2a; }
+  ${P} .tab.on { background:#f1f5f2; color:${INK}; }
+  ${P} .tile { background:#232d2a; border:0; border-radius:14px; -webkit-backdrop-filter:none; backdrop-filter:none; }
+  ${P} .tile .cover { box-shadow:none; }
+  ${P} .tile .cover.plain { background:#101715; }
+  ${P} .tile.on, ${P} .tile.starting { background: var(--mh-accent); color:${INK}; }
+  ${P} .tile.on .ts, ${P} .tile.starting .ts, ${P} .tile.on .badge, ${P} .tile.starting .badge { color:${INK}; }
+`;
+
+// www/floorplan/media-card.js
 init_plan_render();
 var F = {
   PAUSE: 1,
@@ -4440,7 +4675,7 @@ var STYLE2 = `
   }
 
   @media (prefers-reduced-motion: reduce) { * { animation:none !important; transition:none !important; } }
-`;
+` + MEDIA_PIGMENT;
 var css = (v) => String(v).replace(/["\\]/g, "\\$&");
 var bgCss = (url) => url ? `background-image:url("${css(url)}")` : "";
 var bgImage = (url) => escapeHtml(bgCss(url));
@@ -4480,6 +4715,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
     set hass(hass) {
       const first = !this._hass;
       this._hass = live(hass, this);
+      followLook(this, hass);
       if (!this._config) return;
       if (!this.shadowRoot.firstChild) this._render();
       else this._update();
@@ -5331,7 +5567,7 @@ var BASE = `
   .card-head h2 { margin:0; font-size:1.05em; font-weight:600; letter-spacing:-.01em; }
   .card-head span { font-size:.75em; color: var(--h-muted); }
   @media (prefers-reduced-motion: reduce) { * { animation:none !important; transition:none !important; } }
-`;
+` + BASE_PIGMENT;
 var COLORS = {
   orange: "linear-gradient(135deg,#ffb547,#f59e0b)",
   amber: "linear-gradient(135deg,#ffcf6b,#f5a524)",
@@ -5511,6 +5747,7 @@ var HomeCard = class extends (typeof HTMLElement !== "undefined" ? HTMLElement :
   set hass(hass) {
     const old = this._hass;
     this._hass = live(hass, this);
+    followLook(this, hass);
     if (!this._config) return;
     if (!this.shadowRoot.firstChild) this.render();
     else if (!old || this.changed(old, this._hass)) this.update();
@@ -5806,7 +6043,7 @@ var STYLE4 = BASE + `
   .card.today .hour .p { min-height:0; }
   @container (max-width: 560px) { .card { grid-template-columns: 1fr; } }
   :host { container-type: inline-size; }
-`;
+` + WEATHER_PIGMENT;
 if (typeof HTMLElement !== "undefined" && !customElements.get("home-weather-card")) {
   class HomeWeatherCard extends HomeCard {
     static getStubConfig(hass) {
@@ -5999,7 +6236,7 @@ var STYLE6 = BASE + `
   .btn.on { background: color-mix(in srgb, var(--h-accent) 20%, transparent); color: var(--h-accent-text, var(--h-accent)); }
   .btn .n { font-variant-numeric: tabular-nums; }
   .btn.lights.on { padding: 0 10px 0 8px; }
-  .btn.confirm { padding: 0 12px 0 10px; background: var(--h-accent); color: #fff; }
+  .btn.confirm { padding: 0 12px 0 10px; background: var(--h-accent); color: var(--home-on-accent, #fff); }
   .btn.busy { opacity:.6; pointer-events:none; }
   .btn.vac.on ha-icon { animation: wiggle 1.6s ease-in-out infinite; }
   @keyframes wiggle { 0%,100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg); } }
@@ -6180,7 +6417,7 @@ var STYLE7 = BASE + `
   :host([compact]) .bar { height:12px; border-radius:6px; margin-top:8px; }
   :host([compact]) .bar .fill { border-radius:6px; }
   :host([compact]) .sub { padding-top:2px; margin-top:8px; min-height:12px; font-size:.66em; }
-`;
+` + LIGHTS_PIGMENT;
 if (typeof HTMLElement !== "undefined" && !customElements.get("home-lights-card")) {
   class HomeLightsCard extends HomeCard {
     static getStubConfig(hass) {
@@ -6450,7 +6687,7 @@ var STYLE9 = BASE + `
     .in { grid-template-columns: auto minmax(0, 1fr) auto; padding:12px; }
     .step { grid-column:auto; gap:4px; }
   }
-`;
+` + CLIMATE_PIGMENT;
 if (typeof HTMLElement !== "undefined" && !customElements.get("home-climate-card")) {
   class HomeClimateCard extends HomeCard {
     static getStubConfig(hass) {
@@ -6661,7 +6898,7 @@ var STYLE10 = BASE + `
          background: rgba(127,127,127,.12); }
   .act ha-icon { --mdc-icon-size:16px; }
   .act:hover { background: rgba(127,127,127,.2); }
-  .act.confirm { background: var(--h-accent); color:#fff; }
+  .act.confirm { background: var(--h-accent); color: var(--home-on-accent, #fff); }
   .act.busy { opacity:.6; pointer-events:none; }
   .chips { display:flex; flex-wrap:wrap; gap:6px; }
   .chip { display:flex; align-items:center; gap:7px; height:34px; padding:0 12px 0 5px; border-radius:17px; background: var(--home-tile, rgba(127,127,127,.07));
@@ -6673,7 +6910,7 @@ var STYLE10 = BASE + `
   .err { font-size:.72em; color:#dc2626; }
   .vac.on .dot ha-icon { animation: wiggle 1.6s ease-in-out infinite; }
   @keyframes wiggle { 0%,100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg); } }
-`;
+` + ROOM_PIGMENT;
 var TOGGLE = ["light", "switch", "fan", "humidifier", "input_boolean", "climate", "media_player", "script", "scene"];
 if (typeof HTMLElement !== "undefined" && !customElements.get("home-room-card")) {
   class HomeRoomCard extends HomeCard {
@@ -6719,6 +6956,9 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-room-card"))
       const $ = (s) => this.shadowRoot.querySelector(s);
       const color = roomColor(c.color);
       if (color) $(".card").style.setProperty("--room", color);
+      const [deep, tint] = pigmentOf(c.color);
+      $(".card").style.setProperty("--deep", deep);
+      $(".card").style.setProperty("--tint", tint);
       if (c.temperature) {
         $(".clim").addEventListener("click", () => moreInfo(this, c.temperature));
         $(".graph").addEventListener("click", () => moreInfo(this, c.temperature));
@@ -6978,7 +7218,7 @@ var STYLE11 = `
   .menu button { flex-direction:row; justify-content:flex-start; gap:12px; height:44px; min-width:0; padding:0 14px; border-radius:12px; }
   .menu button span { font-size:14px; font-weight:500; }
   .menu hr { border:0; border-top:1px solid var(--divider-color, rgba(127,127,127,.2)); margin:4px 6px; }
-`;
+` + DOCK_PIGMENT;
 if (typeof HTMLElement !== "undefined" && !customElements.get("home-dock-card")) {
   class HomeDockCard extends HTMLElement {
     static getStubConfig() {
@@ -6995,6 +7235,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-dock-card"))
       this._render();
     }
     set hass(hass) {
+      followLook(this, hass);
       this._hass = hass;
     }
     getCardSize() {
@@ -7139,7 +7380,7 @@ var STYLE12 = `
   button.on { color: var(--home-accent-text, var(--primary-color, #7f8fff)); background: color-mix(in srgb, var(--home-accent, var(--primary-color, #7f8fff)) 18%, transparent); }
   ha-icon { --mdc-icon-size:20px; display:inline-flex; }
   .msg { color: var(--secondary-text-color); padding: 16px; text-align:center; }
-`;
+` + TABS_PIGMENT;
 if (typeof HTMLElement !== "undefined" && !customElements.get("home-tabs-card")) {
   class HomeTabsCard extends HTMLElement {
     static getStubConfig() {
@@ -7166,6 +7407,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-tabs-card"))
       this._render();
     }
     set hass(hass) {
+      followLook(this, hass);
       this._hass = hass;
       for (const c of this._cards) if (c) c.hass = hass;
     }
@@ -7230,7 +7472,7 @@ var STYLE13 = BASE + `
   .chip.warn { --c: #e0892b; }
   .chip.bad { --c: #e05555; }
   .chip:focus-visible { outline:2px solid var(--h-accent); outline-offset:2px; }
-`;
+` + ALERTS_PIGMENT;
 var NUMERIC = (v) => v === "" || v == null ? NaN : Number(v);
 function alertActive(alert, stateObj) {
   if (!stateObj) return false;
@@ -7782,7 +8024,7 @@ var STYLE15 = BASE + `
          background: rgba(127,127,127,.12); }
   .btn:hover { background: rgba(127,127,127,.2); }
   .btn ha-icon { --mdc-icon-size:19px; }
-  .btn.primary { background: var(--h-accent); color:#fff; }
+  .btn.primary { background: var(--h-accent); color:var(--home-on-accent, #fff); }
   .btn.primary:hover { filter: brightness(1.08); background: var(--h-accent); }
   .btn:disabled { opacity:.65; cursor:default; }
   .btn.stop.confirm { background:#d94848; color:#fff; }
@@ -7809,7 +8051,7 @@ var STYLE15 = BASE + `
     .speed button { padding:0 6px; }
   }
   :host { container-type: inline-size; }
-`;
+` + PRINTER_PIGMENT;
 var KIND_COLOR = { run: "#4caf7d", pause: "#f2b544", done: "var(--h-accent)", bad: "#e05555", off: "rgba(127,127,127,.7)", idle: "rgba(127,127,127,.7)" };
 function visibleColor(hex) {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
@@ -8203,7 +8445,7 @@ var STYLE16 = BASE + `
   .empty { display:flex; gap:12px; align-items:center; font-size:.88em; line-height:1.45; color: var(--h-muted); }
   .empty b { display:block; color: var(--h-text); }
   @container (max-width: 340px) { .m b { font-size:1.2em; } }
-`;
+` + PROXMOX_PIGMENT;
 if (typeof HTMLElement !== "undefined" && !customElements.get("home-proxmox-card")) {
   class HomeProxmoxCard extends HomeCard {
     static getStubConfig() {
@@ -8931,7 +9173,7 @@ var STYLE17 = BASE + RADAR_STYLE + `
   .ride .r::before { content:''; display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:7px; background:var(--c); }
   @container (max-width: 620px) { .mini { display:none; } }
   @container (min-width: 760px) { .more.map { grid-template-columns:minmax(0,1fr) minmax(0,2fr); } .map .rides { grid-template-columns:minmax(0,1fr); align-content:stretch; } }
-`;
+` + COMMUTE_PIGMENT;
 if (typeof HTMLElement !== "undefined" && !customElements.get("home-commute-card")) {
   class HomeCommuteCard extends HomeCard {
     static getStubConfig(hass) {
@@ -10122,7 +10364,7 @@ var CARD_STYLE = `
            transition: background .2s ease, color .2s ease, transform .15s ease; touch-action: manipulation; }
   .badge:hover { transform:translate(-50%,-50%) scale(1.08); }
   .badge ha-icon { --mdc-icon-size:20px; pointer-events:none; }
-  .badge.active { background: var(--primary-color, #4fa3ff); color:#fff; border-color: transparent; }
+  .badge.active { background: var(--primary-color, #4fa3ff); color:var(--home-on-accent, #fff); border-color: transparent; }
   .badge.active.colored { background: var(--on-color); color:#1b2027; box-shadow: 0 2px 8px rgba(0,0,0,.3); }
   .badge.wait ha-icon { animation: fp-wait 1.1s ease-in-out .5s infinite alternate; } /* sent, not confirmed yet */
   @keyframes fp-wait { to { opacity:.4; } }
@@ -10212,7 +10454,7 @@ var CARD_STYLE = `
   .sel-toggle { width:36px; height:36px; border-radius:10px; cursor:pointer;
                 border:1px solid rgba(255,255,255,.14); background:rgba(32,39,48,.88); color:#aab4c0;
                 display:flex; align-items:center; justify-content:center; --mdc-icon-size:20px; }
-  .stage.selecting .sel-toggle { background: var(--primary-color, #4fa3ff); color:#fff; }
+  .stage.selecting .sel-toggle { background: var(--primary-color, #4fa3ff); color:var(--home-on-accent, #fff); }
   .stage.istwin .sel-toggle { display:none; } /* 3D: in the menu */
   .selbar { position:absolute; left:8px; right:8px; bottom:8px; display:none; align-items:center; gap:6px; flex-wrap:wrap;
             padding:8px 10px; border-radius:14px; background: var(--fp-chip); box-shadow:0 6px 20px rgba(0,0,0,.2); z-index:2;
@@ -10222,7 +10464,7 @@ var CARD_STYLE = `
   .selbar button { font:inherit; font-size:.8rem; color:inherit; border:0; border-radius:12px; padding:0 12px; min-height:40px; cursor:pointer;
   .selbar button:disabled { opacity:.4; }
                    background: color-mix(in srgb, var(--fp-text) 10%, transparent); }
-  .selbar button.primary { background: var(--primary-color, #4fa3ff); color:#fff; }
+  .selbar button.primary { background: var(--primary-color, #4fa3ff); color:var(--home-on-accent, #fff); }
   .badge.unavailable { opacity:.45; filter:grayscale(1); }
   .badge.muted { opacity:.6; box-shadow: inset 0 0 0 2px rgba(255,107,107,.7); }
   .badge.pulse::after { content:''; position:absolute; inset:-1px; border-radius:50%;
@@ -10330,12 +10572,12 @@ var CARD_STYLE = `
   .mini button.pp, .mini button.nx { width:36px; height:36px; border-radius:50%; border:0; cursor:pointer; flex:none;
                display:flex; align-items:center; justify-content:center; color: var(--primary-text-color, #e6e9ee);
                background: rgba(255,255,255,.08); }
-  .mini button.pp { background: var(--primary-color, #4fa3ff); color:#fff; }
+  .mini button.pp { background: var(--primary-color, #4fa3ff); color:var(--home-on-accent, #fff); }
   .error { padding:16px; color: var(--error-color, #ff6b6b); }
   .loading { padding:40px 16px; text-align:center; color: var(--secondary-text-color, #9aa4b1); font-size:.9rem; }
   .debug { position:absolute; left:8px; bottom:8px; padding:4px 10px; border-radius:8px; font:12px monospace;
            background:rgba(0,0,0,.7); color:#ffd166; pointer-events:none; }
-`;
+` + PLAN_PIGMENT;
 var POPUP_STYLE = `
   .fp-pop { position:fixed; z-index:9999; left:0; top:0; animation: fp-pop .14s ease-out; }
   /* The dashboard card's own colours (copied from the plan: this sits in the page's body). */
@@ -10433,6 +10675,7 @@ var FloorplanCard = class extends HTMLElement {
     return config.plan_data || config.plan || null;
   }
   set hass(hass) {
+    followLook(this, hass);
     const prev = this._hass;
     this._hass = live(hass, this);
     hass = this._hass;
@@ -11731,11 +11974,13 @@ var FloorplanCard = class extends HTMLElement {
       "--text-primary-color",
       "--divider-color",
       "--home-accent",
+      "--home-on-accent",
       "--error-color"
     ]) {
       const val = look.getPropertyValue(v).trim();
       if (val) host.style.setProperty(v, val);
     }
+    if (this.hasAttribute("look")) host.style.fontFamily = look.fontFamily;
     const pop = root.querySelector(".fp-pop");
     const dialog = root.querySelector(".fp-dialog");
     dialog.appendChild(content);

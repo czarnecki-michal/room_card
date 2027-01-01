@@ -137,7 +137,7 @@ const STYLE = BASE_STYLE + HERO_STYLE + `
   .hint { font-size:.75rem; opacity:.55; margin:-2px 0 8px; }
   .rooms-row { display:flex; gap:8px; margin-top:10px; align-items:center; }
   .rooms-row .go { flex:1; font:inherit; border:0; border-radius:12px; padding:10px; cursor:pointer;
-                   background: var(--primary-color, #4fa3ff); color:#fff; font-size:.85rem; }
+                   background: var(--primary-color, #4fa3ff); color:var(--home-on-accent, #fff); font-size:.85rem; }
   .rooms-row .go:disabled { opacity:.35; cursor:default; }
   .chips button.rep { padding:6px 10px; }
   .msg { font-size:.8rem; opacity:.6; }

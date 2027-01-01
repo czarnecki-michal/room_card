@@ -4,6 +4,7 @@
 import { paint } from '../paint.js';
 import { BASE, HomeCard, escapeHtml, moreInfo, plural } from './common.js';
 import { historyPoints, sparkPath } from './room-card.js';
+import { PROXMOX_PIGMENT } from '../pigment.js';
 
 const PLATFORMS = ['proxmoxve', 'proxmoxve_custom'];
 
@@ -161,7 +162,7 @@ const STYLE = BASE + `
   .empty { display:flex; gap:12px; align-items:center; font-size:.88em; line-height:1.45; color: var(--h-muted); }
   .empty b { display:block; color: var(--h-text); }
   @container (max-width: 340px) { .m b { font-size:1.2em; } }
-`;
+` + PROXMOX_PIGMENT;
 
 if (typeof HTMLElement !== 'undefined' && !customElements.get('home-proxmox-card')) {
   class HomeProxmoxCard extends HomeCard {
