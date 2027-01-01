@@ -1,5 +1,6 @@
 // Rooms at a glance: one row per room with what is on, the temperature, a lights button and,
 // where the room has one, a vacuum button that cleans just this room.
+import { on, paint } from '../paint.js';
 import {
   BASE, HomeCard, escapeHtml, colorOf, isActive, ids, nameOf, plural, navigate, moreInfo, domainOf, bindPress,
 } from './common.js';
@@ -142,7 +143,8 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-rooms-card')
       if (key === this._key) return;
       this._key = key;
       const list = this.shadowRoot.querySelector('.list');
-      list.innerHTML = rooms.map(({ r, info }, i) => {
+      this._rooms = rooms;
+      paint(list, rooms.map(({ r, info }, i) => {
         const v = info.vacuum;
         const confirm = this._confirm === i;
         return `
@@ -155,25 +157,26 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-rooms-card')
           ${info.lights.length ? `<button class="btn lights ${info.on.length ? 'on' : ''}" title="${info.on.length ? 'Zgaś' : 'Zapal'} światła">
               <ha-icon icon="mdi:lightbulb${info.on.length ? '-on' : '-outline'}"></ha-icon>${info.on.length ? `<span class="n">${info.on.length}</span>` : ''}</button>` : ''}
         </div>${this._error && this._error.i === i ? `<div class="err">${escapeHtml(this._error.text)}</div>` : ''}`;
-      }).join('');
+      }).join(''));
       list.querySelectorAll('.room').forEach((el) => {
         const i = Number(el.dataset.i);
         const { r, info } = rooms[i];
-        el.addEventListener('click', () => {
+        on(el, 'click', () => {
           if (r.navigation_path) navigate(r.navigation_path);
           else if (r.temperature) moreInfo(this, r.temperature);
         });
         const btn = el.querySelector('.lights');
-        if (btn) btn.addEventListener('click', (e) => {
+        if (btn) on(btn, 'click', (e) => {
           e.stopPropagation();
           const off = info.on.length > 0;
-          btn.classList.toggle('on', !off);
           this.call('light', off ? 'turn_off' : 'turn_on', {}, { entity_id: off ? info.on : info.lights });
         });
         const vac = el.querySelector('.vac');
-        if (vac) {
+        if (vac && !vac._bound) {
+          vac._bound = true;
           vac.addEventListener('pointerdown', (e) => e.stopPropagation());
-          bindPress(vac, (e) => { e.stopPropagation(); this._vacuumTap(i, r, info.vacuum, vac); }, () => moreInfo(this, r.vacuum));
+          const now = () => Number(vac.closest('.room').dataset.i); // rows move when a message comes between them
+          bindPress(vac, (e) => { e.stopPropagation(); const n = now(); this._vacuumTap(n, this._rooms[n].r, this._rooms[n].info.vacuum, vac); }, () => moreInfo(this, this._rooms[now()].r.vacuum));
         }
       });
     }
@@ -200,7 +203,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-rooms-card')
         let segment = room.vacuum_segment != null ? Number(room.vacuum_segment) : null;
         if (segment == null && room.vacuum_room !== false) {
           this._segments = this._segments || {};
-          if (!this._segments[v.entity]) this._segments[v.entity] = await fetchSegments(this._hass, v.entity).catch(() => []);
+          if (!(this._segments[v.entity] || []).length) this._segments[v.entity] = await fetchSegments(this._hass, v.entity).catch(() => []);
           segment = roomSegment(room, this._segments[v.entity]);
         }
         if (segment != null) {

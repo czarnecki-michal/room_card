@@ -1,4 +1,5 @@
 // Speaker module: Music Assistant media_player with a "recently played playlists" popup.
+import { holdRange } from '../paint.js';
 import { BASE_STYLE } from './popup-style.js';
 import { registerModule } from './registry.js';
 import { findMaEntryId, recentPlaylists } from '../ma-api.js';
@@ -207,7 +208,6 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-speaker
       this.attachShadow({ mode: 'open' });
       this._list = { loading: true, error: null, items: [] };
       this._starting = null;
-      this._dragging = false;
       this._loaded = false;
     }
 
@@ -266,15 +266,22 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-speaker
         this._call('media_player', service, { entity_id: this.conf.entity, ...data });
       $('.playpause').addEventListener('click', () => {
         const playing = nowPlaying(this._stateObj).playing;
-        const run = () => this._call('media_player', 'media_play_pause', { entity_id: this.conf.entity }, undefined, run);
+        const run = () => this._call('media_player', playing ? 'media_pause' : 'media_play', { entity_id: this.conf.entity }, undefined, run);
         if (playing) run();
         else this._startPlayback(run, { resume: true });
       });
-      $('.next').addEventListener('click', () => call('media_next_track'));
+      $('.next').addEventListener('click', () => {
+        // The new title takes a moment: say what is coming until then.
+        this._coming = nowPlaying(this._stateObj).title;
+        clearTimeout(this._comingTimer);
+        this._comingTimer = setTimeout(() => { this._coming = null; this._updateNowPlaying(); }, 6000);
+        this._updateNowPlaying();
+        call('media_next_track').then((ok) => { if (!ok) { this._coming = null; this._updateNowPlaying(); } });
+      });
       $('.power').addEventListener('click', async () => {
-        for (const [d, svc, data, target] of powerCalls(speakerPower(this._hass, this.conf), this.conf.entity)) {
-          if (!(await this._call(d, svc, data, target))) break;
-        }
+        // Together, not one after another: the switch moves at once and a second tap finds it moved.
+        await Promise.all(powerCalls(speakerPower(this._hass, this.conf), this.conf.entity)
+          .map(([d, svc, data, target]) => this._call(d, svc, data, target)));
       });
       this._renderList();
     }
@@ -381,10 +388,9 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-speaker
 
     _bindSlider(input) {
       const pct = input.parentElement.querySelector('.pct');
-      input.addEventListener('pointerdown', () => (this._dragging = input));
+      holdRange(input, () => this._renderVolume());
       input.addEventListener('input', () => (pct.textContent = `${Math.round(input.value * 100)}%`));
       input.addEventListener('change', () => {
-        this._dragging = null;
         const v = Number(input.value);
         this._call('media_player', 'volume_set', { volume_level: v }, { entity_id: this.conf.entity });
       });
@@ -403,7 +409,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-speaker
         this._bindSlider(host.querySelector('input'));
       }
       const set = (input, v) => {
-        if (!input || this._dragging === input || this.shadowRoot.activeElement === input) return;
+        if (!input || input._held) return;
         input.value = String(v);
         input.parentElement.querySelector('.pct').textContent = `${Math.round(v * 100)}%`;
       };
@@ -453,7 +459,8 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-speaker
       const root = this.shadowRoot;
       if (!root.querySelector('.np')) return;
       const np = nowPlaying(this._stateObj);
-      root.querySelector('.title').textContent = np.title;
+      if (this._coming && this._coming !== np.title) this._coming = null;
+      root.querySelector('.title').textContent = this._coming ? 'Następny utwór…' : np.title;
       root.querySelector('.artist').textContent = np.artist;
       const art = root.querySelector('.art');
       art.style.backgroundImage = np.picture ? `url("${np.picture}")` : '';

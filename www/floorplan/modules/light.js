@@ -1,6 +1,7 @@
 // Light module: badge in the light's color, popup with power, brightness, white temperature and colors.
 import { registerModule } from './registry.js';
 import { waiting } from '../live.js';
+import { holdRange } from '../paint.js';
 import { escapeHtml } from '../plan-render.js';
 
 const WARM = [255, 196, 107];
@@ -73,7 +74,8 @@ export const lightModule = {
   // Tap: on / off. Hold: the popup with brightness and colours (a plain on/off light has none:
   // then the Home Assistant dialog).
   tap(ctx) {
-    ctx.hass.callService('homeassistant', 'toggle', { entity_id: ctx.conf.entity });
+    // On or off by what is on screen: two quick toggles could both mean "off" to a slow lamp.
+    ctx.hass.callService('homeassistant', ctx.stateObj.state === 'on' ? 'turn_off' : 'turn_on', { entity_id: ctx.conf.entity });
   },
   hold(ctx) {
     if (!lightCaps(ctx.stateObj).brightness) return false;
@@ -94,6 +96,7 @@ const STYLE = `
   .head .sub { font-size:.8rem; opacity:.65; }
   .power { width:52px; height:30px; border-radius:15px; border:0; cursor:pointer; position:relative; flex:none;
            background: color-mix(in srgb, var(--primary-text-color, #e6e9ee) 15%, transparent); transition: background .2s; }
+  .power::before { content:''; position:absolute; inset:-7px -4px; }
   .power::after { content:''; position:absolute; top:3px; left:3px; width:24px; height:24px; border-radius:50%;
                   background:#fff; transition: transform .2s; }
   .power.on { background: var(--light-color, #ffc46b); }
@@ -109,7 +112,7 @@ const STYLE = `
   .bri { --track: linear-gradient(90deg, #2a2f36, var(--light-color, #ffc46b)); }
   .temp { --track: linear-gradient(90deg, rgb(255,160,60), rgb(255,240,225), rgb(200,220,255)); }
   .swatches { display:flex; flex-wrap:wrap; gap:8px; }
-  .sw { width:30px; height:30px; border-radius:50%; border:2px solid color-mix(in srgb, var(--primary-text-color, #e6e9ee) 15%, transparent); cursor:pointer; padding:0; }
+  .sw { width:36px; height:36px; border-radius:50%; border:2px solid color-mix(in srgb, var(--primary-text-color, #e6e9ee) 15%, transparent); cursor:pointer; padding:0; }
   .sw:hover { transform: scale(1.1); }
   .custom { position:relative; overflow:hidden;
             background: conic-gradient(red, yellow, lime, cyan, blue, magenta, red); }
@@ -122,7 +125,6 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-light-p
     constructor() {
       super();
       this.attachShadow({ mode: 'open' });
-      this._busy = new Set();
     }
 
     set hass(hass) {
@@ -180,10 +182,9 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-light-p
       const slider = (sel, toData) => {
         const el = $(sel);
         if (!el) return;
-        el.addEventListener('pointerdown', () => this._busy.add(sel));
+        holdRange(el, () => this._update());
         el.addEventListener('input', () => this._preview(sel, Number(el.value)));
         el.addEventListener('change', () => {
-          this._busy.delete(sel);
           this._call('turn_on', toData(Number(el.value)));
         });
       };
@@ -222,12 +223,12 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-light-p
         ? `Włączone: ${onCount} z ${this._ids.length}`
         : on ? (pct ? `Włączone · ${pct}%` : 'Włączone') : 'Wyłączone';
       const bri = root.querySelector('.bri');
-      if (bri && !this._busy.has('.bri') && root.activeElement !== bri) {
+      if (bri && !bri._held) {
         bri.value = String(pct || 1);
         this._preview('.bri', pct);
       }
       const temp = root.querySelector('.temp');
-      if (temp && a.color_temp_kelvin && !this._busy.has('.temp') && root.activeElement !== temp) {
+      if (temp && a.color_temp_kelvin && !temp._held) {
         temp.value = String(a.color_temp_kelvin);
         this._preview('.temp', a.color_temp_kelvin);
       }

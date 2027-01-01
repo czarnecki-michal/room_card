@@ -94,6 +94,8 @@ function publish() {
   document.querySelectorAll('media-hub-card').forEach((c) => (c.hass = makeHass()));
 }
 
+const LAG = Number(new URLSearchParams(location.search).get('lag')) || 0;
+
 function makeHass() {
   return {
     states,
@@ -104,6 +106,7 @@ function makeHass() {
         return { response: { items: (LIB[msg.service_data.media_type] || []).slice(0, msg.service_data.limit) } };
       }
       if (msg.type === 'call_service' && msg.service === 'search') {
+        if (LAG) await new Promise((r) => setTimeout(r, LAG));
         const q = msg.service_data.name.toLowerCase();
         const hit = (x) => x.name.toLowerCase().includes(q) || (x.artists || []).some((a) => a.name.toLowerCase().includes(q));
         return { response: { tracks: LIB.track.filter(hit), albums: LIB.album.filter(hit), artists: LIB.artist.filter(hit),
@@ -113,6 +116,7 @@ function makeHass() {
     },
     async callService(domain, service, data = {}, target = {}) {
       window.__calls.push([domain, service, data, target]);
+      if (LAG) await new Promise((r) => setTimeout(r, LAG)); // ?lag=1500: a slow speaker
       const id = target.entity_id || data.entity_id;
       const s = states[id];
       const start = (attrs) => set(id, { state: 'playing' }, { media_position: 0, media_position_updated_at: now(), ...attrs });

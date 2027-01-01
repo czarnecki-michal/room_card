@@ -39,7 +39,7 @@ test('default tap toggles or opens more-info', () => {
   const hass = { callService: (...a) => calls.push(a) };
   const card = { fireMoreInfo: (id) => more.push(id) };
   defaultModule.tap({ hass, card, conf: { entity: 'light.salon' }, stateObj: { state: 'on' } });
-  assert.deepEqual(calls[0], ['homeassistant', 'toggle', { entity_id: 'light.salon' }]);
+  assert.deepEqual(calls[0], ['homeassistant', 'turn_off', { entity_id: 'light.salon' }]);
   defaultModule.tap({ hass, card, conf: { entity: 'vacuum.x' }, stateObj: { state: 'docked' } });
   assert.deepEqual(more, ['vacuum.x']);
 });

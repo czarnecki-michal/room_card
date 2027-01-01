@@ -159,6 +159,7 @@ const CARD_STYLE = `
   .stage.selecting .selbar { display:flex; }
   .selbar .cnt { flex:1; min-width:100px; }
   .selbar button { font:inherit; font-size:.8rem; color:inherit; border:0; border-radius:12px; padding:0 12px; min-height:40px; cursor:pointer;
+  .selbar button:disabled { opacity:.4; }
                    background: color-mix(in srgb, var(--fp-text) 10%, transparent); }
   .selbar button.primary { background: var(--primary-color, #4fa3ff); color:#fff; }
   .badge.unavailable { opacity:.45; filter:grayscale(1); }
@@ -317,6 +318,17 @@ function dropTwin(t) {
   if (t.api) t.api.dispose();
   t.host.remove();
   t.status.remove();
+}
+
+// The click that follows this press goes nowhere.
+function swallowClick() {
+  const stop = (e) => { if (e.detail !== 0) { e.preventDefault(); e.stopImmediatePropagation(); } done(); };
+  const done = () => {
+    window.removeEventListener('click', stop, true);
+    window.removeEventListener('pointerdown', done, true);
+  };
+  window.addEventListener('click', stop, true);
+  setTimeout(() => window.addEventListener('pointerdown', done, true)); // the next press is a new one
 }
 
 class FloorplanCard extends HTMLElement {
@@ -845,7 +857,7 @@ class FloorplanCard extends HTMLElement {
           onFrame: () => t.owner && t.owner._placeTwinBadges(),
           onPick: (pt) => {
             const o = t.owner;
-            if (!o) return;
+            if (!o || performance.now() - (o._outsideAt || -1e4) < 700) return; // that tap closed a popup
             const id = pt ? roomAt(o._plan.rooms, pt.x, pt.y, 0) : null;
             if (o._roomPicker) {
               if (id) o._roomPicker(id); // the vacuum's popup: a tap picks the room
@@ -1209,6 +1221,9 @@ class FloorplanCard extends HTMLElement {
       return;
     }
     const rows = miniPlayerRows(this._hass, this._config.entities);
+    const next = this._miniNext && rows.find((r) => r.entity === this._miniNext.id);
+    if (next && next.title === this._miniNext.from) Object.assign(next, { title: 'Następny utwór…', artist: '' });
+    else this._miniNext = null;
     const key = JSON.stringify(rows);
     if (key === this._miniKey) return;
     this._miniKey = key;
@@ -1228,8 +1243,15 @@ class FloorplanCard extends HTMLElement {
     host.querySelectorAll('.row').forEach((row) => {
       const id = row.dataset.entity;
       const call = (service) => this._hass.callService('media_player', service, { entity_id: id });
-      row.querySelector('.pp').addEventListener('click', () => call('media_play_pause'));
-      row.querySelector('.nx').addEventListener('click', () => call('media_next_track'));
+      row.querySelector('.pp').addEventListener('click', () => call(row.classList.contains('playing') ? 'media_pause' : 'media_play'));
+      row.querySelector('.nx').addEventListener('click', () => {
+        const from = (this._hass.states[id].attributes || {}).media_title || 'Bez tytułu';
+        const wait = { id, from };
+        this._miniNext = wait;
+        setTimeout(() => { if (this._miniNext === wait) { this._miniNext = null; this._updateMini(); } }, 6000);
+        this._updateMini();
+        call('media_next_track');
+      });
       row.querySelector('.info').addEventListener('click', () => {
         const badge = this._badges.get(id);
         if (badge) this._tap(badge.btn, badge.conf);
@@ -1540,7 +1562,8 @@ class FloorplanCard extends HTMLElement {
     let from = null;
     let dragged = false;
     btn.addEventListener('pointermove', (e) => {
-      if (!from || Math.hypot(e.clientX - from.x, e.clientY - from.y) <= 6) return;
+      // A finger always moves a little; a mouse does not.
+      if (!from || Math.hypot(e.clientX - from.x, e.clientY - from.y) <= (e.pointerType === 'touch' ? 15 : 6)) return;
       dragged = true; // the start of a drag, not a tap
       cancel();
     });
@@ -1656,6 +1679,7 @@ class FloorplanCard extends HTMLElement {
     stage.classList.toggle('selecting', !!this._selecting);
     this._layoutGroups();
     const cnt = stage.querySelector('.selbar .cnt');
+    stage.querySelectorAll('.selbar [data-act^="turn"], .selbar [data-act="control"]').forEach((b) => { b.disabled = !(this._selected && this._selected.size); });
     if (cnt) cnt.textContent = `Zaznaczono: ${this._selected ? this._selected.size : 0}`;
     for (const { btn, conf } of this._badges.values()) {
       btn.classList.toggle('selected', !!this._selected && this._selected.has(conf.entity));
@@ -1723,6 +1747,12 @@ class FloorplanCard extends HTMLElement {
       // While a popup picks rooms (vacuum), clicks on rooms of this plan keep it open.
       if (this._roomPicker && path.some((el) => el.classList && ((el.dataset && el.dataset.roomId) || el.classList.contains('twin-canvas')))) return;
       this.closePopup();
+      // The tap closed the popup and does nothing more: what lies under it stays as it was.
+      // With a mouse, another icon that only opens its own popup may take over at once.
+      const other = [...this._badges.values()].find((b) => path.includes(b.btn));
+      if (other && !pop.classList.contains('sheet') && ![lightModule, defaultModule].includes(moduleFor(other.conf))) return;
+      this._outsideAt = performance.now();
+      swallowClick();
     };
     const place = () => {
       const sheet = window.innerWidth < 600 || !anchor;

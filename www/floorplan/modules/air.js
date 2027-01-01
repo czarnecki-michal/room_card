@@ -3,7 +3,7 @@
 // device's own sensors, switches and selects.
 import { registerModule } from './registry.js';
 import { escapeHtml } from '../plan-render.js';
-import { paint, on as listen } from '../paint.js';
+import { holdRange, paint, on as listen } from '../paint.js';
 import { waiting, setSoon } from '../live.js';
 import { BASE_STYLE } from './popup-style.js';
 import { deviceSiblings, findSensor, siblingsHtml, bindSiblings, SIBLING_STYLE } from './device.js';
@@ -136,6 +136,12 @@ const AirPopup = typeof HTMLElement === 'undefined' ? null : class extends HTMLE
       console.warn(`floorplan-card: ${domain}.${service} failed`, err));
   }
 
+  // Unplugged or out of range: nothing here would work.
+  _lock(st) {
+    const gone = !st || st.state === 'unavailable';
+    this.shadowRoot.querySelectorAll('button, input').forEach((b) => { b.disabled = gone; });
+  }
+
   _head(name, sub, on) {
     return `<div class="head"><h2>${escapeHtml(name)}<div class="sub">${escapeHtml(sub)}</div></h2>
       <button class="power main ${on ? 'on' : ''} ${waiting(this.conf.entity, 'state') ? 'wait' : ''}" aria-label="Włącz / wyłącz"></button></div>`;
@@ -156,11 +162,12 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-fan-pop
       const info = fanInfo(st);
       const sib = deviceSiblings(this._hass, this.conf.entity, this.conf.related);
       const key = JSON.stringify([info, sib, st && st.state, waiting(this.conf.entity)]);
-      if (key === this._key || this._dragging) return;
+      if (key === this._key) return;
       this._key = key;
       this.toggleAttribute('data-off', !info.on);
       const name = this.conf.name || (st && st.attributes.friendly_name) || this.conf.entity;
-      const sub = !st ? 'Niedostępny' : !info.on ? 'Wyłączony'
+      const gone = !st || st.state === 'unavailable';
+      const sub = gone ? 'Niedostępny' : !info.on ? 'Wyłączony'
         : [info.preset && modeName(info.preset), info.percentage !== null && info.speed ? `${info.percentage}%` : null].filter(Boolean).join(' · ') || 'Włączony';
       // Hero: a purifier shows its PM2.5 (air rising through it while on), a fan its speed.
       const purifier = isPurifier(st, this.conf);
@@ -173,7 +180,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-fan-pop
         : { value: (info.percentage || 0) / 100, big: info.on ? String(info.percentage ?? '') : 'wył.', unit: info.on && info.percentage !== null ? '%' : '',
           caption: 'prędkość', color: '#38bdf8', live: info.on, fx: info.on ? 'air' : null, icon: 'mdi:fan' };
       const facts = [
-        { icon: 'mdi:power', name: 'Stan', value: !st ? 'niedostępny' : info.on ? 'pracuje' : 'wyłączony' },
+        { icon: 'mdi:power', name: 'Stan', value: gone ? 'niedostępny' : info.on ? 'pracuje' : 'wyłączony' },
         info.preset ? { icon: 'mdi:tune-variant', name: 'Tryb', value: modeName(info.preset) } : null,
         purifier && info.percentage !== null && info.speed ? { icon: 'mdi:fan', name: 'Prędkość', value: `${info.percentage}%` } : null,
         filter ? { icon: 'mdi:air-filter', name: 'Filtr', value: `${Math.round(Number(filter.value))}%`, warn: Number(filter.value) < 10 } : null,
@@ -196,15 +203,16 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-fan-pop
         listen(b, 'click', () => this._call('fan', 'set_preset_mode', { entity_id: this.conf.entity, preset_mode: b.dataset.preset })));
       const range = root.querySelector('.pct-in');
       if (range) {
-        listen(range, 'pointerdown', () => (this._dragging = true));
+        holdRange(range, () => { this._key = null; this._render(); });
         listen(range, 'input', () => (root.querySelector('.pct').textContent = `${range.value}%`));
         listen(range, 'change', () => {
-          this._dragging = false;
+          this._key = null;
           this._call('fan', 'set_percentage', { entity_id: this.conf.entity, percentage: Number(range.value) });
         });
       }
       const osc = root.querySelector('.osc');
       if (osc) listen(osc, 'click', () => this._call('fan', 'oscillate', { entity_id: this.conf.entity, oscillating: !info.oscillating }));
+      this._lock(st);
     }
   });
 }
@@ -223,7 +231,8 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-humidif
       this.toggleAttribute('data-off', !info.on);
       const name = this.conf.name || (st && st.attributes.friendly_name) || this.conf.entity;
       const act = { humidifying: 'Nawilża', drying: 'Osusza', idle: 'Czeka', off: 'Wyłączony' };
-      const sub = !st ? 'Niedostępny' : !info.on ? 'Wyłączony'
+      const gone = !st || st.state === 'unavailable';
+      const sub = gone ? 'Niedostępny' : !info.on ? 'Wyłączony'
         : [info.mode && modeName(info.mode), info.action && act[info.action]].filter(Boolean).join(' · ') || 'Włączony';
       const water = sib.sensors.find((x) => /water|woda|tank|zbiornik/i.test(`${x.id} ${x.name}`) && x.unit === '%') || null;
       const waterV = water && Number.isFinite(Number(water.value)) ? Number(water.value) : null;
@@ -233,7 +242,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-humidif
         water: waterV === null ? null : waterV / 100, icon: 'mdi:water-percent',
       };
       const facts = [
-        { icon: 'mdi:power', name: 'Stan', value: !st ? 'niedostępny' : !info.on ? 'wyłączony' : (info.action && act[info.action]) || 'włączony' },
+        { icon: 'mdi:power', name: 'Stan', value: gone ? 'niedostępny' : !info.on ? 'wyłączony' : (info.action && act[info.action]) || 'włączony' },
         shown === null ? null : { icon: 'mdi:target', name: 'Cel', value: `${shown}%` },
         info.mode ? { icon: 'mdi:tune-variant', name: 'Tryb', value: modeName(info.mode) } : null,
         waterV === null ? null : { icon: 'mdi:cup-water', name: 'Woda', value: `${Math.round(waterV)}%`, warn: waterV < 15 },
@@ -248,7 +257,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-humidif
             <button class="plus" aria-label="Więcej">+</button></div>`}
         </div>
         ${info.modes.length ? `<div class="label">Tryb</div><div class="chips">${info.modes
-          .map((m) => `<button data-mode="${escapeHtml(m)}" class="${info.on && m === info.mode ? 'on' : ''}">${escapeHtml(modeName(m))}</button>`)
+          .map((m) => `<button data-mode="${escapeHtml(m)}" class="${m === info.mode ? 'on' : ''}">${escapeHtml(modeName(m))}</button>`)
           .join('')}</div>` : ''}
         ${siblingsHtml(sib, { skipSensors: [cur.sensor, water && water.id].filter(Boolean) })}`);
       this._bindCommon('humidifier', info.on);
@@ -265,6 +274,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-humidif
       }
       root.querySelectorAll('button[data-mode]').forEach((b) =>
         listen(b, 'click', () => this._call('humidifier', 'set_mode', { entity_id: this.conf.entity, mode: b.dataset.mode })));
+      this._lock(st);
     }
   });
 }

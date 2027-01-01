@@ -17,11 +17,15 @@ export const BASE_STYLE = `
   .btns button:hover, .chips button:hover { background: color-mix(in srgb, var(--primary-text-color, #e6e9ee) 12%, transparent); }
   .btns button.primary { background: var(--primary-color, #4fa3ff); color:#fff; }
   .chips { display:flex; flex-wrap:wrap; gap:6px; }
-  .chips button { flex-direction:row; padding:6px 12px; border-radius:16px; font-size:.8rem; }
+  .chips button { flex-direction:row; min-height:36px; box-sizing:border-box; padding:6px 13px; border-radius:16px; font-size:.8rem; }
   .power { width:48px; height:28px; border-radius:14px; border:0; cursor:pointer; position:relative; flex:none;
            background: color-mix(in srgb, var(--primary-text-color, #e6e9ee) 15%, transparent); transition: background .2s; padding:0; }
   .power::after { content:''; position:absolute; top:3px; left:3px; width:22px; height:22px; border-radius:50%;
                   background:#fff; transition: transform .2s; }
+  .power::before { content:''; position:absolute; inset:-8px -4px; } /* easier to hit */
+  .btns button:disabled, .chips button:disabled, .power:disabled, .set button:disabled { opacity:.4; cursor:default; }
+  .btns button.sent, .chips button.sent { opacity:1; }
+  input[type=range] { height:40px; }
   .power.on { background: var(--accent, var(--primary-color, #4fa3ff)); }
   .power.on::after { transform: translateX(20px); }
   .chips button.on { background: var(--accent, var(--primary-color, #4fa3ff)); color:#fff; }

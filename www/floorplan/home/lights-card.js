@@ -120,7 +120,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-lights-card'
         // One warm accent; a colour light shows its own colour only with `light_colors: true`.
         el.style.setProperty('--lc', (this._config.light_colors && t.color) || 'var(--h-accent)');
         el.querySelector('ha-icon').setAttribute('icon', t.icon);
-        el.querySelector('.pct').textContent = t.unavailable ? 'Niedostępne' : t.on ? (t.dim ? `${t.pct}%` : 'Wł.') : 'Wył.';
+        if (!el.querySelector('.bar.drag')) el.querySelector('.pct').textContent = t.unavailable ? 'Niedostępne' : t.on ? (t.dim ? `${t.pct}%` : 'Wł.') : 'Wył.';
         const fill = el.querySelector('.fill');
         if (fill && !el.querySelector('.bar.drag')) fill.style.width = `${t.pct}%`;
       });
@@ -132,7 +132,8 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-lights-card'
       bindPress(el, (e) => {
         if (e.target.closest('.bar')) return;
         const st = this._hass.states[entity];
-        const on = !!st && st.state === 'on';
+        if (!st || st.state === 'unavailable') return moreInfo(this, entity);
+        const on = st.state === 'on';
         this.call('homeassistant', on ? 'turn_off' : 'turn_on', {}, { entity_id: entity });
       }, () => moreInfo(this, entity));
       const bar = el.querySelector('.bar');

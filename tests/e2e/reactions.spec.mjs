@@ -1,0 +1,229 @@
+// Slow devices and impatient fingers: every tap answers at once and ends in the state of the last tap.
+// Usage: node tests/e2e/reactions.spec.mjs   (DIST=1: the built files)
+import { createRequire } from 'node:module';
+import { spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const DIST = process.env.DIST ? readFileSync(path.join(root, 'dist/floorplan-card.js'), 'utf8') : null;
+const PORT = 8768;
+const server = spawn('python3', ['-m', 'http.server', String(PORT), '--bind', '127.0.0.1'], { cwd: root, stdio: 'ignore' });
+const base = `http://127.0.0.1:${PORT}/demo/`;
+for (let i = 0; i < 50; i++) {
+  try { await fetch(base); break; } catch { await new Promise((r) => setTimeout(r, 100)); }
+}
+
+const browser = await chromium.launch();
+const errors = [];
+async function open(url, { wide = false } = {}) {
+  const pg = await browser.newPage({ viewport: wide ? { width: 1400, height: 900 } : { width: 390, height: 844 }, hasTouch: !wide });
+  pg.setDefaultTimeout(5000);
+  pg.on('pageerror', (e) => errors.push(`${url}: ${e.message}`));
+  if (DIST) {
+    await pg.route('**/www/floorplan/floorplan-card.js', (r) => r.fulfill({ body: DIST, contentType: 'text/javascript' }));
+    await pg.route('**/www/floorplan/modules/**', (r) => r.abort());
+  }
+  await pg.goto(base + url);
+  await pg.waitForTimeout(700);
+  return pg;
+}
+const calls = (pg) => pg.evaluate(() => window.__calls);
+const names = async (pg) => (await calls(pg)).map((c) => c[1]);
+const popup = (pg, sel) => pg.locator(`.fp-popup-host ${sel}`);
+
+const CHECKS = {
+  'plan: a finger that moves a little still taps, a real drag does not': async () => {
+    const pg = await open('index.html');
+    const cdp = await pg.context().newCDPSession(pg);
+    const b = await pg.locator('floorplan-card .badge[data-entity="light.salon"]').boundingBox();
+    const at = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+    const made = [];
+    for (const d of [0, 8, 12, 60]) {
+      const n = (await calls(pg)).length;
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
+      if (d) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: at.x + d, y: at.y }] });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await pg.waitForTimeout(250);
+      made.push((await calls(pg)).length - n);
+    }
+    assert.deepEqual(made, [1, 1, 1, 0]);
+  },
+  'plan: a tap beside a popup only closes it': async () => {
+    for (const wide of [true, false]) {
+      const pg = await open('index.html', { wide });
+      await pg.locator('floorplan-card .badge[data-entity="climate.salon"]').click();
+      await popup(pg, '.power').waitFor();
+      const lamp = pg.locator('floorplan-card .badge[data-entity="light.salon"]');
+      await lamp.click({ force: true });
+      assert.equal(await pg.locator('.fp-popup-host').count(), 0);
+      assert.equal((await calls(pg)).length, 0);
+      await lamp.click();
+      assert.deepEqual(await names(pg), ['turn_off'], 'the next tap works');
+      if (!wide) continue;
+      // With a mouse another icon opens its own popup at once.
+      await pg.locator('floorplan-card .badge[data-entity="climate.salon"]').click();
+      await pg.locator('floorplan-card .badge[data-entity="fan.klarta"]').click();
+      await popup(pg, '.pct-in').waitFor();
+    }
+  },
+  'popups: a slider that is only touched does not freeze': async () => {
+    const pg = await open('index.html', { wide: true });
+    await pg.locator('floorplan-card .badge[data-entity="fan.klarta"]').click();
+    const range = popup(pg, '.pct-in');
+    const r = await range.boundingBox();
+    const v = Number(await range.inputValue());
+    await pg.mouse.move(r.x + 8 + (r.width - 16) * (v / 100), r.y + r.height / 2);
+    await pg.mouse.down();
+    await pg.mouse.up();
+    await pg.waitForTimeout(150);
+    await popup(pg, '.power.main').click();
+    await pg.waitForTimeout(200);
+    assert.ok(!(await popup(pg, '.power.main').getAttribute('class')).split(' ').includes('on'));
+  },
+  'dishwasher: a command says it was sent, and is sent once': async () => {
+    const pg = await open('index.html?lag=1500');
+    await pg.locator('floorplan-card .badge[data-entity="sensor.zmywarka_operation_state"]').tap();
+    await popup(pg, '[data-press]').first().tap();
+    await pg.waitForTimeout(150);
+    assert.match(await popup(pg, '.sub').first().innerText(), /wysłano/);
+    for (let i = 0; i < 2; i++) await popup(pg, '[data-press]').first().tap({ force: true });
+    await pg.waitForTimeout(2000);
+    assert.equal((await names(pg)).filter((s) => s === 'press').length, 1);
+    assert.match(await popup(pg, '[data-press]').first().innerText(), /Wznów/);
+    assert.ok(await popup(pg, '[data-press]').first().isEnabled());
+  },
+  'printer: pause says it is being sent': async () => {
+    const pg = await open('home.html?lag=1500&printer=running');
+    const b = pg.locator('home-printer-card .pr');
+    await b.click();
+    await pg.waitForTimeout(150);
+    assert.match(await b.innerText(), /Wstrzymuję/);
+    assert.ok(await b.isDisabled());
+  },
+  'room: two quick taps on a device end where the card says': async () => {
+    const pg = await open('home.html?lag=800');
+    const chip = pg.locator('home-room-card').nth(1).locator('.chip').nth(1);
+    const on = async () => (await chip.getAttribute('class')).split(' ').includes('on');
+    const was = await on();
+    await chip.tap();
+    await pg.waitForTimeout(250);
+    assert.equal(await on(), !was);
+    await chip.tap();
+    await pg.waitForTimeout(2600);
+    assert.equal(await on(), was);
+    assert.deepEqual(await names(pg), was ? ['turn_off', 'turn_on'] : ['turn_on', 'turn_off']);
+  },
+  'room: three quick taps on a lamp never flash back': async () => {
+    const pg = await open('home.html?lag=800');
+    const tile = pg.locator('home-room-card').first().locator('.tile').nth(2);
+    for (let i = 0; i < 3; i++) { await tile.locator('.name').tap(); await pg.waitForTimeout(200); }
+    const seen = new Set();
+    for (let i = 0; i < 25; i++) { seen.add(await tile.getAttribute('aria-pressed')); await pg.waitForTimeout(100); }
+    assert.deepEqual([...seen], ['true']);
+  },
+  'player: stop is silent at once, and a station tapped right after plays on': async () => {
+    const pg = await open('player.html?lag=900');
+    const m = pg.locator('media-hub-card').first();
+    await m.locator('.stop').tap();
+    await pg.waitForTimeout(150);
+    assert.equal(await m.getAttribute('data-idle'), '');
+    await m.locator('.station', { hasText: 'TOK FM' }).tap();
+    await pg.waitForTimeout(100);
+    assert.match(await m.locator('.title').innerText(), /Włączam: TOK FM/);
+    assert.match(await m.locator('.station', { hasText: 'TOK FM' }).getAttribute('class'), /starting/);
+    await pg.waitForTimeout(2200);
+    assert.match(await m.locator('.title').innerText(), /Poranek/);
+    assert.equal(await m.locator('.starting').count(), 0);
+    assert.ok(!(await names(pg)).includes('clear_playlist'), 'the new queue is left alone');
+  },
+  'player: stop ends in the idle look and stays there': async () => {
+    const pg = await open('player.html?lag=900');
+    const m = pg.locator('media-hub-card').first();
+    await m.locator('.stop').tap();
+    for (let i = 0; i < 30; i++) {
+      await pg.waitForTimeout(100);
+      assert.equal(await m.getAttribute('data-idle'), '', `after ${i * 100} ms`);
+    }
+    assert.ok((await names(pg)).includes('clear_playlist'));
+  },
+  'player: of two stations the last one tapped plays': async () => {
+    const pg = await open('player.html?lag=900');
+    const m = pg.locator('media-hub-card').first();
+    await m.locator('.station', { hasText: 'Radio Paradise' }).first().tap(); // found by a slow search
+    await pg.waitForTimeout(200);
+    await m.locator('.station', { hasText: 'TOK FM' }).tap();
+    await pg.waitForTimeout(3000);
+    assert.match(await m.locator('.title').innerText(), /Poranek/);
+    assert.equal((await names(pg)).filter((s) => s === 'play_media').length, 1);
+  },
+  'player: next says what is coming, three taps are three tracks; play and pause never cross': async () => {
+    const pg = await open('player.html?lag=900');
+    const m = pg.locator('media-hub-card').first();
+    for (let i = 0; i < 3; i++) await m.locator('.next').tap();
+    assert.match(await m.locator('.title').innerText(), /Następny utwór/);
+    assert.equal((await names(pg)).filter((s) => s === 'media_next_track').length, 3);
+    await pg.waitForTimeout(1500);
+    await m.locator('.play').tap();
+    await m.locator('.play').tap();
+    await pg.waitForTimeout(100);
+    assert.deepEqual((await names(pg)).slice(-2), ['media_pause', 'media_play']);
+    assert.equal(await m.getAttribute('data-playing'), '');
+  },
+  'player: seek stays where it was let go; five small volume steps add up': async () => {
+    const pg = await open('player.html?lag=900', { wide: true });
+    const m = pg.locator('media-hub-card').first();
+    const b = await m.locator('.bar').boundingBox();
+    await pg.mouse.click(b.x + b.width * 0.75, b.y + b.height / 2);
+    for (let i = 0; i < 12; i++) {
+      const w = await m.locator('.bar .fill').evaluate((e) => parseFloat(e.style.width));
+      assert.ok(w > 72 && w < 78, `${w}% after ${i * 120} ms`);
+      await pg.waitForTimeout(120);
+    }
+    const vol = m.locator('input.vol').first();
+    const from = Math.round(Number(await vol.inputValue()) * 100);
+    await vol.focus();
+    for (let i = 0; i < 5; i++) await pg.keyboard.press('ArrowRight');
+    await pg.waitForTimeout(100);
+    assert.equal(Math.round(Number(await vol.inputValue()) * 100), from + 5);
+  },
+  'player: moving the music keeps the card busy, a third speaker waits for its turn': async () => {
+    const pg = await open('player.html?lag=600');
+    const m = pg.locator('media-hub-card').first();
+    await m.locator('.speaker-btn').tap();
+    await m.locator('.sp[data-entity="media_player.sypialnia"] .nm').tap();
+    await pg.waitForTimeout(100);
+    assert.match(await m.locator('.title').innerText(), /Przenoszę: Sypialnia/);
+    assert.equal(await m.getAttribute('data-idle'), null);
+    await m.locator('.play').tap();
+    await m.locator('.sp[data-entity="media_player.oliwka"] .nm').tap();
+    await pg.waitForTimeout(3500);
+    assert.deepEqual((await calls(pg)).map((c) => [c[1], c[3].entity_id]),
+      [['transfer_queue', 'media_player.sypialnia'], ['transfer_queue', 'media_player.oliwka']]);
+    assert.match(await m.locator('.sn').innerText(), /Oliwki/);
+    assert.match(await m.locator('.title').innerText(), /Strawberry/);
+  },
+};
+
+const only = process.argv[2];
+const list = Object.entries(CHECKS).filter(([n]) => !only || n.includes(only));
+let failed = 0;
+// A few pages at a time: each has its own fake home.
+await Promise.all([0, 1, 2].map(async () => {
+  for (let next = list.shift(); next; next = list.shift()) {
+    const [name, fn] = next;
+    try { await fn(); console.log(`ok - ${name}`); } catch (e) {
+      failed += 1;
+      console.log(`not ok - ${name}\n  ${String(e.message).slice(0, 700)}`);
+    }
+  }
+}));
+if (errors.length) { failed += 1; console.log('not ok - page errors', errors); }
+await browser.close();
+server.kill();
+console.log(failed ? `# fail ${failed}` : '# all passed');
+process.exit(failed ? 1 : 0);

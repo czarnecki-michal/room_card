@@ -44,7 +44,7 @@ test('a tap toggles every light; holding a dimmable one opens the popup', () => 
   const card = { openPopup: (el) => opened.push(el), fireMoreInfo() {} };
   lightModule.tap({ hass, card, conf: { entity: 'light.a' }, stateObj: st('on', { supported_color_modes: ['onoff'] }) });
   lightModule.tap({ hass, card, conf: { entity: 'light.a' }, stateObj: st('on', { supported_color_modes: ['brightness'] }) });
-  assert.deepEqual(calls, [['homeassistant', 'toggle', { entity_id: 'light.a' }], ['homeassistant', 'toggle', { entity_id: 'light.a' }]]);
+  assert.deepEqual(calls, [['homeassistant', 'turn_off', { entity_id: 'light.a' }], ['homeassistant', 'turn_off', { entity_id: 'light.a' }]]);
   assert.equal(opened.length, 0);
   assert.equal(lightModule.hold({ hass, card, conf: { entity: 'light.a' }, stateObj: st('on', { supported_color_modes: ['onoff'] }) }), false);
   globalThis.document = { createElement: (t) => ({ tag: t }) };

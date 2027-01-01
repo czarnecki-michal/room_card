@@ -160,7 +160,7 @@ try {
     assert.match(await card(page, '.mini .row').innerText(), /Salon/);
     await card(page, '.mini .row button.pp').click();
     const calls = await page.evaluate(() => window.__calls);
-    assert.deepEqual(calls.at(-1).slice(0, 2), ['media_player', 'media_play_pause']);
+    assert.deepEqual(calls.at(-1).slice(0, 2), ['media_player', 'media_pause']);
     assert.equal(calls.at(-1)[2].entity_id, 'media_player.salon');
     assert.equal(await card(page, '.mini .row').count(), 1, 'paused still listed');
     await card(page, '.mini .row button.pp').click(); // resume again
@@ -301,7 +301,7 @@ try {
     const badge = card(page, 'button.badge[data-entity="light.salon"]');
     await badge.click();
     let calls = await page.evaluate(() => window.__calls);
-    assert.deepEqual(calls.at(-1).slice(0, 3), ['homeassistant', 'toggle', { entity_id: 'light.salon' }]);
+    assert.deepEqual(calls.at(-1).slice(0, 3), ['homeassistant', 'turn_off', { entity_id: 'light.salon' }]);
     assert.equal(await badge.evaluate((b) => b.classList.contains('active')), false);
     assert.equal(await page.locator('.fp-popup-host').count(), 0, 'a tap opens nothing');
     await badge.click();
@@ -309,7 +309,7 @@ try {
     await hold(badge);
     await popup(page, '.power').waitFor();
     calls = await page.evaluate(() => window.__calls);
-    assert.equal(calls.filter((c) => c[1] === 'toggle').length, 2, 'holding does not toggle');
+    assert.equal(calls.filter((c) => c[0] === 'homeassistant' && /^turn_/.test(c[1]) && c[2].entity_id === 'light.salon').length, 2, 'holding does not toggle');
     await page.keyboard.press('Escape');
   });
   await check('light popup: power, brightness, color, glow follows', async () => {

@@ -1,7 +1,8 @@
 // Media Hub Card: one player for the whole home. What is playing (cover, progress, controls,
 // volume), which speakers play it (pick, group, per-speaker volume) and what to play next:
 // radio stations from the config, Music Assistant playlists, albums, artists and search.
-import { live } from './live.js';
+import { live, actual, expect } from './live.js';
+import { on, paint, holdRange } from './paint.js';
 import './press.js';
 import { escapeHtml } from './plan-render.js';
 import { safeImageUrl } from './image-url.js';
@@ -586,7 +587,8 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
       this._tab = null;
       this._lists = {};
       this._search = { query: '', loading: false, sections: [], error: null };
-      this._dragging = null;
+      this._turn = 0; // counts starts and stops: an older one that is still on its way gives up
+      this._linking = new Set();
     }
 
     setConfig(config) {
@@ -636,7 +638,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
 
     get _entity() {
       if (!this._shared) return pickSpeaker(this._hass, this._speakers, this._picked);
-      if (this._moving) return this._moving; // the queue is on its way there
+      if (this._moving) return this._moveFrom; // until the queue has arrived there
       return pickSession(this._hass, this._speakers, this._picked, this._config.default);
     }
 
@@ -659,7 +661,64 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
       } catch (err) {
         this._ma = null;
       }
+      // Home Assistant may still be starting: look again for a while.
+      if (!this._ma && (this._maTries = (this._maTries || 0) + 1) < 20) {
+        clearTimeout(this._maTimer);
+        this._maTimer = setTimeout(() => this.isConnected && this._detectMa(), 30000);
+      }
+      const now = `${this._ma}`;
+      if (now === this._maShown) return; // nothing new: leave the tab as it is
+      this._maShown = now;
       this._renderTabs();
+    }
+
+    // --- what is on its way: a station being started, the next track, the music changing speakers
+
+    _sign() {
+      const a = ((actual(this._hass, this._target) || {}).attributes) || {};
+      return JSON.stringify([a.media_title, a.media_artist, a.media_content_id]);
+    }
+
+    _begin(kind, text, key = null) {
+      const st = actual(this._hass, this._target);
+      const l = { kind, text, key, base: this._sign(), silent: !st || st.state !== 'playing' };
+      if (kind === 'start') l.turn = ++this._turn;
+      clearTimeout(this._loadTimer);
+      this._loading = l;
+      if (kind !== 'move') {
+        this._loadTimer = setTimeout(() => {
+          if (this._loading !== l) return;
+          const now = actual(this._hass, this._target);
+          this._end(l);
+          if (kind === 'start' && !(now && now.state === 'playing')) this._setAlert({ kind: 'generic', text: 'Głośnik nie zaczął grać. Spróbuj jeszcze raz.' });
+        }, kind === 'start' ? 20000 : 6000);
+      }
+      this._update();
+      return l;
+    }
+
+    _end(l) {
+      if (!l || this._loading !== l) return;
+      clearTimeout(this._loadTimer);
+      this._loading = null;
+      this._update();
+    }
+
+    // Has it arrived? (the real state counts, not what we expect)
+    _arrived() {
+      const l = this._loading;
+      if (!l || l.kind === 'move') return;
+      const st = actual(this._hass, this._target);
+      const playing = !!st && st.state === 'playing';
+      const fresh = this._sign() !== l.base;
+      const done = l.kind === 'skip' ? fresh : playing && (fresh || l.silent || (l.sentAt && Date.now() - l.sentAt > 4000));
+      if (!done) return;
+      clearTimeout(this._loadTimer);
+      this._loading = null;
+    }
+
+    _stale(l) {
+      return l.turn !== this._turn;
     }
 
     // --- render ---
@@ -734,22 +793,34 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
         this._renderSpeakers();
       });
       const media = (service, data = {}) => {
+        if (this._moving) return Promise.resolve(false); // the queue is between two speakers
         this._keep();
         return this._call('media_player', service, data, { entity_id: this._target });
       };
       $('.play').addEventListener('click', () => {
         const st = this._hass.states[this._target];
+        if (this._moving) return;
+        // Some players take only "play/pause".
+        const start = () => media(has(st, F.PAUSE) && !has(st, F.PLAY) ? 'media_play_pause' : 'media_play');
+        if (this._loading && this._loading.kind === 'start') return; // being started already
         if (!st || !ACTIVE.includes(st.state)) {
           // Nothing queued: start the first station, if there is one.
           if (this._stations.length && (!st || !st.attributes.media_title)) return this._playStation(0);
-          return media('media_play');
+          return start();
         }
-        if (has(st, F.PAUSE) || st.state !== 'playing') return media('media_play_pause');
+        if (st.state !== 'playing') return start();
+        if (!st.attributes.supported_features || has(st, F.PAUSE)) return media('media_pause');
         return this._turnOff();
       });
-      $('.prev').addEventListener('click', () => media('media_previous_track'));
+      // The new title takes a moment: say what is coming until then.
+      const skip = (service, text) => {
+        if (this._moving) return;
+        const wait = !this._loading || this._loading.kind === 'skip' ? this._begin('skip', text) : null;
+        media(service).then((ok) => { if (!ok) this._end(wait); });
+      };
+      $('.prev').addEventListener('click', () => skip('media_previous_track', 'Poprzedni utwór…'));
       $('.more').addEventListener('click', () => this.dispatchEvent(new CustomEvent('hass-more-info', { detail: { entityId: this._entity }, bubbles: true, composed: true })));
-      $('.next').addEventListener('click', () => media('media_next_track'));
+      $('.next').addEventListener('click', () => skip('media_next_track', 'Następny utwór…'));
       // Stop (not pause): the speaker and the ones grouped with it.
       $('.stop').addEventListener('click', () => this._turnOff());
       $('.ma').addEventListener('click', () => {
@@ -795,20 +866,33 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
 
     // The music goes to `entity` and leaves the speaker it was on.
     async _moveTo(entity) {
-      const from = this._target;
-      const kind = moveKind(this._hass, from, entity);
-      if (kind === 'move') {
-        this._moving = entity;
-        this._redrawSpeakers();
-        const ok = await this._call('music_assistant', 'transfer_queue', { source_player: from }, { entity_id: entity });
-        // States follow the call by a moment: hold the card there until they do.
-        if (ok) { this._picked = entity; await this._until(() => nowPlayingInfo(this._hass.states[entity]).active); }
-        this._moving = null;
+      if (this._moving) { // after this one
+        this._nextMove = entity;
         this._redrawSpeakers();
         return;
       }
+      const from = this._target;
+      const kind = moveKind(this._hass, from, entity);
+      if (kind === 'move') {
+        this._moveFrom = this._entity;
+        this._moving = entity;
+        const l = this._begin('move', `Przenoszę: ${speakerName(this._hass, this._speakers, entity)}…`);
+        this._redrawSpeakers();
+        const late = new Promise((ok) => setTimeout(() => ok(null), 10000));
+        const ok = await Promise.race([this._call('music_assistant', 'transfer_queue', { source_player: from }, { entity_id: entity }), late]);
+        // States follow the call by a moment: hold the card there until they do.
+        const there = ok !== false && await this._until(() => nowPlayingInfo(actual(this._hass, entity)).active);
+        if (ok || there) this._picked = entity;
+        else if (ok === null) this._setAlert({ kind: 'generic', text: 'Muzyka nie przeszła na ten głośnik. Spróbuj jeszcze raz.' });
+        this._moving = null;
+        this._end(l);
+        const next = this._nextMove;
+        this._nextMove = null;
+        this._redrawSpeakers();
+        if (next && next !== this._entity) return this._moveTo(next);
+        return;
+      }
       this._picked = entity;
-      this._moving = null;
       this._redrawSpeakers();
       if (kind === 'foreign') this._setAlert({ kind: 'generic', text: 'Tego głośnika nie obsługuje Music Assistant, więc muzyka tam nie przejdzie. Możesz włączyć na nim coś od nowa.' });
     }
@@ -836,15 +920,15 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
     }
 
     _bindRange(input, commit, label) {
-      const paint = () => {
+      const show = () => {
         input.style.setProperty('--v', `${input.value * 100}%`);
         if (label) label.textContent = `${Math.round(input.value * 100)}%`;
       };
-      input.addEventListener('pointerdown', (e) => { e.stopPropagation(); this._dragging = input; });
+      holdRange(input, () => { this._speakersKey = null; this._update(); });
+      input.addEventListener('pointerdown', (e) => e.stopPropagation());
       input.addEventListener('click', (e) => e.stopPropagation());
-      input.addEventListener('input', paint);
+      input.addEventListener('input', show);
       input.addEventListener('change', () => {
-        this._dragging = null;
         commit(Number(input.value));
       });
     }
@@ -889,17 +973,19 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
       const root = this.shadowRoot;
       if (!root.querySelector('.hero')) return;
       const $ = (s) => root.querySelector(s);
+      this._arrived();
+      const coming = this._loading;
       const entity = this._entity;
       const self = this._hass.states[entity];
       const lead = this._hass.states[this._target] || self;
       const np = nowPlayingInfo(lead);
       this.toggleAttribute('data-playing', np.playing);
-      const idle = !!self && self.state !== 'unavailable' && !np.active;
+      const idle = !!self && self.state !== 'unavailable' && !np.active && !coming;
       this.toggleAttribute('data-idle', idle);
 
-      $('.title').innerHTML = idle ? '' : `<span class="eq"><i></i><i></i><i></i></span>${escapeHtml(np.title)}`;
-      $('.artist').textContent = np.artist;
-      $('.album').textContent = np.album;
+      $('.title').innerHTML = idle ? '' : `<span class="eq"><i></i><i></i><i></i></span>${escapeHtml(coming ? coming.text : np.title)}`;
+      $('.artist').textContent = coming ? '' : np.artist;
+      $('.album').textContent = coming ? '' : np.album;
       $('.hint').textContent = !self ? 'Głośnik niedostępny'
         : self.state === 'unavailable' ? 'Głośnik niedostępny'
           : this._strayText();
@@ -918,7 +1004,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
 
       // Speaker button: name, and how many play together.
       const members = ((self && self.attributes.group_members) || []).filter((m) => this._hass.states[m]);
-      $('.sn').textContent = speakerName(this._hass, this._speakers, entity);
+      $('.sn').textContent = speakerName(this._hass, this._speakers, this._moving || entity);
       $('.count').textContent = members.length > 1 ? `+${members.length - 1}` : '';
       $('.speaker-btn').style.display = this._speakers.length > 1 || members.length > 1 ? '' : 'none';
 
@@ -941,7 +1027,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
       // Volume: this speaker.
       const selfNp = nowPlayingInfo(self);
       const vol = $('.vol');
-      if (this._dragging !== vol) {
+      if (!vol._held) {
         vol.value = String(selfNp.volume);
         vol.style.setProperty('--v', `${selfNp.volume * 100}%`);
         $('.pct').textContent = `${Math.round(selfNp.volume * 100)}%`;
@@ -970,11 +1056,13 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
       const root = this.shadowRoot;
       const bar = root.querySelector('.bar');
       if (!bar || this._seeking != null) return;
+      if (this._loading) { this._arrived(); if (!this._loading) { this._update(); return; } }
       const lead = this._hass.states[this._target];
       const np = nowPlayingInfo(lead);
-      const p = mediaProgress(lead);
+      // Something else is about to play: its bar starts from zero.
+      const p = this._loading && this._loading.kind !== 'move' ? { position: 0, duration: 0, pct: 0 } : mediaProgress(lead);
       const progress = root.querySelector('.progress');
-      progress.classList.toggle('is-live', np.active && !p.duration);
+      progress.classList.toggle('is-live', np.active && !this._loading && !p.duration);
       progress.style.display = '';
       bar.classList.toggle('static', !has(lead, F.SEEK));
       bar.querySelector('.fill').style.width = `${p.pct}%`;
@@ -1005,7 +1093,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
           stray: strays.includes(s.entity),
           leads: shared && s.entity === current && curMembers.length > 1,
           sub: !st || st.state === 'unavailable' ? 'Niedostępny'
-            : shared ? (this._moving === s.entity ? 'Przenoszę muzykę…'
+            : shared ? (this._moving === s.entity || this._nextMove === s.entity ? 'Przenoszę muzykę…'
               : s.entity === current || joined ? (nowPlayingInfo(hass.states[this._target]).playing ? 'Gra' : nowPlayingInfo(hass.states[this._target]).active ? 'Pauza' : 'Wybrany')
                 : strays.includes(s.entity) ? `Gra co innego: ${np.title}` : '')
             : np.active ? `${np.playing ? 'Gra' : 'Pauza'} · ${np.title}${np.artist ? ' – ' + np.artist : ''}`
@@ -1014,6 +1102,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
           current: s.entity === current,
           playing: shared ? np.playing && (s.entity === current || joined) : np.playing,
           joined,
+          busy: this._linking.has(s.entity),
           canGroup: canGroupCur && has(st, F.GROUPING) && s.entity !== current,
         };
       });
@@ -1021,7 +1110,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
       if (key === this._speakersKey) {
         rows.forEach((r) => {
           const input = host.querySelector(`.sp[data-entity="${CSS.escape(r.entity)}"] input`);
-          if (input && this._dragging !== input) {
+          if (input && !input._held) {
             input.value = String(r.volume);
             input.style.setProperty('--v', `${r.volume * 100}%`);
             input.nextElementSibling.textContent = `${Math.round(r.volume * 100)}%`;
@@ -1031,47 +1120,50 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
       }
       this._speakersKey = key;
       const many = rows.length > 1;
-      host.innerHTML = (shared && many ? '<div class="how">Dotknij nazwy głośnika, żeby przenieść tam muzykę. „Dołącz” gra na kilku naraz.</div>' : '') + rows.map((r) => `
+      // In place: a slider being moved or a button being pressed stays the same element.
+      paint(host, (shared && many ? '<div class="how">Dotknij nazwy głośnika, żeby przenieść tam muzykę. „Dołącz” gra na kilku naraz.</div>' : '') + rows.map((r) => `
         <div class="sp ${r.current || (shared && r.joined) ? 'current' : ''} ${r.playing ? 'playing' : ''} ${r.state === 'unavailable' ? 'unavailable' : ''}"
              data-entity="${escapeHtml(r.entity)}">
           <div class="ic"><ha-icon icon="${escapeHtml(r.icon)}"></ha-icon></div>
           <button class="nm" aria-pressed="${r.current}"><b>${escapeHtml(r.name)}</b><small>${escapeHtml(r.sub)}</small></button>
-          ${r.stray ? '<button class="off" title="Wyłącz tę drugą muzykę"><ha-icon icon="mdi:stop"></ha-icon>Wyłącz</button>' : r.current && !r.leads ? '' : r.leads
-    ? '<button class="link on" aria-pressed="true" title="Przestań grać tutaj"><ha-icon icon="mdi:link-variant"></ha-icon>Razem</button>' : `<button class="link ${r.joined ? 'on' : ''}" ${r.canGroup ? '' : 'disabled title="Grupowanie niedostępne"'}
+          ${r.stray ? '<button class="off" title="Wyłącz tę drugą muzykę"><ha-icon icon="mdi:stop"></ha-icon>Wyłącz</button>' : r.current && !r.leads ? '<button hidden></button>' : r.leads
+    ? `<button class="link on ${r.busy ? 'busy' : ''}" aria-pressed="true" title="Przestań grać tutaj"><ha-icon icon="mdi:link-variant"></ha-icon>Razem</button>` : `<button class="link ${r.joined ? 'on' : ''} ${r.busy ? 'busy' : ''}" ${r.canGroup ? '' : 'disabled title="Grupowanie niedostępne"'}
               aria-pressed="${r.joined}" title="${r.joined ? 'Odłącz od grupy' : 'Graj razem'}">
               <ha-icon icon="${r.joined ? 'mdi:link-variant' : 'mdi:plus'}"></ha-icon>${r.joined ? 'Razem' : 'Dołącz'}</button>`}
           <div class="vol"><input type="range" min="0" max="1" step="0.01" value="${r.volume}" style="--v:${r.volume * 100}%" aria-label="Głośność ${escapeHtml(r.name)}"><span>${Math.round(r.volume * 100)}%</span></div>
-        </div>`).join('');
+        </div>`).join(''));
       host.querySelectorAll('.sp').forEach((el) => {
         const entity = el.dataset.entity;
         const row = rows.find((x) => x.entity === entity);
         const pick = () => {
           if (shared) {
             // A speaker that already plays this music has nothing to take over.
-            if (!row.current && !row.joined && !this._moving) this._moveTo(entity);
+            if (!row.current && !row.joined) this._moveTo(entity);
             return;
           }
           this._picked = entity;
           this._speakersKey = null;
           this._update();
         };
-        el.querySelector('.nm').addEventListener('click', pick);
-        el.querySelector('.ic').addEventListener('click', pick);
+        on(el.querySelector('.nm'), 'click', pick);
+        on(el.querySelector('.ic'), 'click', pick);
         const input = el.querySelector('input');
-        this._bindRange(input, (v) => this._call('media_player', 'volume_set', { volume_level: v }, { entity_id: entity }), input.nextElementSibling);
+        if (!input._range) this._bindRange(input, (v) => this._call('media_player', 'volume_set', { volume_level: v }, { entity_id: entity }), input.nextElementSibling);
         const off = el.querySelector('.off');
-        if (off) off.addEventListener('click', (e) => { e.stopPropagation(); this._call('media_player', 'media_stop', {}, { entity_id: entity }); });
+        if (off) on(off, 'click', (e) => { e.stopPropagation(); this._call('media_player', 'media_stop', {}, { entity_id: entity }); });
         const link = el.querySelector('.link');
         if (link) {
-          link.addEventListener('click', async (e) => {
+          on(link, 'click', async (e) => {
             e.stopPropagation();
-            link.classList.add('busy');
-            const ok = link.classList.contains('on')
-              ? await this._call('media_player', 'unjoin', {}, { entity_id: entity })
-              : shared ? await this._joinIn(entity)
-                : await this._call('media_player', 'join', { group_members: [entity] }, { entity_id: this._target });
-            link.classList.remove('busy');
-            if (!ok) { this._speakersKey = null; this._renderSpeakers(); }
+            if (this._linking.has(entity)) return;
+            this._linking.add(entity);
+            this._renderSpeakers();
+            if (row.joined || row.leads) await this._call('media_player', 'unjoin', {}, { entity_id: entity });
+            else if (shared) await this._joinIn(entity);
+            else await this._call('media_player', 'join', { group_members: [entity] }, { entity_id: this._target });
+            this._linking.delete(entity);
+            this._speakersKey = null;
+            this._renderSpeakers();
           });
         }
       });
@@ -1104,7 +1196,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
     }
 
     async _load(tab) {
-      if (this._lists[tab]) return;
+      if (this._lists[tab] && !this._lists[tab].error) return;
       this._lists[tab] = { loading: true, items: [], error: null };
       this._renderPane();
       try {
@@ -1127,12 +1219,14 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
       if (!this._lists[tab]) { this._load(tab); return; }
       const list = this._lists[tab];
       if (list.loading) pane.innerHTML = this._skeleton();
-      else if (list.error) pane.innerHTML = '<div class="msg">Nie udało się pobrać biblioteki Music Assistant.</div>';
+      else if (list.error) pane.innerHTML = '<div class="msg">Nie udało się pobrać biblioteki Music Assistant.<br><button class="tab again">Spróbuj ponownie</button></div>';
       else if (!list.items.length) pane.innerHTML = '<div class="msg">Pusto – nic tu jeszcze nie ma.</div>';
       else {
         pane.innerHTML = tab === 'tracks' ? this._rowsHtml(list.items) : this._tilesHtml(list.items);
         this._bindItems(pane, list.items);
       }
+      const again = pane.querySelector('.again');
+      if (again) again.addEventListener('click', () => this._load(tab));
       this._markActive();
     }
 
@@ -1156,17 +1250,14 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
       let html = stationTiles || fromMa.length ? `<div class="grid">${stationTiles}${this._tilesHtml(fromMa, 0, false)}</div>` : '';
       if (!html) html = this._lists.radio && this._lists.radio.loading ? this._skeleton() : '<div class="msg">Dodaj stacje w konfiguracji karty (`stations`).</div>';
       pane.innerHTML = html;
-      pane.querySelectorAll('.station').forEach((b) => b.addEventListener('click', () => {
-        this._starting(b);
-        this._playStation(Number(b.dataset.station));
-      }));
+      pane.querySelectorAll('.station').forEach((b) => b.addEventListener('click', () => this._playStation(Number(b.dataset.station))));
       this._bindItems(pane, fromMa);
       this._markActive();
     }
 
     _tilesHtml(items, offset = 0, wrap = true) {
       const tiles = items.map((it, i) => `
-        <button class="tile ${it.type === 'artist' ? 'round' : ''}" data-item="${i + offset}" title="${escapeHtml(it.name)}">
+        <button class="tile ${it.type === 'artist' ? 'round' : ''}" data-item="${i + offset}" data-uri="${escapeHtml(it.uri || '')}" title="${escapeHtml(it.name)}">
           <div class="cover" style="${bgImage(safeImageUrl(it.image))}">
             ${it.image ? '' : `<ha-icon icon="${{ playlist: 'mdi:playlist-music', album: 'mdi:album', artist: 'mdi:account-music', radio: 'mdi:radio', track: 'mdi:music-note' }[it.type] || 'mdi:music'}"></ha-icon>`}
           </div>
@@ -1178,7 +1269,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
 
     _rowsHtml(items, offset = 0) {
       return `<div class="rows">${items.map((it, i) => `
-        <button class="row" data-item="${i + offset}">
+        <button class="row" data-item="${i + offset}" data-uri="${escapeHtml(it.uri || '')}">
           <div class="rc" style="${bgImage(safeImageUrl(it.image))}">${it.image ? '' : '<ha-icon icon="mdi:music-note"></ha-icon>'}</div>
           <div class="rm"><b>${escapeHtml(it.name)}</b>${it.subtitle ? `<small>${escapeHtml(it.subtitle)}</small>` : ''}</div>
           <ha-icon icon="mdi:play-circle-outline"></ha-icon>
@@ -1189,26 +1280,30 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
       root.querySelectorAll('[data-item]').forEach((b) => b.addEventListener('click', () => {
         const item = items[Number(b.dataset.item)];
         if (!item) return;
-        this._starting(b);
-        const [d, s, data, target] = playItemCall(item, this._target);
-        this._stopOthers().then(() => this._call(d, s, data, target)).then((ok) => { if (!ok) b.classList.remove('starting'); });
+        this._playItem(item);
       }));
     }
 
-    _starting(el) {
-      this.shadowRoot.querySelectorAll('.starting').forEach((x) => x.classList.remove('starting'));
-      el.classList.add('starting');
-      clearTimeout(this._startTimer);
-      this._startTimer = setTimeout(() => el.classList.remove('starting'), 6000);
+    async _playItem(item) {
+      const l = this._begin('start', `Włączam: ${item.name}…`, `i${item.uri}`);
+      if (this._moving) await this._until(() => !this._moving, 15000);
+      await this._stopOthers();
+      if (this._stale(l)) return;
+      const [d, s, data, target] = playItemCall(item, this._target);
+      if (await this._call(d, s, data, target)) l.sentAt = Date.now();
+      else this._end(l);
     }
 
     // Highlight the station that is on air.
     _markActive() {
-      const idx = activeStationIndex(this._stations, this._hass.states[this._target]);
+      const coming = this._loading && this._loading.key;
+      const idx = coming ? -1 : activeStationIndex(this._stations, this._hass.states[this._target]);
+      this.shadowRoot.querySelectorAll('.station, [data-item]').forEach((b) => {
+        b.classList.toggle('starting', !!coming && coming === (b.dataset.station !== undefined ? `s${b.dataset.station}` : `i${b.dataset.uri}`));
+      });
       this.shadowRoot.querySelectorAll('.station').forEach((b) => {
         const on = Number(b.dataset.station) === idx;
         b.classList.toggle('on', on);
-        if (on) b.classList.remove('starting');
         const icon = b.querySelector('.badge ha-icon');
         if (icon) icon.setAttribute('icon', on && nowPlayingInfo(this._hass.states[this._target]).playing ? 'mdi:equalizer' : 'mdi:play');
       });
@@ -1217,14 +1312,25 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
     // Music off. Music Assistant's stop keeps the queue, so the track stays there as if paused:
     // clearing the queue ends it and the card goes back to its idle look.
     async _turnOff() {
+      const turn = ++this._turn;
+      this._end(this._loading && this._loading.kind !== 'move' ? this._loading : null);
+      if (this._moving) await this._until(() => !this._moving, 15000);
       this._picked = this._shared ? this._entity : this._picked;
       const id = this._target;
-      const ok = await this._call('media_player', 'media_stop', {}, { entity_id: id });
-      if (!ok || !has(this._hass.states[id], F.CLEAR_PLAYLIST)) return;
+      const clears = has(this._hass.states[id], F.CLEAR_PLAYLIST);
+      const sent = this._call('media_player', 'media_stop', {}, { entity_id: id });
+      // Silence at once on the card too; the queue is gone a moment later.
+      const undo = clears ? expect(this._hass, this, id, {
+        state: { value: 'idle', ok: (s) => !ACTIVE.includes(s), ms: 10000 },
+        media_title: { value: undefined, ok: (v, now, base) => v !== base.attributes.media_title, ms: 10000 },
+      }) : () => {};
+      if (!(await sent)) return undo();
+      if (!clears || turn !== this._turn) return; // something new is starting: its queue must stay
       try {
         await this._hass.callService('media_player', 'clear_playlist', {}, { entity_id: id }, false);
       } catch (err) {
         console.warn('media-hub-card: clear_playlist failed', err); // stopped already, the queue just stays
+        undo();
       }
     }
 
@@ -1234,27 +1340,39 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
       if (!this._shared) return;
       this._keep();
       const ids = stopTargets(this._hass, this._target, this._speakers, this._config.stop_also);
-      for (const id of ids) await this._call('media_player', 'media_stop', {}, { entity_id: id });
+      // A speaker that does not answer must not keep the music from starting.
+      const late = new Promise((ok) => setTimeout(ok, 4000));
+      await Promise.race([late, Promise.all(ids.map((id) => this._call('media_player', 'media_stop', {}, { entity_id: id })))]);
     }
 
     async _playStation(i) {
       const station = this._stations[i];
       if (!station) return false;
+      const l = this._begin('start', `Włączam: ${station.name}…`, `s${i}`);
+      if (this._moving) await this._until(() => !this._moving, 15000);
       await this._stopOthers();
+      if (this._stale(l)) return false; // another station, or stop, was tapped since
+      const target = this._target;
+      let calls;
       if (station.kind === 'search') {
         // Music Assistant finds the station by name (TuneIn, Radio Browser…) and plays it here.
         try {
           const uri = await maRadioUri(this._hass, this._ma, station.query);
+          if (this._stale(l)) return false;
           if (!uri) throw new Error(`Music Assistant nie znalazł stacji „${station.query}”`);
-          return this._call('music_assistant', 'play_media', { media_id: uri, media_type: 'radio', enqueue: 'replace' }, { entity_id: this._target });
+          calls = [['music_assistant', 'play_media', { media_id: uri, media_type: 'radio', enqueue: 'replace' }, { entity_id: target }]];
         } catch (err) {
+          if (this._stale(l)) return false;
+          this._end(l);
           this._setAlert({ kind: 'generic', text: (err && err.message) || String(err), retry: () => this._playStation(i) });
           return false;
         }
+      } else calls = stationCalls(station, target);
+      for (const [d, s, data, to] of calls) {
+        if (this._stale(l)) return false;
+        if (!(await this._call(d, s, data, to))) { this._end(l); return false; }
       }
-      for (const [d, s, data, target] of stationCalls(station, this._target)) {
-        if (!(await this._call(d, s, data, target))) return false;
-      }
+      l.sentAt = Date.now();
       return true;
     }
 
@@ -1315,11 +1433,13 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
     async _call(domain, service, data = {}, target) {
       try {
         await this._hass.callService(domain, service, data, target, false);
-        this._setAlert(null);
+        // A message goes away when the same thing works or other music starts, not by any success.
+        if (this._alertFor && (this._alertFor === service || ['play_media', 'media_play'].includes(service))) this._setAlert(null);
         return true;
       } catch (err) {
         console.warn(`media-hub-card: ${domain}.${service} failed`, err);
         this._setAlert({ ...friendlyError(err), retry: () => this._call(domain, service, data, target) });
+        this._alertFor = service;
         return false;
       }
     }
@@ -1327,6 +1447,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
     _setAlert(alert) {
       const host = this.shadowRoot.querySelector('.alert-host');
       if (!host) return;
+      this._alertFor = alert ? 'message' : null;
       if (!alert) { host.innerHTML = ''; return; }
       const others = alert.kind === 'stream_limit'
         ? this._speakers.filter((s) => s.entity !== this._entity && !((this._stateObj && this._stateObj.attributes.group_members) || []).includes(s.entity)
