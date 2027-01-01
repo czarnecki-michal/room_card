@@ -1,7 +1,9 @@
 // Shared look and helpers of the home-* cards (header, weather, rooms, lights, device).
 import { escapeHtml } from '../plan-render.js';
+import { live, waiting, setSoon } from '../live.js';
+import '../press.js';
 
-export { escapeHtml };
+export { escapeHtml, waiting, setSoon };
 
 // Glass tiles that follow the theme: --ha-card-background, its border and shadow.
 export const TILE = `
@@ -13,13 +15,17 @@ export const TILE = `
 `;
 
 export const BASE = `
-  :host { display:block; min-width:0; font-size: var(--home-font-size, 17px); --h-accent: var(--home-accent, var(--primary-color, #5b6cf0)); --h-accent-2: var(--home-accent-2, #8a9bff); --h-accent-text: var(--home-accent-text, #3a4bc4);
+  :host { display:block; min-width:0; font-size: var(--home-font-size, 17px); --h-accent: var(--home-accent, var(--primary-color, #5b6cf0)); --h-accent-2: var(--home-accent-2, #8a9bff); --h-on-accent: var(--home-on-accent, var(--card-background-color, #fff)); --h-accent-text: var(--home-accent-text, #3a4bc4);
           --h-text: var(--primary-text-color, #2b2420); 
           /* small texts: the theme's secondary colour pulled towards the main one, readable on the tinted tiles too */
           --h-muted: color-mix(in srgb, var(--secondary-text-color, #8a7f76) 70%, var(--primary-text-color, #2b2420));
           --h-warn-text: color-mix(in srgb, #d98a2b 55%, var(--primary-text-color, #2b2420)); --h-bad-text: color-mix(in srgb, #e05555 70%, var(--primary-text-color, #2b2420));
           color: var(--h-text); }
   button { font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer; }
+  button, [role="button"] { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  /* Sent, the device has not confirmed yet. */
+  .wait { animation: wait 1.1s ease-in-out .5s infinite alternate; }
+  @keyframes wait { to { opacity:.45; } }
   ha-icon { display:inline-flex; --mdc-icon-size:20px; }
   .muted { color: var(--h-muted); }
   /* Round icons are quiet by default; only what is on gets the warm accent. */
@@ -185,10 +191,10 @@ export class HomeCard extends (typeof HTMLElement !== 'undefined' ? HTMLElement 
 
   set hass(hass) {
     const old = this._hass;
-    this._hass = hass;
+    this._hass = live(hass, this);
     if (!this._config) return;
     if (!this.shadowRoot.firstChild) this.render();
-    else if (!old || this.changed(old, hass)) this.update();
+    else if (!old || this.changed(old, this._hass)) this.update();
   }
 
   get hass() {

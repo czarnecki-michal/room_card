@@ -3,6 +3,8 @@
 // device's own sensors, switches and selects.
 import { registerModule } from './registry.js';
 import { escapeHtml } from '../plan-render.js';
+import { paint, on as listen } from '../paint.js';
+import { waiting, setSoon } from '../live.js';
 import { BASE_STYLE } from './popup-style.js';
 import { deviceSiblings, findSensor, siblingsHtml, bindSiblings, SIBLING_STYLE } from './device.js';
 import { heroHtml, HERO_STYLE, pmColor, pmLabel, humidityColor } from './hero.js';
@@ -136,12 +138,12 @@ const AirPopup = typeof HTMLElement === 'undefined' ? null : class extends HTMLE
 
   _head(name, sub, on) {
     return `<div class="head"><h2>${escapeHtml(name)}<div class="sub">${escapeHtml(sub)}</div></h2>
-      <button class="power main ${on ? 'on' : ''}" aria-label="Włącz / wyłącz"></button></div>`;
+      <button class="power main ${on ? 'on' : ''} ${waiting(this.conf.entity, 'state') ? 'wait' : ''}" aria-label="Włącz / wyłącz"></button></div>`;
   }
 
   _bindCommon(domain, on) {
     const root = this.shadowRoot;
-    root.querySelector('.power.main').addEventListener('click', () =>
+    listen(root.querySelector('.power.main'), 'click', () =>
       this._call(domain, on ? 'turn_off' : 'turn_on', { entity_id: this.conf.entity }));
     bindSiblings(root, (d, s, data) => this._call(d, s, data));
   }
@@ -153,7 +155,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-fan-pop
       const st = this._hass.states[this.conf.entity];
       const info = fanInfo(st);
       const sib = deviceSiblings(this._hass, this.conf.entity, this.conf.related);
-      const key = JSON.stringify([info, sib, st && st.state]);
+      const key = JSON.stringify([info, sib, st && st.state, waiting(this.conf.entity)]);
       if (key === this._key || this._dragging) return;
       this._key = key;
       this.toggleAttribute('data-off', !info.on);
@@ -176,7 +178,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-fan-pop
         purifier && info.percentage !== null && info.speed ? { icon: 'mdi:fan', name: 'Prędkość', value: `${info.percentage}%` } : null,
         filter ? { icon: 'mdi:air-filter', name: 'Filtr', value: `${Math.round(Number(filter.value))}%`, warn: Number(filter.value) < 10 } : null,
       ];
-      this.shadowRoot.innerHTML = `<style>${STYLE}</style>
+      paint(this.shadowRoot, `<style>${STYLE}</style>
         ${this._head(name, sub, info.on)}
         ${heroHtml(ring, facts)}
         ${info.presets.length ? `<div class="label">Tryb</div><div class="chips">${info.presets
@@ -187,22 +189,22 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-fan-pop
           <span class="pct">${info.percentage || 0}%</span></div>` : ''}
         ${info.canOscillate ? `<div class="label">Ruch</div><div class="opts"><div class="opt"><span>Oscylacja</span>
           <button class="power osc ${info.oscillating ? 'on' : ''}" aria-label="Oscylacja"></button></div></div>` : ''}
-        ${siblingsHtml(sib, { skipSensors: [pm && pm.id, filter && filter.id].filter(Boolean) })}`;
+        ${siblingsHtml(sib, { skipSensors: [pm && pm.id, filter && filter.id].filter(Boolean) })}`);
       this._bindCommon('fan', info.on);
       const root = this.shadowRoot;
       root.querySelectorAll('button[data-preset]').forEach((b) =>
-        b.addEventListener('click', () => this._call('fan', 'set_preset_mode', { entity_id: this.conf.entity, preset_mode: b.dataset.preset })));
+        listen(b, 'click', () => this._call('fan', 'set_preset_mode', { entity_id: this.conf.entity, preset_mode: b.dataset.preset })));
       const range = root.querySelector('.pct-in');
       if (range) {
-        range.addEventListener('pointerdown', () => (this._dragging = true));
-        range.addEventListener('input', () => (root.querySelector('.pct').textContent = `${range.value}%`));
-        range.addEventListener('change', () => {
+        listen(range, 'pointerdown', () => (this._dragging = true));
+        listen(range, 'input', () => (root.querySelector('.pct').textContent = `${range.value}%`));
+        listen(range, 'change', () => {
           this._dragging = false;
           this._call('fan', 'set_percentage', { entity_id: this.conf.entity, percentage: Number(range.value) });
         });
       }
       const osc = root.querySelector('.osc');
-      if (osc) osc.addEventListener('click', () => this._call('fan', 'oscillate', { entity_id: this.conf.entity, oscillating: !info.oscillating }));
+      if (osc) listen(osc, 'click', () => this._call('fan', 'oscillate', { entity_id: this.conf.entity, oscillating: !info.oscillating }));
     }
   });
 }
@@ -214,8 +216,8 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-humidif
       const info = humidifierInfo(st);
       const cur = currentHumidity(this._hass, this.conf);
       const sib = deviceSiblings(this._hass, this.conf.entity, this.conf.related);
-      const shown = this._pending != null ? this._pending : info.target;
-      const key = JSON.stringify([info, cur, sib, shown, st && st.state]);
+      const shown = info.target;
+      const key = JSON.stringify([info, cur, sib, shown, st && st.state, waiting(this.conf.entity)]);
       if (key === this._key) return;
       this._key = key;
       this.toggleAttribute('data-off', !info.on);
@@ -236,7 +238,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-humidif
         info.mode ? { icon: 'mdi:tune-variant', name: 'Tryb', value: modeName(info.mode) } : null,
         waterV === null ? null : { icon: 'mdi:cup-water', name: 'Woda', value: `${Math.round(waterV)}%`, warn: waterV < 15 },
       ];
-      this.shadowRoot.innerHTML = `<style>${STYLE}</style>
+      paint(this.shadowRoot, `<style>${STYLE}</style>
         ${this._head(name, sub, info.on)}
         ${heroHtml(ring, facts)}
         <div class="temps">
@@ -248,27 +250,21 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-humidif
         ${info.modes.length ? `<div class="label">Tryb</div><div class="chips">${info.modes
           .map((m) => `<button data-mode="${escapeHtml(m)}" class="${info.on && m === info.mode ? 'on' : ''}">${escapeHtml(modeName(m))}</button>`)
           .join('')}</div>` : ''}
-        ${siblingsHtml(sib, { skipSensors: [cur.sensor, water && water.id].filter(Boolean) })}`;
+        ${siblingsHtml(sib, { skipSensors: [cur.sensor, water && water.id].filter(Boolean) })}`);
       this._bindCommon('humidifier', info.on);
       const root = this.shadowRoot;
       const bump = (dir) => {
-        const base = this._pending != null ? this._pending : info.target;
-        this._pending = Math.max(info.min, Math.min(info.max, base + dir * 5));
-        this._render();
-        clearTimeout(this._timer);
-        this._timer = setTimeout(() => {
-          const h = this._pending;
-          this._pending = null;
-          this._call('humidifier', 'set_humidity', { entity_id: this.conf.entity, humidity: h });
-        }, 700);
+        const now = humidifierInfo(this._hass.states[this.conf.entity]);
+        setSoon(this._hass, this, this.conf.entity, 'humidity', Math.max(now.min, Math.min(now.max, now.target + dir * 5)),
+          (humidity) => this._call('humidifier', 'set_humidity', { entity_id: this.conf.entity, humidity }));
       };
       const minus = root.querySelector('.minus');
       if (minus) {
-        minus.addEventListener('click', () => bump(-1));
-        root.querySelector('.plus').addEventListener('click', () => bump(1));
+        listen(minus, 'click', () => bump(-1));
+        listen(root.querySelector('.plus'), 'click', () => bump(1));
       }
       root.querySelectorAll('button[data-mode]').forEach((b) =>
-        b.addEventListener('click', () => this._call('humidifier', 'set_mode', { entity_id: this.conf.entity, mode: b.dataset.mode })));
+        listen(b, 'click', () => this._call('humidifier', 'set_mode', { entity_id: this.conf.entity, mode: b.dataset.mode })));
     }
   });
 }

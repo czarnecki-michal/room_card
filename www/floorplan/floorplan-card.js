@@ -11,6 +11,8 @@ import { placePopover } from './popover.js';
 import { roomAt, temperatureText, humidityText, linkObjectEntities, fixPoint } from './rooms.js';
 import { loadModel, cachedModel, modelUrl, configModel, withRoomNames } from './model-loader.js';
 import { daylightFromSun, sunSteps } from './daylight.js';
+import { live, waiting } from './live.js';
+import './press.js';
 import { miniPlayerRows } from './mini-player.js';
 import './modules/speaker.js';
 import './media-card.js';
@@ -61,6 +63,8 @@ const CARD_STYLE = `
   .badge ha-icon { --mdc-icon-size:20px; pointer-events:none; }
   .badge.active { background: var(--primary-color, #4fa3ff); color:#fff; border-color: transparent; }
   .badge.active.colored { background: var(--on-color); color:#1b2027; box-shadow: 0 2px 8px rgba(0,0,0,.3); }
+  .badge.wait ha-icon { animation: fp-wait 1.1s ease-in-out .5s infinite alternate; } /* sent, not confirmed yet */
+  @keyframes fp-wait { to { opacity:.4; } }
   .badge .hit { position:absolute; inset:-3px; border-radius:50%; } /* 44 px to touch */
   .glow { transition: opacity .6s ease; pointer-events:none; mix-blend-mode: screen; transform-box: fill-box; transform-origin: center; }
   .glow.pulse { animation: fp-breathe 2.6s ease-in-out infinite; }
@@ -367,7 +371,8 @@ class FloorplanCard extends HTMLElement {
 
   set hass(hass) {
     const prev = this._hass;
-    this._hass = hass;
+    this._hass = live(hass, this);
+    hass = this._hass;
     if (this._popup) this._popup.content.hass = hass;
     // Home Assistant hands over a new hass on every state change in the house. Redraw only
     // when something this card shows changed (state objects are replaced only when they change).
@@ -394,24 +399,8 @@ class FloorplanCard extends HTMLElement {
     return [...ids];
   }
 
-  // State shown right after a tap, before Home Assistant confirms it (lights can take a while).
-  setOptimistic(ids, state, ms = 5000) {
-    this._optimistic = this._optimistic || new Map();
-    for (const id of [].concat(ids)) this._optimistic.set(id, { state, until: Date.now() + ms });
-    clearTimeout(this._optimisticTimer);
-    this._optimisticTimer = setTimeout(() => this._updateBadges(), ms + 50);
-    this._updateBadges();
-  }
-
   _state(id) {
-    const real = this._hass && this._hass.states[id];
-    const o = this._optimistic && this._optimistic.get(id);
-    if (!o) return real;
-    if (Date.now() > o.until || (real && real.state === o.state)) {
-      this._optimistic.delete(id);
-      return real;
-    }
-    return real ? { ...real, state: o.state } : real;
+    return this._hass && this._hass.states[id];
   }
 
   get hass() {
@@ -1279,6 +1268,7 @@ class FloorplanCard extends HTMLElement {
       btn.classList.toggle('anim-spin', b.anim === 'spin');
       btn.classList.toggle('anim-ac', b.anim === 'ac');
       btn.classList.toggle('flat', !!b.flat);
+      btn.classList.toggle('wait', waiting(conf.entity, 'state'));
       btn.classList.toggle('selected', !!this._selected && this._selected.has(conf.entity));
       let lbl = btn.querySelector('.lbl');
       if (b.label) {

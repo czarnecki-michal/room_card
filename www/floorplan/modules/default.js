@@ -27,9 +27,6 @@ export const defaultModule = {
   },
   tap({ hass, card, conf, stateObj }) {
     if (TOGGLE_DOMAINS.includes(domainOf(conf.entity))) {
-      if (card && card.setOptimistic && stateObj && (stateObj.state === 'on' || stateObj.state === 'off')) {
-        card.setOptimistic(conf.entity, stateObj.state === 'on' ? 'off' : 'on');
-      }
       hass.callService('homeassistant', 'toggle', { entity_id: conf.entity });
     } else {
       card.fireMoreInfo(conf.entity);

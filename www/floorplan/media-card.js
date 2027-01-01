@@ -1,6 +1,8 @@
 // Media Hub Card: one player for the whole home. What is playing (cover, progress, controls,
 // volume), which speakers play it (pick, group, per-speaker volume) and what to play next:
 // radio stations from the config, Music Assistant playlists, albums, artists and search.
+import { live } from './live.js';
+import './press.js';
 import { escapeHtml } from './plan-render.js';
 import { safeImageUrl } from './image-url.js';
 import { findMaEntryId } from './ma-api.js';
@@ -604,7 +606,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
 
     set hass(hass) {
       const first = !this._hass;
-      this._hass = hass;
+      this._hass = live(hass, this);
       if (!this._config) return;
       if (!this.shadowRoot.firstChild) this._render();
       else this._update();

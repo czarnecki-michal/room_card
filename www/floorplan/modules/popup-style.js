@@ -1,5 +1,10 @@
 // Shared look for compact popups (vacuum, climate).
 export const BASE_STYLE = `
+  button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  /* Sent, the device has not confirmed yet. */
+  .wait { animation: wait 1.1s ease-in-out .5s infinite alternate; }
+  @keyframes wait { to { opacity:.45; } }
+  @media (prefers-reduced-motion: reduce) { .wait { animation:none; } }
   :host { display:block; color: var(--primary-text-color, #e6e9ee); }
   .head { display:flex; align-items:center; gap:10px; margin-right:36px; }
   .head h2 { flex:1; margin:0; font-size:1rem; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }

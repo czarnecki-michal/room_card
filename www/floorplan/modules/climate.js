@@ -2,6 +2,8 @@
 // (e.g. Tuya: cool / heat / dry / fan, fan speed, swing; air blowing from the icon while it runs).
 import { registerModule } from './registry.js';
 import { escapeHtml } from '../plan-render.js';
+import { paint, on } from '../paint.js';
+import { waiting, setSoon } from '../live.js';
 import { BASE_STYLE } from './popup-style.js';
 import { heroHtml, HERO_STYLE } from './hero.js';
 
@@ -65,6 +67,12 @@ export function stepTarget(info, target, dir) {
   return Math.round(Math.min(info.max, Math.max(info.min, next)) * 10) / 10;
 }
 
+// What is on its way to the device.
+function climateWait(id, info) {
+  if (waiting(id, 'state')) return info.mode === 'off' ? 'Wyłączam…' : 'Włączam…';
+  return waiting(id) ? 'Ustawiam…' : '';
+}
+
 const fmt = (t) => (t === null ? '–' : `${Math.round(t * 10) / 10}°`);
 
 export const climateModule = {
@@ -125,7 +133,6 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-climate
     constructor() {
       super();
       this.attachShadow({ mode: 'open' });
-      this._pending = null;
     }
 
     set hass(hass) {
@@ -141,16 +148,17 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-climate
     _render() {
       const st = this._hass.states[this.conf.entity];
       const info = climateInfo(st);
-      const shown = this._pending !== null ? this._pending : info.target;
-      const key = JSON.stringify([info, shown]);
+      const shown = info.target;
+      const wait = waiting(this.conf.entity);
+      const key = JSON.stringify([info, wait]);
       if (key === this._key) return;
       this._key = key;
       this.toggleAttribute('data-off', info.mode === 'off');
       const name = this.conf.name || (st && st.attributes.friendly_name) || this.conf.entity;
       if (info.ac) this._renderAc(st, info, shown, name);
-      else this.shadowRoot.innerHTML = `<style>${STYLE}</style>
+      else paint(this.shadowRoot, `<style>${STYLE}</style>
         <div class="head"><h2>${escapeHtml(name)}
-          <div class="sub action ${info.heating ? 'heating' : ''}">${info.heating ? '🔥 Grzeje' : info.mode === 'off' ? 'Wyłączony' : 'Nie grzeje'}</div></h2>
+          <div class="sub action ${info.heating ? 'heating' : ''}">${climateWait(this.conf.entity, info) || (info.heating ? '🔥 Grzeje' : info.mode === 'off' ? 'Wyłączony' : 'Nie grzeje')}</div></h2>
           <button class="power ${info.mode !== 'off' && info.mode !== 'unavailable' ? 'on' : ''}" aria-label="Włącz / wyłącz"></button></div>
         <div class="temps">
           <div class="cur">Teraz<b>${fmt(info.current)}</b></div>
@@ -164,34 +172,29 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-climate
           .join('')}</div>` : ''}
         ${info.presets.length ? `<div class="label">Preset</div><div class="chips">${info.presets
           .map((p) => `<button data-preset="${escapeHtml(p)}" class="${p === info.preset ? 'on' : ''}">${escapeHtml(PRESET_NAMES[p] || p)}</button>`)
-          .join('')}</div>` : ''}`;
+          .join('')}</div>` : ''}`);
       const root = this.shadowRoot;
       const bump = (dir) => {
-        const base = this._pending !== null ? this._pending : info.target;
-        this._pending = stepTarget(info, base, dir);
-        this._render();
-        clearTimeout(this._timer);
-        this._timer = setTimeout(() => {
-          const t = this._pending;
-          this._pending = null;
-          this._call('set_temperature', { temperature: t });
-        }, 700);
+        // Counted from what is on screen now (an earlier tap may not have reached the device yet).
+        const now = climateInfo(this._hass.states[this.conf.entity]);
+        setSoon(this._hass, this, this.conf.entity, 'temperature', stepTarget(now, now.target, dir),
+          (temperature) => this._call('set_temperature', { temperature }));
       };
       const minus = root.querySelector('.minus');
       if (minus) {
-        minus.addEventListener('click', () => bump(-1));
-        root.querySelector('.plus').addEventListener('click', () => bump(+1));
+        on(minus, 'click', () => bump(-1));
+        on(root.querySelector('.plus'), 'click', () => bump(+1));
       }
-      root.querySelector('.power').addEventListener('click', () =>
+      on(root.querySelector('.power'), 'click', () =>
         this._call(info.mode === 'off' ? 'turn_on' : 'turn_off'));
       root.querySelectorAll('button[data-mode]').forEach((b) =>
-        b.addEventListener('click', () => this._call('set_hvac_mode', { hvac_mode: b.dataset.mode })));
+        on(b, 'click', () => this._call('set_hvac_mode', { hvac_mode: b.dataset.mode })));
       root.querySelectorAll('button[data-preset]').forEach((b) =>
-        b.addEventListener('click', () => this._call('set_preset_mode', { preset_mode: b.dataset.preset })));
+        on(b, 'click', () => this._call('set_preset_mode', { preset_mode: b.dataset.preset })));
       root.querySelectorAll('button[data-fan]').forEach((b) =>
-        b.addEventListener('click', () => this._call('set_fan_mode', { fan_mode: b.dataset.fan })));
+        on(b, 'click', () => this._call('set_fan_mode', { fan_mode: b.dataset.fan })));
       root.querySelectorAll('button[data-swing]').forEach((b) =>
-        b.addEventListener('click', () => this._call('set_swing_mode', { swing_mode: b.dataset.swing })));
+        on(b, 'click', () => this._call('set_swing_mode', { swing_mode: b.dataset.swing })));
     }
 
     // Air conditioner: the room temperature in a ring (snow falling while it cools), target −/+,
@@ -200,7 +203,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-climate
       const act = info.action ? ACTIONS[info.action] : null;
       const on = info.mode !== 'off' && info.mode !== 'unavailable';
       this.style.setProperty('--accent', act ? act.color : '#38bdf8');
-      const sub = !st || info.mode === 'unavailable' ? 'Niedostępna' : !on ? 'Wyłączona' : act ? act.text : 'Czeka';
+      const sub = climateWait(this.conf.entity, info) || (!st || info.mode === 'unavailable' ? 'Niedostępna' : !on ? 'Wyłączona' : act ? act.text : 'Czeka');
       const span = info.max - info.min || 1;
       const ring = {
         value: info.current === null ? 0 : (info.current - info.min) / span,
@@ -217,7 +220,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-climate
       const chips = (list, attr, current, label, names, icons) => (list.length ? `<div class="label">${label}</div><div class="chips">${list
         .map((m) => `<button data-${attr}="${escapeHtml(m)}" class="${on && m === current ? 'on' : ''}">${icons && icons[m]
           ? `<ha-icon icon="${icons[m]}"></ha-icon>` : ''}${escapeHtml(names(m))}</button>`).join('')}</div>` : '');
-      this.shadowRoot.innerHTML = `<style>${STYLE}</style>
+      paint(this.shadowRoot, `<style>${STYLE}</style>
         <div class="head"><h2>${escapeHtml(name)}<div class="sub action ac">${escapeHtml(sub)}</div></h2>
           <button class="power ${on ? 'on' : ''}" aria-label="Włącz / wyłącz"></button></div>
         ${heroHtml(ring, facts)}
@@ -228,7 +231,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-climate
         ${chips(info.modes.filter((m) => m !== 'off'), 'mode', info.mode, 'Tryb', (m) => MODE_NAMES[m] || m, MODE_ICONS)}
         ${chips(info.fanModes, 'fan', info.fanMode, 'Nawiew', fanName)}
         ${chips(info.swingModes, 'swing', info.swing, 'Swing', (m) => SWING_NAMES[m] || m)}
-        ${chips(info.presets, 'preset', info.preset, 'Preset', (p) => PRESET_NAMES[p] || p)}`;
+        ${chips(info.presets, 'preset', info.preset, 'Preset', (p) => PRESET_NAMES[p] || p)}`);
     }
   }
   customElements.define('floorplan-climate-popup', FloorplanClimatePopup);
