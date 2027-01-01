@@ -1,6 +1,7 @@
 // Proxmox VE: the server's processor, memory and disk with the last day as a line, what runs on it
 // (virtual machines and containers) and how full the storages are. Finds everything through the
 // device registry, from Home Assistant's own integration (proxmoxve) or the HACS one (proxmoxve_custom).
+import { paint } from '../paint.js';
 import { BASE, HomeCard, escapeHtml, moreInfo, plural } from './common.js';
 import { historyPoints, sparkPath } from './room-card.js';
 
@@ -293,7 +294,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-proxmox-card
       }
       if (html !== this._html || !card.firstChild) {
         this._html = html;
-        card.innerHTML = html;
+        paint(card, html);
       }
     }
   }

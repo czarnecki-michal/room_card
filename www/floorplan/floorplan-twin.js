@@ -332,7 +332,7 @@ export function createTwin(host, { url, buffer: given, level = 'medium', shadows
   canvas.addEventListener('pointerup', (e) => {
     const d = down;
     down = null;
-    const tap = d && d.id === e.pointerId && Math.hypot(e.clientX - d.x, e.clientY - d.y) <= 6 && performance.now() - d.t <= 600;
+    const tap = d && d.id === e.pointerId && Math.hypot(e.clientX - d.x, e.clientY - d.y) <= (e.pointerType === 'touch' ? 15 : 6) && performance.now() - d.t <= 600;
     if (tap && onPick) onPick(floorAt(e.clientX, e.clientY));
   });
   controls.addEventListener('change', request);

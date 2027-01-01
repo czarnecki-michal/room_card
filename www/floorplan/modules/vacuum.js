@@ -217,7 +217,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-vacuum-
           .join('')}</div>
         <div class="rooms-row">
           <div class="chips"><button class="rep ${this._repeat > 1 ? 'on' : ''}" title="Dwa przejścia">2×</button></div>
-          <button class="go" ${n ? '' : 'disabled'}>${n ? `Sprzątaj zaznaczone (${n})` : 'Zaznacz pokoje'}</button>
+          <button class="go" ${n && (this._hass.states[this.conf.entity] || {}).state !== 'unavailable' ? '' : 'disabled'}>${n ? `Sprzątaj zaznaczone (${n})` : 'Zaznacz pokoje'}</button>
         </div>`;
     }
 
@@ -225,7 +225,12 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-vacuum-
       const st = this._hass.states[this.conf.entity];
       const info = vacuumInfo(st);
       const wait = waiting(this.conf.entity, 'state');
-      const key = JSON.stringify([info, wait]);
+      const off = !st || st.state === 'unavailable';
+      const sib = deviceSiblings(this._hass, this.conf.entity, this.conf.related);
+      const pick = (re) => sib.sensors.find((x) => re.test(x.id) && x.value !== '' && !/unknown|unavailable/.test(x.value)) || null;
+      const area = pick(/cleaning_area$/);
+      const time = pick(/cleaning_time$/);
+      const key = JSON.stringify([info, wait, off, area && area.value, time && time.value]);
       if (key === this._key) return;
       const rooms = this._rooms();
       if (this.card && this.card.highlightRooms) {
@@ -234,12 +239,8 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-vacuum-
       this._key = key;
       const name = this.conf.name || (st && st.attributes.friendly_name) || this.conf.entity;
       const b = (svc, icon, label, primary = false) =>
-        `<button data-svc="${svc}" class="${primary ? 'primary' : ''}"><ha-icon icon="${icon}"></ha-icon>${label}</button>`;
+        `<button data-svc="${svc}" ${off ? 'disabled' : ''} class="${primary ? 'primary' : ''}"><ha-icon icon="${icon}"></ha-icon>${label}</button>`;
       // Hero: the battery as a ring, a comet circling it while the robot cleans.
-      const sib = deviceSiblings(this._hass, this.conf.entity, this.conf.related);
-      const pick = (re) => sib.sensors.find((x) => re.test(x.id) && x.value !== '' && !/unknown|unavailable/.test(x.value)) || null;
-      const area = pick(/cleaning_area$/);
-      const time = pick(/cleaning_time$/);
       const fmt = (s) => `${Math.round(Number(s.value) * 10) / 10 || s.value}${s.unit ? ` ${s.unit}` : ''}`;
       const ring = {
         value: (info.battery ?? 0) / 100, big: info.battery === null ? '–' : String(info.battery), unit: info.battery === null ? '' : '%',
@@ -260,14 +261,22 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-vacuum-
           ${info.cleaning ? b('pause', 'mdi:pause', 'Pauza', true) : b('start', 'mdi:play', 'Start', true)}
           ${b('stop', 'mdi:stop', 'Stop')}
           ${b('return_to_base', 'mdi:home-import-outline', 'Do stacji')}
-          ${b('locate', 'mdi:map-marker-radius', 'Zlokalizuj')}
+          ${b('locate', 'mdi:map-marker-radius', this._located ? 'Wysłano' : 'Zlokalizuj')}
         </div>
         ${info.fanSpeeds.length ? `<div class="label">Moc ssania</div><div class="chips">${info.fanSpeeds
           .map((f) => `<button data-fan="${escapeHtml(f)}" class="${f === info.fanSpeed ? 'on' : ''}">${escapeHtml(fanSpeedName(f))}</button>`)
           .join('')}</div>` : ''}
         ${this._roomsHtml()}`);
       this.shadowRoot.querySelectorAll('button[data-svc]').forEach((btn) =>
-        on(btn, 'click', () => this._call(btn.dataset.svc)));
+        on(btn, 'click', () => {
+          this._call(btn.dataset.svc);
+          if (btn.dataset.svc !== 'locate') return;
+          // The robot only beeps: say that the command went out.
+          const show = (v) => { this._located = v; this._key = null; this._render(); };
+          show(true);
+          clearTimeout(this._locTimer);
+          this._locTimer = setTimeout(() => show(false), 3000);
+        }));
       this.shadowRoot.querySelectorAll('button[data-seg]').forEach((btn) =>
         on(btn, 'click', () => this._toggle(Number(btn.dataset.seg))));
       const rep = this.shadowRoot.querySelector('.rep');

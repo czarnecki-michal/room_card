@@ -1,6 +1,8 @@
 // 3D printer (Bambu Lab A1 / A1 mini / P1 / X1 through the ha-bambulab integration):
 // the printer drawn from the front with the print growing on its bed, time left and layers, nozzle
 // and bed, the filament (one external spool, or the AMS trays), pause / stop, print speed, the chamber light and the camera.
+import { sending, track } from '../live.js';
+import { on, paint } from '../paint.js';
 import { BASE, HomeCard, escapeHtml, moreInfo, clock } from './common.js';
 import { snapshotUrl, streamUrl } from '../modules/camera.js';
 
@@ -356,6 +358,7 @@ const STYLE = BASE + `
   .btn ha-icon { --mdc-icon-size:19px; }
   .btn.primary { background: var(--h-accent); color:#fff; }
   .btn.primary:hover { filter: brightness(1.08); background: var(--h-accent); }
+  .btn:disabled { opacity:.65; cursor:default; }
   .btn.stop.confirm { background:#d94848; color:#fff; }
   .btn[hidden] { display:none; }
   .speed { flex:1 1 210px; display:flex; padding:3px; border-radius:13px; background: rgba(127,127,127,.1); }
@@ -444,10 +447,15 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-printer-card
           </div>
         </div>`;
       const $ = (q) => this.shadowRoot.querySelector(q);
-      const press = (id) => id && this.call('button', 'press', {}, { entity_id: id });
-      $('.light').addEventListener('click', () => this._parts.light && this.call('light', 'toggle', {}, { entity_id: this._parts.light }));
+      // The printer needs a few seconds: until its status changes the button says what was sent.
+      const press = (id, what) => {
+        if (!id) return;
+        const undo = track(this._hass, this, this._parts.status, what);
+        Promise.resolve(this.call('button', 'press', {}, { entity_id: id })).catch(undo);
+      };
+      $('.light').addEventListener('click', () => this._parts.light && this.call('light', this._info && this._info.light ? 'turn_off' : 'turn_on', {}, { entity_id: this._parts.light }));
       $('.camb').addEventListener('click', () => this._toggleCamera());
-      $('.pr').addEventListener('click', () => press(this._info && this._info.kind === 'pause' ? this._parts.resume : this._parts.pause));
+      $('.pr').addEventListener('click', () => (this._info && this._info.kind === 'pause' ? press(this._parts.resume, 'resume') : press(this._parts.pause, 'pause')));
       $('.stop').addEventListener('click', (e) => {
         const b = e.currentTarget;
         // Stopping throws the print away: a second tap within 4 s confirms.
@@ -460,8 +468,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-printer-card
         }
         clearTimeout(this._stopTimer);
         b.classList.remove('confirm');
-        b.querySelector('span').textContent = 'Stop';
-        press(this._parts.stop);
+        press(this._parts.stop, 'stop');
       });
       $('.noz').addEventListener('click', () => moreInfo(this, this._parts.nozzle));
       $('.bed').addEventListener('click', () => moreInfo(this, this._parts.bed));
@@ -502,6 +509,14 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-printer-card
       if (!live) this._camTimer = setInterval(snap, 2000);
     }
 
+    // Back on this view with the camera open: show its picture again.
+    connectedCallback() {
+      const cam = this.shadowRoot.querySelector('.cam');
+      if (!cam || cam.hidden) return;
+      cam.hidden = true;
+      this._toggleCamera();
+    }
+
     disconnectedCallback() {
       clearInterval(this._camTimer);
       this._camTimer = null;
@@ -516,7 +531,8 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-printer-card
       const p = this._resolve();
       const info = printerInfo(hass, p);
       const trays = spools(hass, this._config, p);
-      const key = JSON.stringify([info, trays, Math.floor(Date.now() / 60000)]);
+      const sent = sending(p.status);
+      const key = JSON.stringify([info, trays, sent, Math.floor(Date.now() / 60000)]);
       if (key === this._key) return;
       this._key = key;
       this._info = info;
@@ -598,22 +614,26 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-printer-card
       const sp = $('.spools');
       sp.hidden = !trays.length;
       const one = trays.length === 1 && trays[0].external;
-      sp.innerHTML = one ? this._oneSpool(trays[0], info) : trays.map((t, i) => `<div class="sp ${t.active ? 'active' : ''} ${t.empty ? 'empty' : ''}" data-i="${i}" style="--c:${escapeHtml(t.color || '#888')}"
+      paint(sp, one ? this._oneSpool(trays[0], info) : trays.map((t, i) => `<div class="sp ${t.active ? 'active' : ''} ${t.empty ? 'empty' : ''}" data-i="${i}" style="--c:${escapeHtml(t.color || '#888')}"
           role="button" tabindex="0" title="${escapeHtml([t.name, t.type].filter(Boolean).join(' · ') || 'Pusto')}">
-          <span class="reel"></span><b>${escapeHtml(t.empty ? 'Pusto' : t.type || '—')}</b><small>${t.external ? 'zewn.' : t.remain !== null ? `${t.remain}%` : `#${i + 1}`}</small></div>`).join('');
-      sp.querySelectorAll('.sp').forEach((el) => el.addEventListener('click', () => moreInfo(this, trays[Number(el.dataset.i)].id)));
+          <span class="reel"></span><b>${escapeHtml(t.empty ? 'Pusto' : t.type || '—')}</b><small>${t.external ? 'zewn.' : t.remain !== null ? `${t.remain}%` : `#${i + 1}`}</small></div>`).join(''));
+      sp.querySelectorAll('.sp').forEach((el) => on(el, 'click', () => moreInfo(this, trays[Number(el.dataset.i)].id)));
 
       const ctl = $('.ctl');
       ctl.hidden = !info.busy && !info.speeds.length;
       const pr = $('.pr');
       pr.hidden = !info.busy || !(info.kind === 'pause' ? p.resume : p.pause);
       pr.querySelector('ha-icon').setAttribute('icon', info.kind === 'pause' ? 'mdi:play' : 'mdi:pause');
-      pr.querySelector('span').textContent = info.kind === 'pause' ? 'Wznów' : 'Pauza';
+      pr.querySelector('span').textContent = sent === 'pause' ? 'Wstrzymuję…' : sent === 'resume' ? 'Wznawiam…' : info.kind === 'pause' ? 'Wznów' : 'Pauza';
+      pr.disabled = !!sent;
+      const stop = $('.stop');
+      stop.disabled = sent === 'stop';
+      if (!stop.classList.contains('confirm')) stop.querySelector('span').textContent = sent === 'stop' ? 'Zatrzymuję…' : 'Stop';
       $('.stop').hidden = !info.busy || !p.stop;
       const speed = $('.speed');
       speed.hidden = !info.busy || !info.speeds.length;
-      speed.innerHTML = info.speeds.map((o) => `<button class="${o === info.speed ? 'on' : ''}" data-o="${escapeHtml(o)}">${escapeHtml(SPEEDS[o] || words(o))}</button>`).join('');
-      speed.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => this.call('select', 'select_option', { option: b.dataset.o }, { entity_id: p.speed })));
+      paint(speed, info.speeds.map((o) => `<button class="${o === info.speed ? 'on' : ''}" data-o="${escapeHtml(o)}">${escapeHtml(SPEEDS[o] || words(o))}</button>`).join(''));
+      speed.querySelectorAll('button').forEach((b) => on(b, 'click', () => this.call('select', 'select_option', { option: b.dataset.o }, { entity_id: p.speed })));
     }
   }
   customElements.define('home-printer-card', HomePrinterCard);

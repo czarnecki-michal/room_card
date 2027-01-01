@@ -158,7 +158,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-climate
       if (info.ac) this._renderAc(st, info, shown, name);
       else paint(this.shadowRoot, `<style>${STYLE}</style>
         <div class="head"><h2>${escapeHtml(name)}
-          <div class="sub action ${info.heating ? 'heating' : ''}">${climateWait(this.conf.entity, info) || (info.heating ? '🔥 Grzeje' : info.mode === 'off' ? 'Wyłączony' : 'Nie grzeje')}</div></h2>
+          <div class="sub action ${info.heating ? 'heating' : ''}">${climateWait(this.conf.entity, info) || (info.mode === 'unavailable' ? 'Niedostępny' : info.heating ? '🔥 Grzeje' : info.mode === 'off' ? 'Wyłączony' : 'Nie grzeje')}</div></h2>
           <button class="power ${info.mode !== 'off' && info.mode !== 'unavailable' ? 'on' : ''}" aria-label="Włącz / wyłącz"></button></div>
         <div class="temps">
           <div class="cur">Teraz<b>${fmt(info.current)}</b></div>
@@ -195,6 +195,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-climate
         on(b, 'click', () => this._call('set_fan_mode', { fan_mode: b.dataset.fan })));
       root.querySelectorAll('button[data-swing]').forEach((b) =>
         on(b, 'click', () => this._call('set_swing_mode', { swing_mode: b.dataset.swing })));
+      root.querySelectorAll('button').forEach((b) => { b.disabled = info.mode === 'unavailable'; });
     }
 
     // Air conditioner: the room temperature in a ring (snow falling while it cools), target −/+,

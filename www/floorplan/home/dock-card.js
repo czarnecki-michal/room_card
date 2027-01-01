@@ -121,6 +121,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-dock-card'))
     connectedCallback() {
       window.addEventListener('location-changed', this._onLocation);
       window.addEventListener('popstate', this._onLocation);
+      if (this._onOutside) document.addEventListener('click', this._onOutside);
       this._mark();
       docksOnScreen += 1;
       // Full-height cards (the 3D plan) leave this much for the dock.
@@ -136,6 +137,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-dock-card'))
     disconnectedCallback() {
       window.removeEventListener('location-changed', this._onLocation);
       window.removeEventListener('popstate', this._onLocation);
+      if (this._onOutside) document.removeEventListener('click', this._onOutside);
       clearInterval(this._hideTimer);
       docksOnScreen = Math.max(0, docksOnScreen - 1);
       // Another view's dock usually takes over at once; with none left, the top bar comes back.
@@ -185,7 +187,9 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-dock-card'))
           close();
           this.dispatchEvent(new CustomEvent('hass-toggle-menu', { bubbles: true, composed: true }));
         });
-        document.addEventListener('click', close);
+        if (this._onOutside) document.removeEventListener('click', this._onOutside);
+        this._onOutside = close;
+        if (this.isConnected) document.addEventListener('click', close);
       }
       this._mark();
     }

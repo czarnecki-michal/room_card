@@ -1,4 +1,5 @@
 // Home header: date, greeting, what is on, a big clock, and a row of chips for everything running.
+import { on as listen, paint } from '../paint.js';
 import {
   BASE, TILE, HomeCard, escapeHtml, colorOf, isActive, timeLeft, clock, plural, greeting, nameOf, ids, stateText,
   moreInfo, domainOf,
@@ -42,7 +43,7 @@ export function chipFor(hass, conf, now = Date.now()) {
         title: st.attributes.media_title,
         sub: [st.attributes.media_artist, nameOf(hass, st.entity_id)].filter(Boolean).join(' · '),
         action: { icon: st.state === 'playing' ? 'mdi:pause' : 'mdi:play', title: 'Pauza / graj',
-          calls: [['media_player', 'media_play_pause', {}, { entity_id: st.entity_id }]] },
+          calls: [['media_player', st.state === 'playing' ? 'media_pause' : 'media_play', {}, { entity_id: st.entity_id }]] },
       }));
   }
   const id = conf.entity;
@@ -156,17 +157,17 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-header-card'
       if (key === this._key) return;
       this._key = key;
       const host = $('.chips');
-      host.innerHTML = chips.map((ch, i) => `
+      paint(host, chips.map((ch, i) => `
         <div class="chip" data-i="${i}" role="button" tabindex="0">
           <span class="dot ${ch.on ? 'on' : ''} ${ch.image ? 'img' : ''}" style="${ch.image ? `--dot:center/cover url(&quot;${escapeHtml(ch.image)}&quot;)` : ch.color ? `--dot:${escapeHtml(ch.color)};color:#fff` : ''}">${ch.image ? '' : `<ha-icon icon="${escapeHtml(ch.icon)}"></ha-icon>`}</span>
           <span class="txt"><b>${escapeHtml(ch.title)}</b><small>${escapeHtml(ch.sub || '')}</small></span>
           ${ch.action ? `<button class="act" title="${escapeHtml(ch.action.title)}"><ha-icon icon="${ch.action.icon}"></ha-icon></button>` : ''}
-        </div>`).join('');
+        </div>`).join(''));
       host.querySelectorAll('.chip').forEach((el) => {
         const ch = chips[Number(el.dataset.i)];
-        el.addEventListener('click', () => ch.entity && moreInfo(this, ch.entity));
+        listen(el, 'click', () => ch.entity && moreInfo(this, ch.entity));
         const act = el.querySelector('.act');
-        if (act) act.addEventListener('click', (e) => {
+        if (act) listen(act, 'click', (e) => {
           e.stopPropagation();
           ch.action.calls.forEach(([d, s, data, target]) => this.call(d, s, data, target));
         });

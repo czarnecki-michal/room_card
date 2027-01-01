@@ -79,7 +79,7 @@ export const SIBLING_STYLE = `
   .tile .n { font-size:.72rem; opacity:.6; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:flex; gap:4px; align-items:center; }
   .tile .n ha-icon { --mdc-icon-size:14px; }
   .opts { display:flex; flex-direction:column; gap:6px; }
-  .opt { display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:.85rem; }
+  .opt { min-height:38px; display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:.85rem; }
   .opt .power { transform: scale(.8); transform-origin: right center; }
   .sel { margin-top:4px; }
   .sel .nm { font-size:.8rem; opacity:.75; margin-bottom:4px; }

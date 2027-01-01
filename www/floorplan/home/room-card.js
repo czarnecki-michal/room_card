@@ -3,6 +3,7 @@
 import {
   BASE, HomeCard, escapeHtml, ids, nameOf, moreInfo, bindPress, domainOf, stateText, isActive, roomColor, waiting,
 } from './common.js';
+import { MEDIA_OFF } from '../live.js';
 import { paint } from '../paint.js';
 import { roomInfo, roomSegment, unknownRoom } from './rooms-card.js';
 import { fetchSegments, segmentCleanCall, vacuumInfo } from '../modules/vacuum.js';
@@ -257,13 +258,14 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-room-card'))
         const st = hass.states[id];
         if (!st) return null;
         return { entity: id, name: nameOf(hass, conf), icon: (typeof conf === 'object' && conf.icon) || st.attributes.icon || 'mdi:power',
-          on: isActive(st), wait: waiting(id, 'state'), state: stateText(hass, st), toggle: TOGGLE.includes(domainOf(id)) && (typeof conf !== 'object' || conf.toggle !== false) };
+          on: isActive(st), wait: waiting(id, 'state'), gone: st.state === 'unavailable',
+          state: domainOf(id) === 'script' && waiting(id, 'state') ? 'uruchamiam…' : stateText(hass, st), toggle: TOGGLE.includes(domainOf(id)) && (typeof conf !== 'object' || conf.toggle !== false) };
       }).filter(Boolean);
       // The vacuum: tap asks, a second tap cleans this room; while it works, a tap sends it home.
       if (v) {
         chips.unshift({ entity: c.vacuum, vacuum: true, wait: waiting(c.vacuum, 'state'), name: c.vacuum_name || nameOf(hass, c.vacuum), icon: 'mdi:robot-vacuum', on: v.busy,
           confirm: !!this._confirm,
-          state: this._confirm ? (c.vacuum_room === false && c.vacuum_segment == null ? 'Sprzątać całe mieszkanie?' : `Sprzątać ${c.name.toLowerCase()}?`) : v.busy ? `${v.status} · stuknij: do stacji`
+          state: this._sending ? 'Wysyłam…' : this._confirm ? (c.vacuum_room === false && c.vacuum_segment == null ? 'Sprzątać całe mieszkanie?' : `Sprzątać ${c.name.toLowerCase()}?`) : v.busy ? `${v.status} · stuknij: do stacji`
             : `${v.status}${v.battery != null ? ` · ${v.battery}%` : ''}` });
       }
       const chipsKey = JSON.stringify(chips);
@@ -280,17 +282,28 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-room-card'))
           const ch = () => this._chips[Number(el.dataset.i)];
           bindPress(el, () => {
             const c1 = ch();
-            if (c1.vacuum) return this._vacuumTap(el);
-            if (!c1.toggle) return moreInfo(this, c1.entity);
-            return this.call('homeassistant', 'toggle', {}, { entity_id: c1.entity });
+            if (c1.vacuum) return this._vacuumTap();
+            if (!c1.toggle || c1.gone) return moreInfo(this, c1.entity);
+            return this._switch(c1.entity);
           }, () => moreInfo(this, ch().entity));
         });
       }
     }
 
+    // On or off by what the chip shows. A plain toggle depends on when Home Assistant gets it: two
+    // quick ones to a slow device could both mean "off".
+    _switch(id) {
+      const domain = domainOf(id);
+      if (domain === 'script' || domain === 'scene') return this.call(domain, 'turn_on', {}, { entity_id: id });
+      const s = this._hass.states[id].state;
+      const on = domain === 'media_player' ? !MEDIA_OFF.includes(s) : s !== 'off';
+      return this.call('homeassistant', on ? 'turn_off' : 'turn_on', {}, { entity_id: id });
+    }
+
     // First tap asks, second tap cleans this room; while busy, a tap sends it home.
-    async _vacuumTap(btn) {
+    async _vacuumTap() {
       const c = this._config;
+      if (this._sending) return;
       const busy = ['cleaning', 'returning'].includes((this._hass.states[c.vacuum] || {}).state);
       const err = this.shadowRoot.querySelector('.err');
       err.hidden = true;
@@ -308,11 +321,13 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-room-card'))
       }
       this._confirm = false;
       clearTimeout(this._confirmTimer);
-      btn.classList.add('busy');
+      this._sending = true;
+      this.update();
       try {
         let segment = c.vacuum_segment != null ? Number(c.vacuum_segment) : null;
         if (segment == null && c.vacuum_room !== false) {
-          this._segments = this._segments || (await fetchSegments(this._hass, c.vacuum).catch(() => []));
+          // Only a list with rooms is kept: a failed answer is asked for again next time.
+          if (!this._segments || !this._segments.length) this._segments = await fetchSegments(this._hass, c.vacuum).catch(() => []);
           segment = roomSegment(c, this._segments);
         }
         if (segment != null) {
@@ -325,7 +340,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-room-card'))
         err.textContent = `Odkurzacz: ${(e && e.message) || e}`;
         err.hidden = false;
       }
-      btn.classList.remove('busy');
+      this._sending = false;
       this._chipsKey = null;
       this.update();
     }

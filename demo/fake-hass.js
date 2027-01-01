@@ -324,6 +324,8 @@ function makeHass() {
         if (data.rgb_color) Object.assign(next.attributes, { rgb_color: data.rgb_color, color_temp_kelvin: undefined });
         if (data.color_temp_kelvin) Object.assign(next.attributes, { color_temp_kelvin: data.color_temp_kelvin, rgb_color: undefined });
       }
+      if (service === 'media_play') next.state = 'playing';
+      if (service === 'media_pause') next.state = 'paused';
       if (service === 'media_play_pause') next.state = s.state === 'playing' ? 'paused' : 'playing';
       if (service === 'volume_set') next.attributes.volume_level = data.volume_level;
       states = { ...states, [id]: next };

@@ -1,6 +1,7 @@
 // Home appliances through Home Connect (Bosch / Siemens dishwashers, washers, dryers): the device's
 // operation state, programme progress, finish time, door, programmes and pause / resume / stop,
 // found by name among the entities of the same device.
+import { sending, track } from '../live.js';
 import { registerModule } from './registry.js';
 import { escapeHtml } from '../plan-render.js';
 import { paint, on } from '../paint.js';
@@ -161,11 +162,21 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-applian
         console.warn(`floorplan-card: ${domain}.${service} failed`, err));
     }
 
+    // A command the machine answers by changing its state.
+    _send(what, domain, service, data) {
+      if (sending(this.conf.entity)) return;
+      const undo = track(this._hass, this, this.conf.entity, what);
+      Promise.resolve(this._hass.callService(domain, service, data)).catch((err) => {
+        console.warn(`floorplan-card: ${domain}.${service} failed`, err);
+        undo();
+      });
+    }
+
     _render() {
       const st = this._hass.states[this.conf.entity];
       const i = applianceInfo(this._hass, this.conf.entity, this.conf.related);
       const key = JSON.stringify([i.state, i.progress, i.finishAt, i.minutesLeft, i.door, i.program, i.programs, i.power,
-        i.remote, i.warnings, i.sib, st && st.state]);
+        i.remote, i.warnings, i.sib, st && st.state, sending(this.conf.entity)]);
       if (key === this._key) return;
       this._key = key;
       // The appliance's name ("Zmywarka"), not its state sensor's ("Zmywarka Stan pracy").
@@ -185,8 +196,10 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-applian
         i.remote === null ? null : { icon: 'mdi:remote', name: 'Start zdalny', value: i.remote ? 'włączony' : 'wyłączony' },
         ...i.warnings.map((w) => ({ icon: 'mdi:alert-outline', name: w, warn: true })),
       ];
+      // Sent, and the machine has not changed yet: no second press that would undo the first.
+      const sent = sending(this.conf.entity);
       const b = (id, icon, label, primary) => (id
-        ? `<button data-press="${escapeHtml(id)}" class="${primary ? 'primary' : ''}"><ha-icon icon="${icon}"></ha-icon>${label}</button>` : '');
+        ? `<button data-press="${escapeHtml(id)}" ${sent ? 'disabled' : ''} class="${primary ? 'primary' : ''} ${sent === id ? 'sent wait' : ''}"><ha-icon icon="${icon}"></ha-icon>${label}</button>` : '');
       const controls = [
         i.state === 'pause' ? b(i.buttons.resume, 'mdi:play', 'Wznów', true) : i.running ? b(i.buttons.pause, 'mdi:pause', 'Pauza', true) : '',
         i.running ? b(i.buttons.stop, 'mdi:stop', 'Stop') : '',
@@ -195,21 +208,21 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-applian
       const rest = { ...i.sib, sensors: i.sib.sensors.filter((x) => !i.used.has(x.id)), switches: i.sib.switches.filter((x) => !i.power || x.id !== i.power.id),
         selects: i.sib.selects.filter((x) => x.id !== i.selectId) };
       paint(this.shadowRoot, `<style>${STYLE}</style>
-        <div class="head"><h2>${escapeHtml(name)}<div class="sub">${escapeHtml(i.label)}</div></h2>
+        <div class="head"><h2>${escapeHtml(name)}<div class="sub">${escapeHtml(i.label)}${sent ? ' · wysłano…' : ''}</div></h2>
           ${i.power ? `<button class="power main ${i.power.on ? 'on' : ''}" aria-label="Zasilanie"></button>` : ''}</div>
         ${heroHtml(ring, facts)}
         ${controls ? `<div class="label">Sterowanie</div><div class="btns">${controls}</div>` : ''}
         ${i.programs.length && !i.running ? `<div class="label">${canStart ? 'Uruchom program' : 'Programy'}</div><div class="chips">${i.programs
-          .map((p) => `<button data-program="${escapeHtml(p)}" class="${p === i.programValue ? 'on' : ''}" ${canStart ? '' : 'disabled'}>${escapeHtml(programName(p))}</button>`)
+          .map((p) => `<button data-program="${escapeHtml(p)}" class="${(sent ? p === sent : p === i.programValue) ? 'on' : ''} ${p === sent ? 'sent wait' : ''}" ${canStart && !sent ? '' : 'disabled'}>${escapeHtml(programName(p))}</button>`)
           .join('')}</div>${i.remote === false ? '<div class="note">Żeby uruchamiać zdalnie, włącz „Start zdalny” na zmywarce.</div>' : ''}` : ''}
         ${siblingsHtml(rest)}`);
       const root = this.shadowRoot;
       const pw = root.querySelector('.power.main');
       if (pw) on(pw, 'click', () => this._call('switch', i.power.on ? 'turn_off' : 'turn_on', { entity_id: i.power.id }));
       root.querySelectorAll('button[data-press]').forEach((x) =>
-        on(x, 'click', () => this._call('button', 'press', { entity_id: x.dataset.press })));
+        on(x, 'click', () => this._send(x.dataset.press, 'button', 'press', { entity_id: x.dataset.press })));
       root.querySelectorAll('button[data-program]').forEach((x) =>
-        on(x, 'click', () => this._call('select', 'select_option', { entity_id: i.selectId, option: x.dataset.program })));
+        on(x, 'click', () => this._send(x.dataset.program, 'select', 'select_option', { entity_id: i.selectId, option: x.dataset.program })));
       bindSiblings(root, (d, s, data) => this._call(d, s, data));
     }
   });
