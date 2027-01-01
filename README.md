@@ -195,6 +195,7 @@ półprzezroczyste kafelki i jeden akcent (kolor motywu) dla tego, co działa.
 | `custom:home-weather-card` | pogoda teraz, najbliższe godziny i dni z paskami temperatur (`entity: weather.*`; `days: 0` = tylko dziś) |
 | `custom:home-room-card` | cały pokój w jednej karcie: temperatura z wykresem 24 h, kafelki świateł, grzejniki z +/−, urządzenia, odkurzacz |
 | `custom:home-rooms-card` | lista pokoi: co działa, temperatura, przycisk świateł, odkurzacz; klik otwiera stronę pokoju |
+| `custom:home-climate-card` | małe kafelki termostatów: plus i minus, pasek do przeciągania z kreską, ile jest teraz, włącznik pod ikoną; jeden (`entity`) albo kilka (`entities`), są też w karcie pokoju |
 | `custom:home-lights-card` | kafelki świateł: klik włącza, przeciągnięcie paska ściemnia, przytrzymanie otwiera szczegóły |
 | `custom:home-device-card` | pełne sterowanie urządzeniem (zmywarka, odkurzacz, grzejnik, klima, oczyszczacz, nawilżacz) |
 | `custom:home-header-card` | powitanie, zegar i chipy wszystkiego, co teraz działa |

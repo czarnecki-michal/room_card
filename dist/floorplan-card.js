@@ -406,7 +406,7 @@ var init_registry = __esm({
 var CARD_VERSION;
 var init_version = __esm({
   "www/floorplan/version.js"() {
-    CARD_VERSION = "0.39.0";
+    CARD_VERSION = "0.40.0";
   }
 });
 
@@ -2325,7 +2325,7 @@ function plural2(n3, [one, few, many]) {
   const dd = n3 % 100;
   return `${n3} ${d >= 2 && d <= 4 && (dd < 12 || dd > 14) ? few : many}`;
 }
-var clone, setRoomTemperature, setRoomHumidity, DRAG_SLOP, STYLE21;
+var clone, setRoomTemperature, setRoomHumidity, DRAG_SLOP, STYLE22;
 var init_floorplan_card_editor = __esm({
   "www/floorplan/floorplan-card-editor.js"() {
     init_plan_render();
@@ -2339,7 +2339,7 @@ var init_floorplan_card_editor = __esm({
     setRoomTemperature = (config, roomId, entityId) => setRoomSensor(config, "room_temperatures", roomId, entityId);
     setRoomHumidity = (config, roomId, entityId) => setRoomSensor(config, "room_humidities", roomId, entityId);
     DRAG_SLOP = 6;
-    STYLE21 = `
+    STYLE22 = `
   :host { display:block; color: var(--primary-text-color, #e6e9ee); --line: rgba(255,255,255,.12); --soft: rgba(255,255,255,.04); }
   .sec { border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:12px; background: var(--soft); }
   .sec > summary { list-style:none; cursor:pointer; display:flex; align-items:center; gap:10px; }
@@ -2517,7 +2517,7 @@ var init_floorplan_card_editor = __esm({
           const sec = (key, n3, title, what, body, open = true) => `<details class="sec" data-sec="${key}" ${this._secOpen[key] ?? open ? "open" : ""}>
           <summary><span class="num">${n3}</span><h3>${title}<span class="what">${what}</span></h3></summary>${body}</details>`;
           this.shadowRoot.innerHTML = `
-        <style>${STYLE21}</style>
+        <style>${STYLE22}</style>
         ${sec("file", 1, "Plik i rodzaj karty", "", `
           <label class="field"><b>Plik Sweet Home 3D (.sh3d) <span class="ver">v${CARD_VERSION}</span></b>
             <input type="text" class="opt-model" value="${escapeHtml(model || "")}" placeholder="homeassistant/www/mieszkanie.sh3d"></label>
@@ -6064,6 +6064,187 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-device-card"
 // www/floorplan/home/room-card.js
 init_paint();
 init_vacuum();
+
+// www/floorplan/home/climate-card.js
+init_paint();
+function climateRow(hass, conf) {
+  const id = typeof conf === "string" ? conf : conf.entity;
+  const st = hass.states[id];
+  if (!st) return null;
+  const a = st.attributes;
+  const action = { heating: "grzeje", cooling: "ch\u0142odzi", idle: "czeka", off: "wy\u0142\u0105czony", drying: "osusza", fan: "nawiew" }[a.hvac_action] || { cool: "ch\u0142odzi", heat: "grzanie", dry: "osusza", fan_only: "nawiew", auto: "auto", heat_cool: "auto" }[st.state] || (st.state === "off" ? "wy\u0142\u0105czony" : stateText(hass, st));
+  const wait = waiting(id, "state") ? st.state === "off" ? "wy\u0142\u0105czam\u2026" : "w\u0142\u0105czam\u2026" : waiting(id) ? "ustawiam\u2026" : "";
+  const off = st.state === "off";
+  const gone2 = ["unavailable", "unknown"].includes(st.state);
+  return {
+    entity: id,
+    name: nameOf(hass, conf),
+    icon: typeof conf === "object" && conf.icon || (st.state === "cool" ? "mdi:snowflake" : "mdi:radiator"),
+    current: a.current_temperature,
+    target: a.temperature,
+    step: a.target_temp_step || (a.temperature % 1 ? 0.5 : 0.5),
+    min: a.min_temp ?? 5,
+    max: a.max_temp ?? 35,
+    off,
+    active: ["heating", "cooling", "drying"].includes(a.hvac_action) || !a.hvac_action && st.state !== "off",
+    action: gone2 ? "nie odpowiada" : wait || action,
+    gone: gone2,
+    // Colour: warm while it heats, blue while it cools; paler when it only keeps the temperature.
+    tone: off || gone2 ? "off" : ["cooling", "drying"].includes(a.hvac_action) || !a.hvac_action && ["cool", "dry"].includes(st.state) ? "cool" : a.hvac_action === "heating" || st.state === "heat" ? "heat" : "calm",
+    wait: waiting(id, "state")
+  };
+}
+var fmt = (v) => v == null ? "\u2013" : String(Math.round(v * 10) / 10).replace(".", ",");
+function barRange(r) {
+  const min = Math.max(r.min, 10);
+  const max = Math.min(r.max, 30);
+  return max > min ? { min, max } : { min: r.min, max: r.max };
+}
+var barPct = (v, { min, max }) => v == null ? 0 : Math.round(Math.min(1, Math.max(0, (v - min) / (max - min))) * 1e3) / 10;
+var snap = (r, v) => Math.round(Math.min(r.max, Math.max(r.min, Math.round(v / r.step) * r.step)) * 100) / 100;
+var STYLE9 = BASE + `
+  .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(148px, 1fr)); gap:10px; }
+  .row { ${TILE} container-type:inline-size; position:relative; overflow:hidden; --tone: var(--h-muted); --tone-text: var(--h-muted); }
+  :host([compact]) .grid { gap:8px; }
+  :host([compact]) .row { background: var(--home-tile, rgba(127,127,127,.07)); border:0; box-shadow:none; border-radius:16px; -webkit-backdrop-filter:none; backdrop-filter:none; }
+  .row[data-tone="heat"] { --tone:#e2733d; --tone-text: color-mix(in srgb, #e2733d 60%, var(--h-text)); }
+  .row[data-tone="cool"] { --tone:#3d8fe0; --tone-text: color-mix(in srgb, #3d8fe0 60%, var(--h-text)); }
+  .row[data-tone="calm"] { --tone: var(--h-accent); --tone-text: var(--h-accent-text); }
+  .row::before { content:''; position:absolute; inset:0; opacity:0; transition: opacity .3s; pointer-events:none; background: color-mix(in srgb, var(--tone) 13%, transparent); }
+  .row.active::before { opacity:1; }
+  .in { position:relative; padding:10px; display:grid; gap:8px 10px; align-items:center; grid-template-columns: auto minmax(0, 1fr); }
+  .dot { width:34px; height:34px; position:relative; }
+  .dot::after { content:''; position:absolute; inset:-5px; } /* 44 px to touch */
+  .row:not(.off) .dot { background: color-mix(in srgb, var(--tone) 22%, transparent); color: var(--tone-text); }
+  .row.active .dot { background: var(--tone); color:#fff; }
+  .nm { min-width:0; text-align:left; }
+  .nm b, .nm small { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .nm b { font-size:.82em; font-weight:600; }
+  .nm small { font-size:.7em; color: var(--h-muted); }
+  .row.active .nm small { color: var(--tone-text); }
+  .step { grid-column: 1 / -1; display:flex; align-items:center; justify-content:space-between; }
+  .step button { width:38px; height:38px; border-radius:50%; flex:none; position:relative; display:flex; align-items:center; justify-content:center; background: color-mix(in srgb, var(--h-text) 8%, transparent); }
+  .step button::after { content:''; position:absolute; inset:-4px; }
+  .step ha-icon { --mdc-icon-size:18px; }
+  .step span { min-width:62px; text-align:center; font-size:1.4em; line-height:1; font-weight:500; letter-spacing:-.03em; font-variant-numeric: tabular-nums; }
+  .row.off .step span { font-size:.95em; letter-spacing:0; color: var(--h-muted); }
+  .bar { grid-column: 1 / -1; position:relative; height:8px; border-radius:4px; background: color-mix(in srgb, var(--h-text) 9%, transparent); cursor:ew-resize; touch-action:pan-y; }
+  .bar::after { content:''; position:absolute; inset:-5px -4px -10px; }
+  .bar .fill { position:absolute; inset:0 auto 0 0; border-radius:4px; background: color-mix(in srgb, var(--tone) 50%, transparent); transition: width .2s, background-color .3s; }
+  .row.active .bar .fill { background: var(--tone); }
+  .row.drag .bar .fill { transition:none; }
+  .bar .now { position:absolute; top:-2px; bottom:-2px; width:3px; margin-left:-1.5px; border-radius:2px; background: var(--h-text); box-shadow:0 0 0 1.5px var(--card-background-color, #fff); }
+  .row.off .bar { opacity:.6; }
+  .row.gone { opacity:.5; }
+  @container (min-width: 250px) {
+    .in { grid-template-columns: auto minmax(0, 1fr) auto; padding:12px; }
+    .step { grid-column:auto; gap:4px; }
+  }
+`;
+if (typeof HTMLElement !== "undefined" && !customElements.get("home-climate-card")) {
+  class HomeClimateCard extends HomeCard {
+    static getStubConfig(hass) {
+      return { entity: Object.keys(hass && hass.states || {}).find((e) => e.startsWith("climate.")) || "climate.salon" };
+    }
+    validate(config) {
+      const list = config.entities || (config.entity ? [config.entity] : []);
+      if (!Array.isArray(list) || !list.length) throw new Error("Podaj `entity` albo list\u0119 `entities`");
+    }
+    getCardSize() {
+      return 1 + Math.ceil(this._list.length / 2) * 2;
+    }
+    getGridOptions() {
+      return { columns: this._list.length > 1 ? "full" : 6, rows: "auto", min_columns: 4 };
+    }
+    get _list() {
+      const { type, compact, entities, entity, ...rest } = this._config;
+      return entities || [{ ...rest, entity }];
+    }
+    watched() {
+      return this._list.map((e) => typeof e === "string" ? e : e.entity);
+    }
+    render() {
+      this.toggleAttribute("compact", !!this._config.compact);
+      if (!this._bound) this._bind();
+      this.update();
+    }
+    // Redrawn in place, bound once to the root: a tap is never lost to a state coming in meanwhile.
+    update() {
+      this._rows = this._list.map((e) => climateRow(this._hass, e)).filter(Boolean);
+      paint(this.shadowRoot, `<style>${STYLE9}</style><div class="grid">${this._rows.map((r, i) => {
+        const range = barRange(r);
+        return `<div class="row ${r.off ? "off" : ""} ${r.gone ? "gone" : ""} ${r.active && !r.gone ? "active" : ""} ${this._drag === r.entity ? "drag" : ""}" data-tone="${r.tone}" data-c="${i}"><div class="in">
+          <button class="dot ${r.wait ? "wait" : ""}" aria-pressed="${!r.off}" aria-label="${escapeHtml(r.name)}: ${r.off ? "w\u0142\u0105cz" : "wy\u0142\u0105cz"}"><ha-icon icon="${escapeHtml(r.icon)}"></ha-icon></button>
+          <button class="nm"><b>${escapeHtml(r.name)}</b><small>${r.off && !r.wait ? `teraz ${fmt(r.current)}\xB0` : `${fmt(r.current)}\xB0 \xB7 ${escapeHtml(r.action)}`}</small></button>
+          <div class="step"><button class="minus" aria-label="Ch\u0142odniej"><ha-icon icon="mdi:minus"></ha-icon></button>
+            <span>${r.off ? "wy\u0142." : `${fmt(r.target)}\xB0`}</span>
+            <button class="plus" aria-label="Cieplej"><ha-icon icon="mdi:plus"></ha-icon></button></div>
+          <div class="bar"><div class="fill" style="width:${r.off ? 0 : barPct(r.target, range)}%"></div>${r.current == null ? "" : `<div class="now" title="Teraz ${fmt(r.current)}\xB0" style="left:${barPct(r.current, range)}%"></div>`}</div>
+        </div></div>`;
+      }).join("")}</div>`);
+    }
+    _set(r, value) {
+      setSoon(
+        this._hass,
+        this,
+        r.entity,
+        "temperature",
+        snap(r, value),
+        (temperature) => this.call("climate", "set_temperature", { temperature }, { entity_id: r.entity })
+      );
+    }
+    _bind() {
+      this._bound = true;
+      const root = this.shadowRoot;
+      const rowOf = (e) => {
+        const el = e.target.closest(".row");
+        return el && climateRow(this._hass, this._rows[Number(el.dataset.c)]);
+      };
+      root.addEventListener("click", (e) => {
+        const r = rowOf(e);
+        if (!r) return;
+        if (r.gone || e.target.closest(".nm")) return moreInfo(this, r.entity);
+        const b = e.target.closest(".dot, .step button");
+        if (!b) return;
+        if (r.off || b.classList.contains("dot")) this.call("climate", r.off ? "turn_on" : "turn_off", {}, { entity_id: r.entity });
+        else this._set(r, (r.target ?? 20) + (b.classList.contains("plus") ? r.step : -r.step));
+      });
+      let bar = null;
+      let start = 0;
+      root.addEventListener("pointerdown", (e) => {
+        const el = e.target.closest(".bar");
+        const r = el && rowOf(e);
+        if (!r || r.off || r.gone || r.target == null || e.button) return;
+        bar = el;
+        start = e.clientX;
+        el.setPointerCapture(e.pointerId);
+      });
+      root.addEventListener("pointermove", (e) => {
+        if (!bar || !this._drag && Math.abs(e.clientX - start) < 6) return;
+        const r = rowOf({ target: bar });
+        this._drag = r.entity;
+        const range = barRange(r);
+        const box = bar.getBoundingClientRect();
+        const t = Math.min(1, Math.max(0, (e.clientX - box.left) / box.width));
+        const value = snap(r, range.min + t * (range.max - range.min));
+        if (value !== r.target) this._set(r, value);
+      });
+      const end = () => {
+        if (!bar) return;
+        bar = null;
+        this._drag = null;
+        this.update();
+      };
+      root.addEventListener("pointerup", end);
+      root.addEventListener("pointercancel", end);
+    }
+  }
+  customElements.define("home-climate-card", HomeClimateCard);
+  window.customCards = window.customCards || [];
+  window.customCards.push({ type: "home-climate-card", name: "Home \u2013 termostat", description: "Ma\u0142y kafelek grzejnika lub klimatyzacji: plus i minus, pasek do przeci\u0105gania, w\u0142\u0105cznik", preview: true });
+}
+
+// www/floorplan/home/room-card.js
 function historyPoints(list) {
   return (list || []).map((p) => [Math.round((p.lu || p.last_updated_ts || Date.parse(p.last_updated) / 1e3) * 1e3), Number(p.s ?? p.state)]).filter(([t, v]) => Number.isFinite(t) && Number.isFinite(v));
 }
@@ -6138,29 +6319,7 @@ function sparkPath(points, w, h, from, to, pad = 3, buckets = 24, minSpan = 0) {
   const y = (v) => h - pad - (v - min) / span * (h - pad * 2);
   return monotonePath(series.map(([t, v]) => [x(t), y(v)]));
 }
-function climateRow(hass, conf) {
-  const id = typeof conf === "string" ? conf : conf.entity;
-  const st = hass.states[id];
-  if (!st) return null;
-  const a = st.attributes;
-  const action = { heating: "grzeje", cooling: "ch\u0142odzi", idle: "czeka", off: "wy\u0142\u0105czony", drying: "osusza", fan: "nawiew" }[a.hvac_action] || (st.state === "off" ? "wy\u0142\u0105czony" : stateText(hass, st));
-  const wait = waiting(id, "state") ? st.state === "off" ? "wy\u0142\u0105czam\u2026" : "w\u0142\u0105czam\u2026" : waiting(id) ? "ustawiam\u2026" : "";
-  return {
-    entity: id,
-    name: nameOf(hass, conf),
-    icon: typeof conf === "object" && conf.icon || (st.state === "cool" ? "mdi:snowflake" : "mdi:radiator"),
-    current: a.current_temperature,
-    target: a.temperature,
-    step: a.target_temp_step || (a.temperature % 1 ? 0.5 : 0.5),
-    min: a.min_temp ?? 5,
-    max: a.max_temp ?? 35,
-    off: st.state === "off",
-    active: ["heating", "cooling", "drying"].includes(a.hvac_action) || !a.hvac_action && st.state !== "off",
-    action: wait || action
-  };
-}
-var fmt = (v) => v == null ? "\u2013" : String(Math.round(v * 10) / 10).replace(".", ",");
-var STYLE9 = BASE + `
+var STYLE10 = BASE + `
   .card { padding:16px; display:flex; flex-direction:column; gap:12px; position:relative; overflow:hidden; }
   /* The room's colour: a soft wash at the top and the tint of its icon. */
   .card::before { content:''; position:absolute; inset:0 0 auto 0; height:120px; pointer-events:none;
@@ -6169,10 +6328,8 @@ var STYLE9 = BASE + `
   .head .dot { background: color-mix(in srgb, var(--room, rgba(127,127,127,.5)) 20%, transparent); color: var(--room, var(--h-text)); }
   .head { display:flex; align-items:center; gap:12px; }
   .head .dot { border-radius:12px; width:40px; height:40px; }
-  .row .dot.on, .chip .dot.on { background: var(--h-accent); color: var(--h-on-accent); box-shadow:none; }
-  /* on, but not heating just now */
-  .row:not(.off) .dot:not(.on) { background: color-mix(in srgb, var(--h-accent) 20%, transparent); color: var(--h-accent-text); }
-  .row, .chip { transition: background-color .2s; }
+  .chip .dot.on { background: var(--h-accent); color: var(--h-on-accent); box-shadow:none; }
+  .chip { transition: background-color .2s; }
   .chip.on { background: color-mix(in srgb, var(--h-accent) 14%, transparent); }
   .title { flex:1; min-width:0; }
   .title b { display:block; font-size:1.02em; font-weight:600; letter-spacing:-.01em; }
@@ -6188,30 +6345,8 @@ var STYLE9 = BASE + `
   .graph .a { fill: url(#fade); stroke:none; }
   .graph .h { fill:none; stroke: var(--h-muted); stroke-width:1.2; stroke-dasharray: 3 3; opacity:.55; vector-effect: non-scaling-stroke; }
   .graph:empty { display:none; }
-  .rows { display:flex; flex-direction:column; gap:6px; }
-  /* two thermostats: side by side, the +/- under the name */
-  .rows.two { display:grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .rows.two .row { flex-wrap:wrap; gap:8px; padding:10px; }
-  .rows.two .row .nm { flex:1 1 0; }
-  .rows.two .row .step { flex:1 0 100%; justify-content:space-between; }
-  .rows.two .row .step span { min-width:0; }
   .chip.confirm { background: color-mix(in srgb, var(--h-accent) 22%, transparent); }
   .chip.confirm small { color: var(--h-accent-text, var(--h-accent)); font-weight:600; }
-  .row { display:flex; align-items:center; gap:10px; padding:8px 8px 8px 10px; border-radius:16px; background: var(--home-tile, rgba(127,127,127,.07)); }
-  .row .dot { width:30px; height:30px; }
-  .row .dot ha-icon { --mdc-icon-size:17px; }
-  .row .nm { flex:1; min-width:0; cursor:pointer; }
-  .row[data-c] .dot { cursor:pointer; }
-  .row .nm b { display:block; font-size:.82em; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .row .nm small { display:block; font-size:.7em; color: var(--h-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .step { display:flex; align-items:center; gap:2px; flex:none; }
-  .step button { width:30px; height:30px; border-radius:50%; display:flex; align-items:center; justify-content:center; background: rgba(127,127,127,.1); }
-  .step button { position:relative; }
-  .step button::after { content:''; position:absolute; inset:-6px; } /* 42 px to touch */
-  .step button:hover { background: rgba(127,127,127,.2); }
-  .step button ha-icon { --mdc-icon-size:16px; }
-  .step span { min-width:46px; text-align:center; font-size:.95em; font-weight:600; font-variant-numeric: tabular-nums; }
-  .row.off .step span { color: var(--h-muted); }
   .act { height:30px; padding:0 12px; border-radius:15px; font-size:.74em; font-weight:600; flex:none; display:flex; align-items:center; gap:6px;
          background: rgba(127,127,127,.12); }
   .act ha-icon { --mdc-icon-size:16px; }
@@ -6258,7 +6393,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-room-card"))
     }
     render() {
       const c = this._config;
-      this.shadowRoot.innerHTML = `<style>${STYLE9}</style>
+      this.shadowRoot.innerHTML = `<style>${STYLE10}</style>
         <div class="card">
           <div class="head">
             <span class="dot"><ha-icon icon="${escapeHtml(c.icon || "mdi:door")}"></ha-icon></span>
@@ -6283,7 +6418,12 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-room-card"))
         this._lights.setConfig({ title: false, compact: true, entities: c.lights, light_colors: c.light_colors });
         $(".lights").appendChild(this._lights);
       } else $(".lights").remove();
-      this._rowsKey = null;
+      this._climate = null;
+      if (ids(c.climate).length) {
+        this._climate = document.createElement("home-climate-card");
+        this._climate.setConfig({ compact: true, entities: c.climate });
+        $(".rows").appendChild(this._climate);
+      } else $(".rows").remove();
       this._chipsKey = null;
       this._confirm = false;
       this._history = null;
@@ -6341,32 +6481,9 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-room-card"))
       const humEl = root.querySelector(".hum");
       humEl.textContent = info.humNote ? info.humNote.text : "";
       humEl.dataset.level = info.humNote ? info.humNote.level : "";
-      const climates = (c.climate || []).map((x) => climateRow(hass, x)).filter(Boolean);
+      if (this._climate) this._climate.hass = hass;
       const vac = c.vacuum && hass.states[c.vacuum];
       const v = vac ? { ...vacuumInfo(vac), busy: ["cleaning", "returning"].includes(vac.state) } : null;
-      const rowsKey = JSON.stringify(climates);
-      if (rowsKey !== this._rowsKey) {
-        this._rowsKey = rowsKey;
-        this._climates = climates;
-        const rows = root.querySelector(".rows");
-        rows.classList.toggle("two", climates.length >= 2);
-        paint(rows, climates.map((r, i) => `<div class="row ${r.off ? "off" : ""}" data-c="${i}">
-            <span class="dot ${r.active ? "on" : ""}" role="button" title="${r.off ? "W\u0142\u0105cz" : "Wy\u0142\u0105cz"}"><ha-icon icon="${escapeHtml(r.icon)}"></ha-icon></span>
-            <span class="nm"><b>${escapeHtml(r.name)}</b><small>${fmt(r.current)}\xB0 \xB7 ${escapeHtml(r.action)}</small></span>
-            <span class="step"><button class="minus" aria-label="Ch\u0142odniej"><ha-icon icon="mdi:minus"></ha-icon></button>
-              <span>${r.off ? "wy\u0142." : `${fmt(r.target)}\xB0`}</span>
-              <button class="plus" aria-label="Cieplej"><ha-icon icon="mdi:plus"></ha-icon></button></span>
-          </div>`).join(""));
-        rows.hidden = !climates.length;
-        rows.onclick = (e) => {
-          const el = e.target.closest(".row[data-c]");
-          const r = el && this._climates[Number(el.dataset.c)];
-          if (!r) return;
-          if (e.target.closest(".nm")) moreInfo(this, r.entity);
-          else if (e.target.closest(".dot")) this.call("climate", r.off ? "turn_on" : "turn_off", {}, { entity_id: r.entity });
-          else if (e.target.closest("button")) this._step(r.entity, e.target.closest(".plus") ? 1 : -1);
-        };
-      }
       const chips = (c.devices || []).map((conf) => {
         const id = typeof conf === "string" ? conf : conf.entity;
         const st = hass.states[id];
@@ -6413,24 +6530,6 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-room-card"))
           }, () => moreInfo(this, ch().entity));
         });
       }
-    }
-    // Plus / minus of a thermostat; one that is off is switched on first.
-    _step(entity, dir) {
-      const r = climateRow(this._hass, entity);
-      if (!r) return;
-      if (r.off) {
-        this.call("climate", "turn_on", {}, { entity_id: entity });
-        return;
-      }
-      const value = Math.min(r.max, Math.max(r.min, Math.round(((r.target ?? 20) + dir * r.step) / r.step) * r.step));
-      setSoon(
-        this._hass,
-        this,
-        entity,
-        "temperature",
-        Math.round(value * 100) / 100,
-        (temperature) => this.call("climate", "set_temperature", { temperature }, { entity_id: entity })
-      );
     }
     // First tap asks, second tap cleans this room; while busy, a tap sends it home.
     async _vacuumTap(btn) {
@@ -6534,7 +6633,7 @@ function setHeaderHidden(hide) {
   } else if (!want && style) style.remove();
   return true;
 }
-var STYLE10 = `
+var STYLE11 = `
   :host { display:block; }
   /* room at the end of the view so the bar never covers the last card */
   .spacer { height: calc(84px + env(safe-area-inset-bottom, 0px)); }
@@ -6612,7 +6711,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-dock-card"))
       const hasMenu = more.length || c.hide_header;
       const btn = (it, i, attr = "data-i") => `<button ${attr}="${i}" title="${escapeHtml(it.name || "")}">
           <ha-icon icon="${escapeHtml(it.icon || "mdi:circle-outline")}"></ha-icon>${it.name ? `<span>${escapeHtml(it.name)}</span>` : ""}</button>`;
-      this.shadowRoot.innerHTML = `<style>${STYLE10}</style><div class="spacer"></div>
+      this.shadowRoot.innerHTML = `<style>${STYLE11}</style><div class="spacer"></div>
         <nav aria-label="Widoki">${items.map((it, i) => btn(it, i)).join("")}
           ${hasMenu ? `<button class="more" aria-haspopup="menu" aria-expanded="false" title="Wi\u0119cej"><ha-icon icon="mdi:dots-horizontal"></ha-icon><span>${escapeHtml(c.more_label || "Wi\u0119cej")}</span></button>` : ""}</nav>
         ${hasMenu ? `<div class="menu" role="menu">${more.map((it, i) => btn(it, i, "data-m")).join("")}
@@ -6701,7 +6800,7 @@ async function makeCard(conf) {
   el.setConfig(conf);
   return el;
 }
-var STYLE11 = `
+var STYLE12 = `
   :host { display:block; }
   .switch { display:flex; gap:4px; padding:4px; margin: 0 auto 12px; width:max-content; max-width:100%; box-sizing:border-box; border-radius:999px;
             background: var(--ha-card-background, rgba(127,127,127,.12)); border: 1px solid var(--ha-card-border-color, rgba(127,127,127,.15));
@@ -6752,7 +6851,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-tabs-card"))
     }
     _render() {
       const tabs = this._config.tabs;
-      this.shadowRoot.innerHTML = `<style>${STYLE11}</style>
+      this.shadowRoot.innerHTML = `<style>${STYLE12}</style>
         <div class="switch" role="tablist">${tabs.map((t, i) => `<button role="tab" data-i="${i}">
           ${t.icon ? `<ha-icon icon="${escapeHtml(t.icon)}"></ha-icon>` : ""}${escapeHtml(t.name || `Karta ${i + 1}`)}</button>`).join("")}</div>
         <div class="body"></div>`;
@@ -6791,7 +6890,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-tabs-card"))
 }
 
 // www/floorplan/home/alerts-card.js
-var STYLE12 = BASE + `
+var STYLE13 = BASE + `
   :host([hidden]) { display:none; }
   .strip { display:flex; flex-wrap:wrap; gap:8px; }
   .chip { display:flex; align-items:center; gap:9px; min-height:44px; box-sizing:border-box; padding:5px 14px 5px 5px;
@@ -6852,7 +6951,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-alerts-card"
       return this._config.alerts.map((a) => a.entity);
     }
     render() {
-      this.shadowRoot.innerHTML = `<style>${STYLE12}</style><div class="strip" role="list"></div>`;
+      this.shadowRoot.innerHTML = `<style>${STYLE13}</style><div class="strip" role="list"></div>`;
       this._key = null;
       this.update();
     }
@@ -6924,7 +7023,7 @@ function snapshotUrl(stateObj, now = Date.now()) {
   if (!pic) return null;
   return `${pic}${pic.includes("?") ? "&" : "?"}t=${now}`;
 }
-var STYLE13 = BASE_STYLE + `
+var STYLE14 = BASE_STYLE + `
   .view { position:relative; margin-top:12px; border-radius:14px; overflow:hidden; background:#000; aspect-ratio:16/9; }
   .view > * { display:block; width:100%; height:100%; object-fit:contain; }
   .view .msg { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:.85rem; opacity:.7; }
@@ -6950,7 +7049,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-camera-
       this._built = true;
       const name = this.conf.name || st && st.attributes.friendly_name || this.conf.entity;
       const state = !st ? "niedost\u0119pna" : { recording: "Nagrywa", streaming: "Na \u017Cywo", idle: "Gotowa", unavailable: "Niedost\u0119pna" }[st.state] || st.state;
-      this.shadowRoot.innerHTML = `<style>${STYLE13}</style>
+      this.shadowRoot.innerHTML = `<style>${STYLE14}</style>
         <div class="head"><h2>${escapeHtml(name)}<div class="sub">${escapeHtml(state)}</div></h2></div>
         <div class="view"></div>
         <div class="actions"><button class="more">Szczeg\xF3\u0142y i nagrania</button></div>`;
@@ -6964,7 +7063,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-camera-
       }
       const img = document.createElement("img");
       img.alt = name;
-      const snap = () => {
+      const snap2 = () => {
         const url = snapshotUrl(this._hass.states[this.conf.entity]);
         if (url) img.src = url;
       };
@@ -6972,7 +7071,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-camera-
       let mode = "snap";
       let triedLive = false;
       const poll = () => {
-        if (!this._timer) this._timer = setInterval(snap, 2e3);
+        if (!this._timer) this._timer = setInterval(snap2, 2e3);
       };
       img.addEventListener("load", () => {
         if (mode !== "snap" || triedLive || !live2 || this._timer) return;
@@ -6983,7 +7082,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-camera-
       img.addEventListener("error", () => {
         if (mode === "live") {
           mode = "snap";
-          snap();
+          snap2();
         }
         poll();
       });
@@ -6991,7 +7090,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-camera-
         view.innerHTML = '<div class="msg">Kamera nie podaje obrazu</div>';
         return;
       }
-      snap();
+      snap2();
       if (!live2) poll();
       view.appendChild(img);
     }
@@ -7251,7 +7350,7 @@ function miniGeometry(pct, kind) {
   const gantry = busy ? top - nozzle : 12;
   return { h: +h.toFixed(2), y: +top.toFixed(2), gantry: +gantry.toFixed(2), moving: kind === "run" };
 }
-var STYLE14 = BASE + `
+var STYLE15 = BASE + `
   [hidden] { display:none !important; }
   .card { padding:16px 16px 14px; position:relative; overflow:hidden; }
   /* a soft glow in the colour of the filament being used */
@@ -7408,7 +7507,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-printer-card
     }
     render() {
       this._resolve(true);
-      this.shadowRoot.innerHTML = `<style>${STYLE14}</style>
+      this.shadowRoot.innerHTML = `<style>${STYLE15}</style>
         <div class="card">
           <div class="top">
             <span class="dot"><ha-icon icon="mdi:printer-3d-nozzle"></ha-icon></span>
@@ -7487,7 +7586,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-printer-card
         return;
       }
       const st = this._hass.states[this._parts.camera];
-      const snap = () => {
+      const snap2 = () => {
         const u = snapshotUrl(this._hass.states[this._parts.camera]);
         if (u) img.src = u;
       };
@@ -7500,11 +7599,11 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-printer-card
         }
       };
       img.onerror = () => {
-        snap();
-        if (!this._camTimer) this._camTimer = setInterval(snap, 2e3);
+        snap2();
+        if (!this._camTimer) this._camTimer = setInterval(snap2, 2e3);
       };
-      snap();
-      if (!live2) this._camTimer = setInterval(snap, 2e3);
+      snap2();
+      if (!live2) this._camTimer = setInterval(snap2, 2e3);
     }
     disconnectedCallback() {
       clearInterval(this._camTimer);
@@ -7715,7 +7814,7 @@ function serverInfo(hass, item) {
 }
 var level = (v) => v === null ? "" : v >= 90 ? "bad" : v >= 75 ? "warn" : "";
 var pctText = (v) => v === null ? "\u2013" : `${Math.round(v)}%`;
-var STYLE15 = BASE + `
+var STYLE16 = BASE + `
   :host { container-type:inline-size; }
   .card { padding:16px 16px 14px; }
   .node + .node { margin-top:18px; padding-top:16px; border-top:1px solid var(--divider-color, rgba(127,127,127,.2)); }
@@ -7793,7 +7892,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-proxmox-card
     render() {
       this._items = null;
       this._find();
-      this.shadowRoot.innerHTML = `<style>${STYLE15}</style><div class="card"></div>`;
+      this.shadowRoot.innerHTML = `<style>${STYLE16}</style><div class="card"></div>`;
       this.shadowRoot.querySelector(".card").addEventListener("click", (e) => {
         const el = e.composedPath().find((x) => x.dataset && x.dataset.e);
         if (el) moreInfo(this, el.dataset.e);
@@ -8452,7 +8551,7 @@ function startRadar(el, { latitude, longitude, rides }) {
 
 // www/floorplan/home/commute-card.js
 var ICON = { go: "mdi:bike", care: "mdi:bike", no: "mdi:bus", unknown: "mdi:bike" };
-var STYLE16 = BASE + RADAR_STYLE + `
+var STYLE17 = BASE + RADAR_STYLE + `
   :host { container-type: inline-size; }
   :host([hidden]) { display:none; }
   .box { ${TILE} overflow:hidden; --c: var(--h-muted); }
@@ -8551,7 +8650,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-commute-card
       const compact = !!this._config.compact;
       this._open = !compact;
       const tag = compact ? "button" : "div";
-      this.shadowRoot.innerHTML = `<style>${STYLE16}</style><div class="box">
+      this.shadowRoot.innerHTML = `<style>${STYLE17}</style><div class="box">
         <${tag} class="top"><span class="dot"><ha-icon></ha-icon></span><span class="say"><b></b><span></span></span>
           <span class="mini"></span>${compact ? '<ha-icon class="chev" icon="mdi:chevron-down"></ha-icon>' : ""}</${tag}>
         <div class="more"><div class="rides"></div></div></div>`;
@@ -8715,7 +8814,7 @@ var lightModule = {
   }
 };
 registerModule("light", lightModule);
-var STYLE17 = `
+var STYLE18 = `
   :host { display:block; color: var(--primary-text-color, #e6e9ee); }
   .head { display:flex; align-items:center; gap:12px; margin-right:36px; }
   .head h2 { flex:1; margin:0; font-size:1rem; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -8783,7 +8882,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-light-p
       };
       const multi = this._ids.length > 1;
       const name = multi ? `Zaznaczone \u015Bwiat\u0142a (${this._ids.length})` : this.conf.name || st && st.attributes.friendly_name || this.conf.entity;
-      this.shadowRoot.innerHTML = `<style>${STYLE17}</style>
+      this.shadowRoot.innerHTML = `<style>${STYLE18}</style>
         <div class="head"><h2>${escapeHtml(name)}<div class="sub"></div></h2><button class="power" aria-label="W\u0142\u0105cz / wy\u0142\u0105cz"></button></div>
         ${caps.brightness ? `<div class="row"><div class="label"><span>Jasno\u015B\u0107</span><span class="bri-val"></span></div>
           <input class="bri" type="range" min="1" max="100" step="1" aria-label="Jasno\u015B\u0107"></div>` : ""}
@@ -8972,7 +9071,7 @@ var climateModule = {
   }
 };
 registerModule("climate", climateModule);
-var STYLE18 = BASE_STYLE + HERO_STYLE + `
+var STYLE19 = BASE_STYLE + HERO_STYLE + `
   :host { --accent: #d2551f; }
   .temps { display:flex; align-items:center; justify-content:space-between; margin-top:14px; gap:10px; }
   .cur { font-size:.8rem; opacity:.7; }
@@ -9013,7 +9112,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-climate
       this.toggleAttribute("data-off", info.mode === "off");
       const name = this.conf.name || st && st.attributes.friendly_name || this.conf.entity;
       if (info.ac) this._renderAc(st, info, shown2, name);
-      else paint(this.shadowRoot, `<style>${STYLE18}</style>
+      else paint(this.shadowRoot, `<style>${STYLE19}</style>
         <div class="head"><h2>${escapeHtml(name)}
           <div class="sub action ${info.heating ? "heating" : ""}">${climateWait(this.conf.entity, info) || (info.heating ? "\u{1F525} Grzeje" : info.mode === "off" ? "Wy\u0142\u0105czony" : "Nie grzeje")}</div></h2>
           <button class="power ${info.mode !== "off" && info.mode !== "unavailable" ? "on" : ""}" aria-label="W\u0142\u0105cz / wy\u0142\u0105cz"></button></div>
@@ -9074,7 +9173,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-climate
         info.humidity !== null ? { icon: "mdi:water-percent", name: "Wilgotno\u015B\u0107", value: `${Math.round(info.humidity)}%` } : null
       ];
       const chips = (list, attr, current, label, names, icons) => list.length ? `<div class="label">${label}</div><div class="chips">${list.map((m) => `<button data-${attr}="${escapeHtml(m)}" class="${on2 && m === current ? "on" : ""}">${icons && icons[m] ? `<ha-icon icon="${icons[m]}"></ha-icon>` : ""}${escapeHtml(names(m))}</button>`).join("")}</div>` : "";
-      paint(this.shadowRoot, `<style>${STYLE18}</style>
+      paint(this.shadowRoot, `<style>${STYLE19}</style>
         <div class="head"><h2>${escapeHtml(name)}<div class="sub action ac">${escapeHtml(sub)}</div></h2>
           <button class="power ${on2 ? "on" : ""}" aria-label="W\u0142\u0105cz / wy\u0142\u0105cz"></button></div>
         ${heroHtml(ring, facts)}
@@ -9201,7 +9300,7 @@ var humidifierModule = {
 };
 registerModule("fan", fanModule);
 registerModule("humidifier", humidifierModule);
-var STYLE19 = BASE_STYLE + SIBLING_STYLE + HERO_STYLE + `
+var STYLE20 = BASE_STYLE + SIBLING_STYLE + HERO_STYLE + `
   .speed { display:flex; align-items:center; gap:10px; }
   .speed input { flex:1; accent-color: var(--primary-color, #4fa3ff); margin:0; }
   .speed .pct { width:38px; text-align:right; font-size:.8rem; opacity:.7; }
@@ -9277,7 +9376,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-fan-pop
         purifier && info.percentage !== null && info.speed ? { icon: "mdi:fan", name: "Pr\u0119dko\u015B\u0107", value: `${info.percentage}%` } : null,
         filter ? { icon: "mdi:air-filter", name: "Filtr", value: `${Math.round(Number(filter.value))}%`, warn: Number(filter.value) < 10 } : null
       ];
-      paint(this.shadowRoot, `<style>${STYLE19}</style>
+      paint(this.shadowRoot, `<style>${STYLE20}</style>
         ${this._head(name, sub, info.on)}
         ${heroHtml(ring, facts)}
         ${info.presets.length ? `<div class="label">Tryb</div><div class="chips">${info.presets.map((p) => `<button data-preset="${escapeHtml(p)}" class="${info.on && p === info.preset ? "on" : ""}">${escapeHtml(modeName(p))}</button>`).join("")}</div>` : ""}
@@ -9338,7 +9437,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-humidif
         info.mode ? { icon: "mdi:tune-variant", name: "Tryb", value: modeName(info.mode) } : null,
         waterV === null ? null : { icon: "mdi:cup-water", name: "Woda", value: `${Math.round(waterV)}%`, warn: waterV < 15 }
       ];
-      paint(this.shadowRoot, `<style>${STYLE19}</style>
+      paint(this.shadowRoot, `<style>${STYLE20}</style>
         ${this._head(name, sub, info.on)}
         ${heroHtml(ring, facts)}
         <div class="temps">
@@ -9527,7 +9626,7 @@ var applianceModule = {
 };
 registerModule("appliance", applianceModule);
 registerModule("dishwasher", applianceModule);
-var STYLE20 = BASE_STYLE + SIBLING_STYLE + HERO_STYLE + `
+var STYLE21 = BASE_STYLE + SIBLING_STYLE + HERO_STYLE + `
   .note { font-size:.75rem; opacity:.6; margin-top:6px; }
   .chips button.on { background: var(--primary-color, #4fa3ff); }
 `;
@@ -9594,7 +9693,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-applian
         switches: i.sib.switches.filter((x) => !i.power || x.id !== i.power.id),
         selects: i.sib.selects.filter((x) => x.id !== i.selectId)
       };
-      paint(this.shadowRoot, `<style>${STYLE20}</style>
+      paint(this.shadowRoot, `<style>${STYLE21}</style>
         <div class="head"><h2>${escapeHtml(name)}<div class="sub">${escapeHtml(i.label)}</div></h2>
           ${i.power ? `<button class="power main ${i.power.on ? "on" : ""}" aria-label="Zasilanie"></button>` : ""}</div>
         ${heroHtml(ring, facts)}
