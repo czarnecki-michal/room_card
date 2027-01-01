@@ -15,7 +15,7 @@ export const BASE_STYLE = `
          background: color-mix(in srgb, var(--primary-text-color, #e6e9ee) 7%, transparent); padding:10px 4px 8px; display:flex; flex-direction:column; align-items:center;
          gap:4px; font-size:.75rem; }
   .btns button:hover, .chips button:hover { background: color-mix(in srgb, var(--primary-text-color, #e6e9ee) 12%, transparent); }
-  .btns button.primary { background: var(--primary-color, #4fa3ff); color:#fff; }
+  .btns button.primary { background: var(--primary-color, #4fa3ff); color:var(--home-on-accent, #fff); }
   .chips { display:flex; flex-wrap:wrap; gap:6px; }
   .chips button { flex-direction:row; min-height:36px; box-sizing:border-box; padding:6px 13px; border-radius:16px; font-size:.8rem; }
   .power { width:48px; height:28px; border-radius:14px; border:0; cursor:pointer; position:relative; flex:none;
@@ -28,5 +28,5 @@ export const BASE_STYLE = `
   input[type=range] { height:40px; }
   .power.on { background: var(--accent, var(--primary-color, #4fa3ff)); }
   .power.on::after { transform: translateX(20px); }
-  .chips button.on { background: var(--accent, var(--primary-color, #4fa3ff)); color:#fff; }
+  .chips button.on { background: var(--accent, var(--primary-color, #4fa3ff)); color:var(--home-on-accent, #fff); }
 `;

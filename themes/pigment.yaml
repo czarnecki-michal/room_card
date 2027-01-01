@@ -1,0 +1,61 @@
+# Motyw „Pigment”: ciemny, matowy. Każdy pokój ma swój kolor, a to, co działa, robi się jasne.
+# Karty „Home” i odtwarzacz rozpoznają go po `home-look` i zmieniają wygląd (Floorplan 0.42.0 lub nowszy).
+#
+# Instalacja:
+#   1. Ten plik do /config/themes/.
+#   2. W configuration.yaml:
+#        frontend:
+#          themes: !include_dir_merge_named themes
+#   3. Restart HA (albo akcja frontend.reload_themes), potem `theme: Pigment` w widokach dashboardu.
+#      Okna Home Assistanta biorą motyw z profilu: Profil → Motyw → „Pigment”.
+# Obrazy tła nie są potrzebne. Krój pisma przychodzi z wtyczką.
+Pigment:
+  home-look: "pigment"
+  ha-card-border-radius: "30px"
+  ha-card-border-width: "0px"
+  ha-dialog-border-radius: "30px"
+  ha-font-family-body: "'Bricolage Grotesque', Roboto, system-ui, sans-serif"
+  # akcent: limonka
+  primary-color: "#cfea7c"
+  accent-color: "#cfea7c"
+  text-primary-color: "#101715"
+  home-accent: "#cfea7c"
+  home-accent-2: "#e3f4ae"
+  home-accent-text: "#cfea7c"
+  home-on-accent: "#101715"
+  home-sun: "#f1f5f2"
+  state-icon-active-color: "#cfea7c"
+  state-light-on-color: "#cfea7c"
+  switch-checked-color: "#cfea7c"
+  mdc-theme-primary: "#cfea7c"
+  mdc-theme-on-primary: "#101715"
+  app-header-selection-bar-color: "#cfea7c"
+  sidebar-selected-icon-color: "#cfea7c"
+  # tło
+  primary-background-color: "#0d1211"
+  secondary-background-color: "#18201e"
+  lovelace-background: "#0d1211"
+  # tekst
+  primary-text-color: "#f1f5f2"
+  secondary-text-color: "#a3afa9"
+  disabled-text-color: "#5f6b66"
+  divider-color: "rgba(241, 245, 242, 0.12)"
+  # karty
+  card-background-color: "#18201e"
+  ha-card-background: "#18201e"
+  ha-card-border-color: "transparent"
+  ha-card-box-shadow: "none"
+  home-tile: "#232d2a"
+  app-header-background-color: "#0d1211"
+  app-header-text-color: "#f1f5f2"
+  sidebar-background-color: "#101715"
+  sidebar-text-color: "#f1f5f2"
+  sidebar-icon-color: "#a3afa9"
+  sidebar-selected-text-color: "#f1f5f2"
+  input-fill-color: "#232d2a"
+  input-ink-color: "#f1f5f2"
+  input-label-ink-color: "#a3afa9"
+  # jest tylko ciemny: HA używa go tak samo przy jasnym ustawieniu systemu
+  modes:
+    dark:
+      primary-background-color: "#0d1211"

@@ -3,6 +3,7 @@ import { BASE, TILE, HomeCard, escapeHtml, clock } from './common.js';
 import { condition } from './weather-card.js';
 import { DEFAULTS, minutesOf, mergeHours, mm, verdict } from './commute.js';
 import { RADAR_STYLE, startRadar } from './radar.js';
+import { COMMUTE_PIGMENT } from '../pigment.js';
 
 const ICON = { go: 'mdi:bike', care: 'mdi:bike', no: 'mdi:bus', unknown: 'mdi:bike' };
 
@@ -39,7 +40,7 @@ const STYLE = BASE + RADAR_STYLE + `
   .ride .r::before { content:''; display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:7px; background:var(--c); }
   @container (max-width: 620px) { .mini { display:none; } }
   @container (min-width: 760px) { .more.map { grid-template-columns:minmax(0,1fr) minmax(0,2fr); } .map .rides { grid-template-columns:minmax(0,1fr); align-content:stretch; } }
-`;
+` + COMMUTE_PIGMENT;
 
 if (typeof HTMLElement !== 'undefined' && !customElements.get('home-commute-card')) {
   class HomeCommuteCard extends HomeCard {

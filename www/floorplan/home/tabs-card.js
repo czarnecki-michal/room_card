@@ -1,5 +1,7 @@
 // Tabs: one card with a switch on top (e.g. which TV) and the chosen card under it. The choice is kept.
 import { escapeHtml } from './common.js';
+import { TABS_PIGMENT } from '../pigment.js';
+import { followLook } from '../look.js';
 
 // The tab shown first: the one kept from last time, else `default`, else the first.
 export function startTab(tabs, kept, def) {
@@ -36,7 +38,7 @@ const STYLE = `
   button.on { color: var(--home-accent-text, var(--primary-color, #7f8fff)); background: color-mix(in srgb, var(--home-accent, var(--primary-color, #7f8fff)) 18%, transparent); }
   ha-icon { --mdc-icon-size:20px; display:inline-flex; }
   .msg { color: var(--secondary-text-color); padding: 16px; text-align:center; }
-`;
+` + TABS_PIGMENT;
 
 if (typeof HTMLElement !== 'undefined' && !customElements.get('home-tabs-card')) {
   class HomeTabsCard extends HTMLElement {
@@ -64,6 +66,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-tabs-card'))
     }
 
     set hass(hass) {
+      followLook(this, hass);
       this._hass = hass;
       for (const c of this._cards) if (c) c.hass = hass;
     }

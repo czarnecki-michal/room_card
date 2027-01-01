@@ -298,7 +298,16 @@ i zrestartuj HA. W widoku dashboardu ustaw `theme: Mgła`. Motyw ma
 wersję jasną i ciemną: HA wybiera ją sam według ustawienia systemu (w profilu
 ustaw tryb „Automatyczny”).
 
-Demo: `demo/home.html` (strona główna), `demo/home.html?all=1` (wszystkie karty).
+**Motyw „Pigment”:** ciemny i matowy. Każdy pokój ma swój kolor (z `color` karty
+pokoju), a to, co działa, robi się jasne. Skopiuj
+[`themes/pigment.yaml`](themes/pigment.yaml) do `/config/themes/`, przeładuj motywy
+(Narzędzia deweloperskie → Akcje → `frontend.reload_themes`) i ustaw w widoku
+`theme: Pigment`. Obrazów tła nie potrzebuje, a krój pisma (Bricolage Grotesque,
+licencja OFL) jest we wtyczce: przy instalacji ręcznej skopiuj też
+`dist/pigment-latin.woff2` i `dist/pigment-latin-ext.woff2`. Własny motyw włączy ten
+sam wygląd kart zmienną `home-look: pigment`.
+
+Demo motywu: `demo/home.html?theme=pigment`. Demo: `demo/home.html` (strona główna), `demo/home.html?all=1` (wszystkie karty).
 
 ## Wskazówki
 

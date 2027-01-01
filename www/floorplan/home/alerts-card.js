@@ -1,6 +1,7 @@
 // "Needs attention" strip: one chip per alert whose condition holds now; the card hides when none do.
 import { BASE, HomeCard, escapeHtml, nameOf, moreInfo, navigate, bindPress } from './common.js';
 import { targetPath } from './dock-card.js';
+import { ALERTS_PIGMENT } from '../pigment.js';
 
 const STYLE = BASE + `
   :host([hidden]) { display:none; }
@@ -16,7 +17,7 @@ const STYLE = BASE + `
   .chip.warn { --c: #e0892b; }
   .chip.bad { --c: #e05555; }
   .chip:focus-visible { outline:2px solid var(--h-accent); outline-offset:2px; }
-`;
+` + ALERTS_PIGMENT;
 
 const NUMERIC = (v) => (v === '' || v == null ? NaN : Number(v));
 

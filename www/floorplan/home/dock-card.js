@@ -1,5 +1,7 @@
 // Dock: a floating bar at the bottom of the screen that switches between the dashboard's main views.
 import { TILE, escapeHtml, navigate } from './common.js';
+import { DOCK_PIGMENT } from '../pigment.js';
+import { followLook } from '../look.js';
 
 // The view an item points at is open when the last part of the address is its path.
 export function activeIndex(items, pathname) {
@@ -86,7 +88,7 @@ const STYLE = `
   .menu button { flex-direction:row; justify-content:flex-start; gap:12px; height:44px; min-width:0; padding:0 14px; border-radius:12px; }
   .menu button span { font-size:14px; font-weight:500; }
   .menu hr { border:0; border-top:1px solid var(--divider-color, rgba(127,127,127,.2)); margin:4px 6px; }
-`;
+` + DOCK_PIGMENT;
 
 if (typeof HTMLElement !== 'undefined' && !customElements.get('home-dock-card')) {
   class HomeDockCard extends HTMLElement {
@@ -107,6 +109,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-dock-card'))
     }
 
     set hass(hass) {
+      followLook(this, hass);
       this._hass = hass;
     }
 
