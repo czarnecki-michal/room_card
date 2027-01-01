@@ -371,9 +371,6 @@ var init_default = __esm({
       },
       tap({ hass, card, conf, stateObj }) {
         if (TOGGLE_DOMAINS.includes(domainOf(conf.entity))) {
-          if (card && card.setOptimistic && stateObj && (stateObj.state === "on" || stateObj.state === "off")) {
-            card.setOptimistic(conf.entity, stateObj.state === "on" ? "off" : "on");
-          }
           hass.callService("homeassistant", "toggle", { entity_id: conf.entity });
         } else {
           card.fireMoreInfo(conf.entity);
@@ -409,7 +406,7 @@ var init_registry = __esm({
 var CARD_VERSION;
 var init_version = __esm({
   "www/floorplan/version.js"() {
-    CARD_VERSION = "0.38.0";
+    CARD_VERSION = "0.39.0";
   }
 });
 
@@ -1241,11 +1238,277 @@ var init_model_loader = __esm({
   }
 });
 
+// www/floorplan/live.js
+function onOff(domain, st, on2) {
+  if (domain === "climate") {
+    if (!on2) return { state: { value: "off", ...SLOW }, ..."hvac_action" in st.attributes ? { hvac_action: { value: "off", with: "state" } } : {} };
+    const modes = (st.attributes.hvac_modes || []).filter((m) => m !== "off");
+    const mode = modes.includes("heat") && !modes.includes("cool") ? "heat" : modes[0];
+    return mode ? { state: { value: mode, ok: (s) => s !== "off", ...SLOW }, ..."hvac_action" in st.attributes ? { hvac_action: { value: "idle", with: "state" } } : {} } : null;
+  }
+  if (domain === "media_player") {
+    const off = (s) => s === "off" || s === "standby";
+    return { state: { value: on2 ? "on" : "off", ok: (s) => off(s) !== on2, ms: 15e3 } };
+  }
+  const out = { state: { value: on2 ? "on" : "off", ...SWITCH } };
+  if (domain === "light" && on2 && typeof st.attributes.brightness !== "number" && lastBrightness.has(st.entity_id)) {
+    out.brightness = { value: lastBrightness.get(st.entity_id), with: "state" };
+  }
+  return out;
+}
+function predict(domain, service, data, st) {
+  const own = st.entity_id.split(".")[0];
+  const isOn = st.state !== "off";
+  if (["turn_on", "turn_off", "toggle"].includes(service) && SWITCHED.includes(own)) {
+    const on2 = service === "toggle" ? !isOn : service === "turn_on";
+    const out = own === "climate" && on2 && isOn ? null : onOff(own, st, on2);
+    if (out && own === "light" && on2) {
+      if (data.brightness_pct != null) out.brightness = { value: Math.round(data.brightness_pct * 2.55), tol: 4, ...QUIET };
+      if (data.color_temp_kelvin != null) out.color_temp_kelvin = { value: data.color_temp_kelvin, tol: 60, ...QUIET };
+      if (data.rgb_color) {
+        out.rgb_color = { value: data.rgb_color, ...QUIET };
+        out.color_mode = { value: "rgb", ok: (m) => m !== "color_temp" && m !== "brightness", ...QUIET };
+      }
+    }
+    return out;
+  }
+  const attr = (field, value, how = QUIET) => value == null ? null : { [field]: { value, ...how } };
+  switch (`${domain}.${service}`) {
+    case "climate.set_temperature":
+      return attr("temperature", data.temperature, { tol: 0.05, ...SLOW });
+    case "climate.set_hvac_mode":
+      return { state: { value: data.hvac_mode, ...SLOW }, ..."hvac_action" in st.attributes ? { hvac_action: { value: data.hvac_mode === "off" ? "off" : "idle", with: "state" } } : {} };
+    case "climate.set_preset_mode":
+      return attr("preset_mode", data.preset_mode, SLOW);
+    case "climate.set_fan_mode":
+      return attr("fan_mode", data.fan_mode, SLOW);
+    case "climate.set_swing_mode":
+      return attr("swing_mode", data.swing_mode, SLOW);
+    case "fan.set_percentage":
+      return { percentage: { value: data.percentage, tol: 5, ...QUIET }, state: { value: data.percentage > 0 ? "on" : "off", ...SWITCH } };
+    case "fan.set_preset_mode":
+      return { ...attr("preset_mode", data.preset_mode), state: { value: "on", ...SWITCH } };
+    case "fan.oscillate":
+      return attr("oscillating", data.oscillating);
+    case "humidifier.set_humidity":
+      return attr("humidity", data.humidity, { tol: 0.5, ...SWITCH });
+    case "humidifier.set_mode":
+      return attr("mode", data.mode);
+    case "select.select_option":
+      return attr("state", data.option, { ms: 1e4 });
+    case "vacuum.start":
+      return { state: { value: "cleaning", ...SLOW } };
+    case "vacuum.pause":
+      return { state: { value: "paused", ok: (s) => s !== "cleaning", ...SLOW } };
+    case "vacuum.stop":
+      return ["cleaning", "returning", "paused"].includes(st.state) ? { state: { value: "idle", ok: (s) => s !== "cleaning", ...SLOW } } : null;
+    case "vacuum.return_to_base":
+      return st.state === "docked" ? null : { state: { value: "returning", ok: (s) => s === "returning" || s === "docked", ...SLOW } };
+    case "vacuum.send_command":
+      return data.command === "app_segment_clean" ? { state: { value: "cleaning", ...SLOW } } : null;
+    case "vacuum.set_fan_speed":
+      return attr("fan_speed", data.fan_speed, SLOW);
+    case "media_player.media_play":
+      return { state: { value: "playing", ...QUIET } };
+    case "media_player.media_pause":
+      return pause(st);
+    case "media_player.media_play_pause":
+      return st.state === "playing" ? pause(st) : { state: { value: "playing", ...QUIET } };
+    case "media_player.volume_set":
+      return attr("volume_level", data.volume_level, { tol: 0.015, ...QUIET });
+    case "media_player.volume_mute":
+      return attr("is_volume_muted", data.is_volume_muted);
+    case "media_player.shuffle_set":
+      return attr("shuffle", data.shuffle);
+    case "media_player.repeat_set":
+      return attr("repeat", data.repeat);
+    default:
+      return null;
+  }
+}
+function pause(st) {
+  const a = st.attributes;
+  const out = { state: { value: "paused", ok: (s) => s !== "playing", ...QUIET } };
+  const at = Date.parse(a.media_position_updated_at);
+  if (st.state === "playing" && typeof a.media_position === "number" && Number.isFinite(at)) {
+    out.media_position = { value: a.media_position + Math.max(0, (Date.now() - at) / 1e3), with: "state" };
+    out.media_position_updated_at = { value: (/* @__PURE__ */ new Date()).toISOString(), with: "state" };
+  }
+  return out;
+}
+function matches(e, real) {
+  const v = read(real, e.field);
+  if (e.ok) return e.ok(v);
+  if (Array.isArray(e.value)) return JSON.stringify(v) === JSON.stringify(e.value);
+  if (e.tol != null) return typeof v === "number" && Math.abs(v - e.value) <= e.tol;
+  return v === e.value;
+}
+function put(real, fields, sent, card) {
+  const id = real.entity_id;
+  const mine = expected.get(id) || /* @__PURE__ */ new Map();
+  const made = [];
+  for (const [field, f] of Object.entries(fields)) {
+    const prior = mine.get(field);
+    const again = !!(prior && prior.sent);
+    const e = { ...f, field, sent: sent || again, again, base: prior ? prior.base : real, card, until: Date.now() + (f.ms || 0) };
+    if (!e.with && !again && matches(e, real)) {
+      mine.delete(field);
+      continue;
+    }
+    mine.set(field, e);
+    made.push(e);
+  }
+  if (mine.size) expected.set(id, mine);
+  else expected.delete(id);
+  refresh();
+  return made;
+}
+function settle(id, real, now = Date.now()) {
+  const mine = expected.get(id);
+  if (!mine) return;
+  let changed = false;
+  for (const [field, e] of mine) {
+    if (e.with) continue;
+    const ok = !gone(real) && matches(e, real);
+    if (!(gone(real) || ok && (!e.again || real !== e.base) || now >= e.until)) continue;
+    mine.delete(field);
+    changed = true;
+    if (!ok && !gone(real) && e.tell) tell(e.card, `${real.attributes.friendly_name || id}: urz\u0105dzenie nie potwierdzi\u0142o zmiany`);
+  }
+  for (const [field, e] of mine) if (e.with && !mine.has(e.with)) {
+    mine.delete(field);
+    changed = true;
+  }
+  if (!mine.size) expected.delete(id);
+  if (changed) refresh();
+}
+function tell(card, message) {
+  if (card && card.isConnected) card.dispatchEvent(new CustomEvent("hass-notification", { detail: { message }, bubbles: true, composed: true }));
+}
+function waiting(id, field) {
+  const mine = expected.get(id);
+  if (!mine) return false;
+  return field ? mine.has(field) : [...mine.values()].some((e) => e.tell);
+}
+function patched(id, real) {
+  const mine = expected.get(id);
+  if (!mine) return real;
+  const c = shown.get(id);
+  if (c && c.real === real && c.version === version) return c.obj;
+  const obj = { ...real, attributes: { ...real.attributes } };
+  for (const e of mine.values()) {
+    if (e.field === "state") obj.state = e.value;
+    else obj.attributes[e.field] = e.value;
+  }
+  shown.set(id, { real, version, obj });
+  return obj;
+}
+function live(hass, card) {
+  const raw = raws.get(hass) || hass;
+  if (!raw || !raw.states) return hass;
+  if (card) cards.add(card);
+  if (raw === hass) latest = raw;
+  for (const id of [...expected.keys()]) settle(id, latest.states[id]);
+  const out = Object.create(raw);
+  let states = raw.states;
+  if (expected.size) {
+    states = { ...raw.states };
+    for (const id of expected.keys()) if (states[id]) states[id] = patched(id, states[id]);
+  }
+  out.states = states;
+  out.callService = (domain, service, data = {}, target, ...rest) => {
+    const made = [];
+    for (const id of [].concat(target && target.entity_id || data && data.entity_id || [])) {
+      const real = latest.states[id];
+      if (gone(real)) continue;
+      const before = patched(id, real);
+      if (before.state === "on" && typeof before.attributes.brightness === "number") lastBrightness.set(id, before.attributes.brightness);
+      const fields = predict(domain, service, data || {}, before);
+      if (fields) made.push([id, put(real, fields, true, card)]);
+    }
+    const undo = () => {
+      for (const [id, list] of made) {
+        const mine = expected.get(id);
+        for (const e of list) if (mine && mine.get(e.field) === e) mine.delete(e.field);
+        if (mine && !mine.size) expected.delete(id);
+      }
+      if (made.length) refresh();
+    };
+    let p;
+    try {
+      p = latest.callService(domain, service, data, target, ...rest);
+    } catch (err) {
+      undo();
+      throw err;
+    }
+    if (made.length) Promise.resolve(p).catch(undo);
+    return p;
+  };
+  raws.set(out, raw);
+  return out;
+}
+function setSoon(hass, card, entity, field, value, send, ms = 600) {
+  const real = (latest || hass).states[entity];
+  if (gone(real)) return;
+  put(real, { [field]: { value, tol: 0.05, ...SLOW } }, false, card);
+  const key = `${entity}|${field}`;
+  clearTimeout(sends.get(key));
+  sends.set(key, setTimeout(() => {
+    sends.delete(key);
+    send(value);
+  }, ms));
+}
+function overdue() {
+  if (![...cards].some((c) => c.isConnected)) expected.clear();
+  refresh();
+}
+function refresh() {
+  version += 1;
+  clearTimeout(timer);
+  const next = Math.min(...[...expected.values()].flatMap((m) => [...m.values()].filter((e) => !e.with).map((e) => e.until)));
+  if (Number.isFinite(next)) timer = setTimeout(overdue, Math.max(50, next - Date.now() + 20));
+  if (notifying) return;
+  notifying = true;
+  queueMicrotask(() => {
+    notifying = false;
+    for (const card of [...cards]) {
+      if (card.isConnected) card.hass = latest;
+      else cards.delete(card);
+    }
+  });
+}
+var expected, cards, latest, raws, shown, lastBrightness, version, notifying, timer, QUIET, SWITCH, SLOW, gone, read, SWITCHED, sends;
+var init_live = __esm({
+  "www/floorplan/live.js"() {
+    expected = /* @__PURE__ */ new Map();
+    cards = /* @__PURE__ */ new Set();
+    latest = null;
+    raws = /* @__PURE__ */ new WeakMap();
+    shown = /* @__PURE__ */ new Map();
+    lastBrightness = /* @__PURE__ */ new Map();
+    version = 0;
+    notifying = false;
+    timer = null;
+    QUIET = { ms: 5e3 };
+    SWITCH = { ms: 1e4, tell: true };
+    SLOW = { ms: 3e4, tell: true };
+    gone = (st) => !st || st.state === "unavailable";
+    read = (st, field) => field === "state" ? st.state : st.attributes[field];
+    SWITCHED = ["light", "switch", "fan", "humidifier", "input_boolean", "climate", "media_player"];
+    sends = /* @__PURE__ */ new Map();
+  }
+});
+
 // www/floorplan/modules/popup-style.js
 var BASE_STYLE;
 var init_popup_style = __esm({
   "www/floorplan/modules/popup-style.js"() {
     BASE_STYLE = `
+  button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  /* Sent, the device has not confirmed yet. */
+  .wait { animation: wait 1.1s ease-in-out .5s infinite alternate; }
+  @keyframes wait { to { opacity:.45; } }
+  @media (prefers-reduced-motion: reduce) { .wait { animation:none; } }
   :host { display:block; color: var(--primary-text-color, #e6e9ee); }
   .head { display:flex; align-items:center; gap:10px; margin-right:36px; }
   .head h2 { flex:1; margin:0; font-size:1rem; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -1267,6 +1530,44 @@ var init_popup_style = __esm({
   .power.on::after { transform: translateX(20px); }
   .chips button.on { background: var(--accent, var(--primary-color, #4fa3ff)); color:#fff; }
 `;
+  }
+});
+
+// www/floorplan/paint.js
+function paint(root, html) {
+  const t = document.createElement("template");
+  t.innerHTML = html;
+  sync(root, t.content);
+}
+function on(el, type, fn) {
+  el[`on${type}`] = fn;
+}
+function sync(old, next) {
+  const want = [...next.childNodes];
+  const have = [...old.childNodes].filter((n3) => !(n3.dataset && "card" in n3.dataset));
+  want.forEach((n3, i) => {
+    const o = have[i];
+    if (!o) old.insertBefore(n3, have.length ? have[have.length - 1].nextSibling : old.firstChild) && have.push(n3);
+    else if (o.nodeType !== n3.nodeType || o.nodeName !== n3.nodeName) {
+      o.replaceWith(n3);
+      have[i] = n3;
+    } else if (n3.nodeType !== 1) {
+      if (o.data !== n3.data) o.data = n3.data;
+    } else same(o, n3);
+  });
+  have.slice(want.length).forEach((o) => o.remove());
+}
+function same(o, n3) {
+  const custom = o.localName.includes("-");
+  for (const a of [...o.attributes]) if (!n3.hasAttribute(a.name) && !(custom && a.name === "style")) o.removeAttribute(a.name);
+  for (const a of n3.attributes) if (o.getAttribute(a.name) !== a.value) o.setAttribute(a.name, a.value);
+  o.onclick = null;
+  if (o.localName === "input" && n3.hasAttribute("value")) o.value = n3.getAttribute("value");
+  if (custom && !n3.childNodes.length) return;
+  sync(o, n3);
+}
+var init_paint = __esm({
+  "www/floorplan/paint.js"() {
   }
 });
 
@@ -1442,13 +1743,14 @@ function siblingsHtml(sib, { skipSensors = [] } = {}) {
   return parts.join("");
 }
 function bindSiblings(root, call) {
-  root.querySelectorAll("button[data-switch]").forEach((b) => b.addEventListener("click", () => call("switch", b.classList.contains("on") ? "turn_off" : "turn_on", { entity_id: b.dataset.switch })));
-  root.querySelectorAll("button[data-select]").forEach((b) => b.addEventListener("click", () => call("select", "select_option", { entity_id: b.dataset.select, option: b.dataset.option })));
+  root.querySelectorAll("button[data-switch]").forEach((b) => on(b, "click", () => call("switch", b.classList.contains("on") ? "turn_off" : "turn_on", { entity_id: b.dataset.switch })));
+  root.querySelectorAll("button[data-select]").forEach((b) => on(b, "click", () => call("select", "select_option", { entity_id: b.dataset.select, option: b.dataset.option })));
 }
 var SENSOR_ICONS, OPTION_NAMES, optionName, findSensor, fmtValue, SIBLING_STYLE;
 var init_device = __esm({
   "www/floorplan/modules/device.js"() {
     init_plan_render();
+    init_paint();
     SENSOR_ICONS = {
       pm25: "mdi:blur",
       pm10: "mdi:blur-linear",
@@ -1518,10 +1820,10 @@ function vacuumRooms(planRooms, conf, segments = []) {
   const rest = segments.filter((x) => !seen.has(x.segment) && seen.add(x.segment));
   const match = /* @__PURE__ */ new Map();
   const passes = [(a, b) => a === b, (a, b) => a.startsWith(b + " ") || b.startsWith(a + " ")];
-  for (const same of passes) {
+  for (const same2 of passes) {
     for (const x of rest) {
       if (match.has(x.segment)) continue;
-      const room = planRooms.find((r) => !taken.has(r.id) && r.name && same(normName(r.name), normName(x.name)));
+      const room = planRooms.find((r) => !taken.has(r.id) && r.name && same2(normName(r.name), normName(x.name)));
       if (room) {
         taken.add(room.id);
         match.set(x.segment, room);
@@ -1541,9 +1843,9 @@ function segmentCleanCall(entity, segments, repeat = 1) {
   return ["vacuum", "send_command", { entity_id: entity, command: "app_segment_clean", params: [params] }];
 }
 async function fetchSegments(hass, entity, timeoutMs = 1e4) {
-  let timer;
+  let timer2;
   const timeout = new Promise((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`brak odpowiedzi po ${Math.round(timeoutMs / 1e3)} s`)), timeoutMs);
+    timer2 = setTimeout(() => reject(new Error(`brak odpowiedzi po ${Math.round(timeoutMs / 1e3)} s`)), timeoutMs);
   });
   let res;
   try {
@@ -1555,7 +1857,7 @@ async function fetchSegments(hass, entity, timeoutMs = 1e4) {
       return_response: true
     }), timeout]);
   } finally {
-    clearTimeout(timer);
+    clearTimeout(timer2);
   }
   return parseMaps(res && res.response, entity);
 }
@@ -1564,6 +1866,8 @@ var init_vacuum = __esm({
   "www/floorplan/modules/vacuum.js"() {
     init_registry();
     init_plan_render();
+    init_paint();
+    init_live();
     init_popup_style();
     init_hero();
     init_device();
@@ -1699,7 +2003,8 @@ var init_vacuum = __esm({
         _render() {
           const st = this._hass.states[this.conf.entity];
           const info = vacuumInfo(st);
-          const key = JSON.stringify(info);
+          const wait = waiting(this.conf.entity, "state");
+          const key = JSON.stringify([info, wait]);
           if (key === this._key) return;
           const rooms = this._rooms();
           if (this.card && this.card.highlightRooms) {
@@ -1729,8 +2034,8 @@ var init_vacuum = __esm({
             area ? { icon: "mdi:texture-box", name: "Powierzchnia", value: fmt3(area) } : null,
             time ? { icon: "mdi:timer-outline", name: "Czas", value: fmt3(time) } : null
           ];
-          this.shadowRoot.innerHTML = `<style>${STYLE5}</style>
-        <div class="head"><h2>${escapeHtml(name)}<div class="sub status">${escapeHtml(info.status)}</div></h2></div>
+          paint(this.shadowRoot, `<style>${STYLE5}</style>
+        <div class="head"><h2>${escapeHtml(name)}<div class="sub status">${escapeHtml(info.status)}${wait ? " \xB7 wys\u0142ano\u2026" : ""}</div></h2></div>
         ${heroHtml(ring, facts)}
         <div class="label">Sterowanie</div>
         <div class="btns">
@@ -1740,17 +2045,17 @@ var init_vacuum = __esm({
           ${b("locate", "mdi:map-marker-radius", "Zlokalizuj")}
         </div>
         ${info.fanSpeeds.length ? `<div class="label">Moc ssania</div><div class="chips">${info.fanSpeeds.map((f) => `<button data-fan="${escapeHtml(f)}" class="${f === info.fanSpeed ? "on" : ""}">${escapeHtml(fanSpeedName(f))}</button>`).join("")}</div>` : ""}
-        ${this._roomsHtml()}`;
-          this.shadowRoot.querySelectorAll("button[data-svc]").forEach((btn) => btn.addEventListener("click", () => this._call(btn.dataset.svc)));
-          this.shadowRoot.querySelectorAll("button[data-seg]").forEach((btn) => btn.addEventListener("click", () => this._toggle(Number(btn.dataset.seg))));
+        ${this._roomsHtml()}`);
+          this.shadowRoot.querySelectorAll("button[data-svc]").forEach((btn) => on(btn, "click", () => this._call(btn.dataset.svc)));
+          this.shadowRoot.querySelectorAll("button[data-seg]").forEach((btn) => on(btn, "click", () => this._toggle(Number(btn.dataset.seg))));
           const rep = this.shadowRoot.querySelector(".rep");
-          if (rep) rep.addEventListener("click", () => {
+          if (rep) on(rep, "click", () => {
             this._repeat = this._repeat > 1 ? 1 : 2;
             this._key = null;
             this._render();
           });
           const go = this.shadowRoot.querySelector(".go");
-          if (go) go.addEventListener("click", () => {
+          if (go) on(go, "click", () => {
             const segs = rooms.filter((r) => this._sel.has(r.segment)).map((r) => r.segment);
             const [d, svc, data] = segmentCleanCall(this.conf.entity, segs, this._repeat);
             Promise.resolve(this._hass.callService(d, svc, data)).catch((err) => console.warn("floorplan-card: segment clean failed", err));
@@ -1758,7 +2063,7 @@ var init_vacuum = __esm({
             this._key = null;
             this._render();
           });
-          this.shadowRoot.querySelectorAll("button[data-fan]").forEach((btn) => btn.addEventListener("click", () => this._call("set_fan_speed", { fan_speed: btn.dataset.fan })));
+          this.shadowRoot.querySelectorAll("button[data-fan]").forEach((btn) => on(btn, "click", () => this._call("set_fan_speed", { fan_speed: btn.dataset.fan })));
         }
       }
       customElements.define("floorplan-vacuum-popup", FloorplanVacuumPopup);
@@ -2008,10 +2313,10 @@ function removeObject(config, index) {
   else delete next.objects;
   return next;
 }
-function setFlag(config, key, on, defaultOn) {
+function setFlag(config, key, on2, defaultOn) {
   const next = clone(config);
-  if (on === defaultOn) delete next[key];
-  else next[key] = on;
+  if (on2 === defaultOn) delete next[key];
+  else next[key] = on2;
   return next;
 }
 function plural2(n3, [one, few, many]) {
@@ -2479,13 +2784,13 @@ var init_floorplan_card_editor = __esm({
             const d = Number(o.depth) || 40;
             box.style.width = `${w / vb.w * 100}%`;
             box.style.height = `${d / vb.h * 100}%`;
-            const put = (x, y) => {
+            const put2 = (x, y) => {
               const { left, top } = toPercent(vb, x, y);
               box.style.left = `${left}%`;
               box.style.top = `${top}%`;
               box.style.transform = `translate(-50%,-50%) rotate(${Number(o.angle) || 0}deg)`;
             };
-            put(o.x, o.y);
+            put2(o.x, o.y);
             let at = null;
             const toPlan = (e) => {
               const pt = svg.createSVGPoint();
@@ -2512,7 +2817,7 @@ var init_floorplan_card_editor = __esm({
               const p = toPlan(e);
               at.x = p.x + at.dx;
               at.y = p.y + at.dy;
-              put(at.x, at.y);
+              put2(at.x, at.y);
             });
             const end = () => {
               if (!at) return;
@@ -2523,7 +2828,7 @@ var init_floorplan_card_editor = __esm({
               setTimeout(() => {
                 this._fire(moveObject(this._config, i, x, y, plan.bounds), false);
                 o = this._config.objects[i];
-                put(o.x, o.y);
+                put2(o.x, o.y);
               }, 0);
             };
             box.addEventListener("pointerup", end);
@@ -2618,9 +2923,9 @@ var init_floorplan_card_editor = __esm({
             if (input) input.focus();
           }
         }
-        _highlightObj(i, on) {
+        _highlightObj(i, on2) {
           const box = this.shadowRoot.querySelector(`.drag-obj[data-i="${i}"]`);
-          if (box) box.classList.toggle("hl", on);
+          if (box) box.classList.toggle("hl", on2);
         }
         // A tapped icon on the preview: open the devices section, scroll to the device and flash it.
         _showEntity(i) {
@@ -2640,9 +2945,9 @@ var init_floorplan_card_editor = __esm({
             this._highlight(i, false);
           }, 1600);
         }
-        _highlight(i, on) {
+        _highlight(i, on2) {
           const badge = this.shadowRoot.querySelector(`.drag-badge[data-i="${i}"]`);
-          if (badge) badge.classList.toggle("hl", on);
+          if (badge) badge.classList.toggle("hl", on2);
         }
         // Recompresses a .sh3d in the browser and downloads the smaller copy (same name), ready to upload.
         async _shrink(file) {
@@ -2825,6 +3130,50 @@ function sunSteps(d) {
   const step = (v, n3) => typeof v === "number" ? Math.round(v / n3) * n3 : v;
   const up = typeof d.elevation !== "number" || d.elevation > 0;
   return { level: Math.round(step(d.level, 0.05) * 100) / 100, azimuth: up ? step(d.azimuth, 3) : null, elevation: up && typeof d.elevation === "number" ? Math.max(1, step(d.elevation, 3)) : up ? d.elevation : -1 };
+}
+
+// www/floorplan/floorplan-card.js
+init_live();
+
+// www/floorplan/press.js
+var OURS = /^(home-|floorplan-|media-hub-)/;
+var PRESSABLE = 'button, [role="button"], [role="tab"], a, .badge, .chip, .tile, .clim';
+function pressTarget(path) {
+  let found = null;
+  for (const n3 of path) {
+    if (!n3 || !n3.matches) continue;
+    if (!found) {
+      if (n3.matches("input, .bar, .twin-canvas")) return null;
+      if (n3.matches(PRESSABLE) && !n3.disabled) found = n3;
+    }
+    if (found && (OURS.test(n3.localName) || n3.classList.contains("fp-popup-host"))) return found;
+  }
+  return null;
+}
+if (typeof document !== "undefined" && !window.__homePress) {
+  window.__homePress = true;
+  let held = null;
+  const still = () => window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const release = () => {
+    if (!held) return;
+    const { el, from, down } = held;
+    held = null;
+    down.cancel();
+    el.animate([from, { scale: 1, opacity: getComputedStyle(el).opacity }], { duration: 220, easing: "cubic-bezier(.2,.8,.3,1)" });
+  };
+  document.addEventListener("pointerdown", (e) => {
+    release();
+    const el = pressTarget(e.composedPath());
+    if (!el || !el.animate) return;
+    const big = el.offsetWidth > 90;
+    const from = { scale: still() ? 1 : big ? 0.96 : 0.88, opacity: Number(getComputedStyle(el).opacity) * 0.7 };
+    held = { el, from, down: el.animate([from, from], { duration: 6e4, fill: "forwards" }) };
+  }, { capture: true, passive: true });
+  for (const t of ["pointerup", "pointercancel"]) document.addEventListener(t, release, { capture: true, passive: true });
+  document.addEventListener("click", (e) => {
+    if (!e.isTrusted || !pressTarget(e.composedPath())) return;
+    window.dispatchEvent(new CustomEvent("haptic", { detail: "light", bubbles: true, composed: true }));
+  }, true);
 }
 
 // www/floorplan/image-url.js
@@ -3391,6 +3740,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-speaker
 }
 
 // www/floorplan/media-card.js
+init_live();
 init_plan_render();
 var F = {
   PAUSE: 1,
@@ -3940,7 +4290,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
     }
     set hass(hass) {
       const first = !this._hass;
-      this._hass = hass;
+      this._hass = live(hass, this);
       if (!this._config) return;
       if (!this.shadowRoot.firstChild) this._render();
       else this._update();
@@ -4147,7 +4497,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
       this._update();
     }
     _bindRange(input, commit, label) {
-      const paint = () => {
+      const paint2 = () => {
         input.style.setProperty("--v", `${input.value * 100}%`);
         if (label) label.textContent = `${Math.round(input.value * 100)}%`;
       };
@@ -4156,7 +4506,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
         this._dragging = input;
       });
       input.addEventListener("click", (e) => e.stopPropagation());
-      input.addEventListener("input", paint);
+      input.addEventListener("input", paint2);
       input.addEventListener("change", () => {
         this._dragging = null;
         commit(Number(input.value));
@@ -4221,8 +4571,8 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
         $(".bg").style.cssText = np.picture ? bgCss(np.picture) : "display:none";
         this.toggleAttribute("data-noart", !np.picture);
       }
-      const live = np.active && !mediaProgress(lead).duration;
-      art.querySelector("ha-icon").setAttribute("icon", live ? "mdi:radio" : np.active ? "mdi:music-note" : "mdi:music-note-eighth");
+      const live2 = np.active && !mediaProgress(lead).duration;
+      art.querySelector("ha-icon").setAttribute("icon", live2 ? "mdi:radio" : np.active ? "mdi:music-note" : "mdi:music-note-eighth");
       const members = (self && self.attributes.group_members || []).filter((m) => this._hass.states[m]);
       $(".sn").textContent = speakerName(this._hass, this._speakers, entity);
       $(".count").textContent = members.length > 1 ? `+${members.length - 1}` : "";
@@ -4493,11 +4843,11 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
     _markActive() {
       const idx = activeStationIndex(this._stations, this._hass.states[this._target]);
       this.shadowRoot.querySelectorAll(".station").forEach((b) => {
-        const on = Number(b.dataset.station) === idx;
-        b.classList.toggle("on", on);
-        if (on) b.classList.remove("starting");
+        const on2 = Number(b.dataset.station) === idx;
+        b.classList.toggle("on", on2);
+        if (on2) b.classList.remove("starting");
         const icon = b.querySelector(".badge ha-icon");
-        if (icon) icon.setAttribute("icon", on && nowPlayingInfo(this._hass.states[this._target]).playing ? "mdi:equalizer" : "mdi:play");
+        if (icon) icon.setAttribute("icon", on2 && nowPlayingInfo(this._hass.states[this._target]).playing ? "mdi:equalizer" : "mdi:play");
       });
     }
     // Music off. Music Assistant's stop keeps the queue, so the track stays there as if paused:
@@ -4645,6 +4995,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
 
 // www/floorplan/home/common.js
 init_plan_render();
+init_live();
 var TILE = `
   background: var(--ha-card-background, var(--card-background-color, #fff));
   border: var(--ha-card-border-width, 1px) solid var(--ha-card-border-color, var(--divider-color, rgba(0,0,0,.06)));
@@ -4653,13 +5004,17 @@ var TILE = `
   -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
 `;
 var BASE = `
-  :host { display:block; min-width:0; font-size: var(--home-font-size, 17px); --h-accent: var(--home-accent, var(--primary-color, #5b6cf0)); --h-accent-2: var(--home-accent-2, #8a9bff); --h-accent-text: var(--home-accent-text, #3a4bc4);
+  :host { display:block; min-width:0; font-size: var(--home-font-size, 17px); --h-accent: var(--home-accent, var(--primary-color, #5b6cf0)); --h-accent-2: var(--home-accent-2, #8a9bff); --h-on-accent: var(--home-on-accent, var(--card-background-color, #fff)); --h-accent-text: var(--home-accent-text, #3a4bc4);
           --h-text: var(--primary-text-color, #2b2420); 
           /* small texts: the theme's secondary colour pulled towards the main one, readable on the tinted tiles too */
           --h-muted: color-mix(in srgb, var(--secondary-text-color, #8a7f76) 70%, var(--primary-text-color, #2b2420));
           --h-warn-text: color-mix(in srgb, #d98a2b 55%, var(--primary-text-color, #2b2420)); --h-bad-text: color-mix(in srgb, #e05555 70%, var(--primary-text-color, #2b2420));
           color: var(--h-text); }
   button { font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer; }
+  button, [role="button"] { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  /* Sent, the device has not confirmed yet. */
+  .wait { animation: wait 1.1s ease-in-out .5s infinite alternate; }
+  @keyframes wait { to { opacity:.45; } }
   ha-icon { display:inline-flex; --mdc-icon-size:20px; }
   .muted { color: var(--h-muted); }
   /* Round icons are quiet by default; only what is on gets the warm accent. */
@@ -4808,17 +5163,17 @@ function navigate(path) {
   window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
 }
 function bindPress(el, onTap, onHold) {
-  let timer = null;
+  let timer2 = null;
   let held = false;
   el.addEventListener("pointerdown", (e) => {
     if (e.button) return;
     held = false;
-    timer = setTimeout(() => {
+    timer2 = setTimeout(() => {
       held = true;
       onHold && onHold();
     }, 500);
   });
-  const cancel = () => clearTimeout(timer);
+  const cancel = () => clearTimeout(timer2);
   el.addEventListener("pointerup", cancel);
   el.addEventListener("pointerleave", cancel);
   el.addEventListener("pointercancel", cancel);
@@ -4851,10 +5206,10 @@ var HomeCard = class extends (typeof HTMLElement !== "undefined" ? HTMLElement :
   }
   set hass(hass) {
     const old = this._hass;
-    this._hass = hass;
+    this._hass = live(hass, this);
     if (!this._config) return;
     if (!this.shadowRoot.firstChild) this.render();
-    else if (!old || this.changed(old, hass)) this.update();
+    else if (!old || this.changed(old, this._hass)) this.update();
   }
   get hass() {
     return this._hass;
@@ -4881,15 +5236,15 @@ function lightsOnList(hass, lights) {
 }
 function chipFor(hass, conf, now = Date.now()) {
   if (conf.type === "lights") {
-    const on = lightsOnList(hass, conf.entities);
-    if (!on.length) return [];
+    const on2 = lightsOnList(hass, conf.entities);
+    if (!on2.length) return [];
     return [{
       key: "lights",
       icon: conf.icon || "mdi:lightbulb-on",
       on: true,
-      title: `${on.length} ${plural(on.length, ...LIGHT_WORDS)}`,
-      sub: on.slice(0, 2).map((id2) => nameOf(hass, id2)).join(", ") + (on.length > 2 ? ` +${on.length - 2}` : ""),
-      action: { icon: "mdi:power", title: "Zga\u015B wszystkie", calls: [["light", "turn_off", {}, { entity_id: on }]] }
+      title: `${on2.length} ${plural(on2.length, ...LIGHT_WORDS)}`,
+      sub: on2.slice(0, 2).map((id2) => nameOf(hass, id2)).join(", ") + (on2.length > 2 ? ` +${on2.length - 2}` : ""),
+      action: { icon: "mdi:power", title: "Zga\u015B wszystkie", calls: [["light", "turn_off", {}, { entity_id: on2 }]] }
     }];
   }
   if (conf.type === "media") {
@@ -5015,8 +5370,8 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-header-card"
       const user = c.name || (hass.user && hass.user.name ? hass.user.name.split(" ")[0] : "");
       $("h1").textContent = `${greeting(now.getHours())}${user ? `, ${user}` : ""}.`;
       const lightConf = (c.chips || DEFAULT_CHIPS).find((x) => x.type === "lights");
-      const on = lightsOnList(hass, lightConf && lightConf.entities || c.lights);
-      $(".summary").textContent = c.summary || (on.length ? `${on.length} ${plural(on.length, ...LIGHT_WORDS)}` : "Wszystkie \u015Bwiat\u0142a zgaszone");
+      const on2 = lightsOnList(hass, lightConf && lightConf.entities || c.lights);
+      $(".summary").textContent = c.summary || (on2.length ? `${on2.length} ${plural(on2.length, ...LIGHT_WORDS)}` : "Wszystkie \u015Bwiat\u0142a zgaszone");
       $(".clock").textContent = c.clock === false ? "" : clock(now);
       const chips = (c.chips || DEFAULT_CHIPS).flatMap((conf) => chipFor(hass, typeof conf === "string" ? { entity: conf } : conf, now.getTime()));
       const key = JSON.stringify(chips);
@@ -5272,9 +5627,9 @@ function humidityNote(hass, room) {
 }
 function roomInfo(hass, room) {
   const lights = ids(room.lights).filter((id) => hass.states[id]);
-  const on = lights.filter((id) => hass.states[id].state === "on");
+  const on2 = lights.filter((id) => hass.states[id].state === "on");
   const parts = [];
-  if (on.length) parts.push(`${on.length} ${plural(on.length, "\u015Bwiat\u0142o", "\u015Bwiat\u0142a", "\u015Bwiate\u0142")}`);
+  if (on2.length) parts.push(`${on2.length} ${plural(on2.length, "\u015Bwiat\u0142o", "\u015Bwiat\u0142a", "\u015Bwiate\u0142")}`);
   for (const id of ids(room.media)) {
     const st = hass.states[id];
     if (st && st.state === "playing") parts.push(`${nameOf(hass, id)} gra`);
@@ -5301,7 +5656,7 @@ function roomInfo(hass, room) {
   const hum = num3(hass, room.humidity, 0);
   return {
     lights,
-    on,
+    on: on2,
     vacuum,
     active: parts.length > 0,
     summary: parts.length ? parts.join(" \xB7 ") : lights.length ? "Cisza, \u015Bwiat\u0142a zgaszone" : "Cisza",
@@ -5466,16 +5821,16 @@ var ICONS = { light: "mdi:lightbulb", switch: "mdi:power-socket-eu", fan: "mdi:f
 function lightTile(hass, conf) {
   const id = typeof conf === "string" ? conf : conf.entity;
   const st = hass.states[id];
-  const on = !!st && st.state === "on";
+  const on2 = !!st && st.state === "on";
   const dim = domainOf2(id) === "light" && dimmable(st);
   return {
     entity: id,
     name: nameOf(hass, conf),
     icon: typeof conf === "object" && conf.icon || st && st.attributes.icon || ICONS[domainOf2(id)] || "mdi:lightbulb",
-    on,
+    on: on2,
     unavailable: !st || st.state === "unavailable",
     dim,
-    pct: domainOf2(id) === "light" ? brightnessPct(st) : on ? 100 : 0,
+    pct: domainOf2(id) === "light" ? brightnessPct(st) : on2 ? 100 : 0,
     color: lightColor(st),
     sub: typeof conf === "object" && conf.subtitle || ""
   };
@@ -5486,18 +5841,17 @@ var STYLE7 = BASE + `
   .head span { font-size:.78em; color: var(--h-muted); }
   .grid { display:grid; grid-template-columns: repeat(auto-fill, minmax(var(--tile-min, 150px), 1fr)); gap: 12px; }
   .tile { ${TILE} position:relative; overflow:hidden; padding:14px; min-height:112px; display:flex; flex-direction:column; cursor:pointer;
-          user-select:none; -webkit-user-select:none; transition: transform .12s, box-shadow .2s; touch-action: manipulation; }
-  .tile:active { transform: scale(.98); }
+          user-select:none; -webkit-user-select:none; transition: background-color .2s; touch-action: manipulation; }
   .tile::before { content:''; position:absolute; inset:0; opacity:0; transition: opacity .25s; pointer-events:none;
-          background: linear-gradient(150deg, color-mix(in srgb, var(--lc) 9%, transparent), transparent 65%); }
+          background: linear-gradient(150deg, color-mix(in srgb, var(--lc) 20%, transparent), color-mix(in srgb, var(--lc) 9%, transparent)); }
   .tile.on::before { opacity:1; }
   .tile > * { position:relative; }
   .top { display:flex; align-items:flex-start; justify-content:space-between; }
   .ic { width:36px; height:36px; border-radius:50%; display:flex; align-items:center; justify-content:center;
         background: rgba(127,127,127,.12); color: var(--h-muted); transition: all .2s; }
   .ic ha-icon { --mdc-icon-size:19px; }
-  /* on: a soft tint, no glow */
-  .tile.on .ic { background: color-mix(in srgb, var(--lc) 22%, transparent); color: var(--lc); }
+  /* on: a full icon and a tinted tile, no glow */
+  .tile.on .ic { background: var(--lc); color: var(--h-on-accent); }
   .pct { font-size:.74em; font-weight:600; color: var(--h-muted); font-variant-numeric: tabular-nums; }
   .tile.on .pct { color: var(--h-text); }
   .name { margin-top:10px; font-size:.88em; font-weight:600; line-height:1.2; }
@@ -5542,21 +5896,14 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-lights-card"
       this.shadowRoot.innerHTML = `<style>${STYLE7}</style>
         ${c.title === false ? "" : `<div class="head"><h2>${escapeHtml(c.title || "\u015Awiat\u0142a")}</h2><span class="n"></span></div>`}
         <div class="grid" style="${c.tile_width ? `--tile-min:${Number(c.tile_width)}px` : ""}"></div>`;
-      this._optimistic = /* @__PURE__ */ new Map();
       this.update();
     }
     update() {
       const hass = this._hass;
-      const tiles = this._config.entities.map((conf) => {
-        const t = lightTile(hass, conf);
-        const o = this._optimistic.get(t.entity);
-        if (o && o.state === hass.states[t.entity]) return { ...t, ...o.patch };
-        this._optimistic.delete(t.entity);
-        return t;
-      });
+      const tiles = this._config.entities.map((conf) => lightTile(hass, conf));
       const head = this.shadowRoot.querySelector(".n");
-      const on = tiles.filter((t) => t.on).length;
-      if (head) head.textContent = on ? `${on} ${plural(on, "w\u0142\u0105czone", "w\u0142\u0105czone", "w\u0142\u0105czonych")}` : "wszystkie zgaszone";
+      const on2 = tiles.filter((t) => t.on).length;
+      if (head) head.textContent = on2 ? `${on2} ${plural(on2, "w\u0142\u0105czone", "w\u0142\u0105czone", "w\u0142\u0105czonych")}` : "wszystkie zgaszone";
       const grid = this.shadowRoot.querySelector(".grid");
       const key = tiles.map((t) => t.entity).join();
       if (key !== this._key) {
@@ -5573,6 +5920,8 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-lights-card"
         const el = grid.children[i];
         el.classList.toggle("on", t.on);
         el.classList.toggle("unavailable", t.unavailable);
+        el.querySelector(".ic").classList.toggle("wait", waiting(t.entity, "state"));
+        el.setAttribute("aria-pressed", String(t.on));
         el.style.setProperty("--lc", this._config.light_colors && t.color || "var(--h-accent)");
         el.querySelector("ha-icon").setAttribute("icon", t.icon);
         el.querySelector(".pct").textContent = t.unavailable ? "Niedost\u0119pne" : t.on ? t.dim ? `${t.pct}%` : "W\u0142." : "Wy\u0142.";
@@ -5580,19 +5929,14 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-lights-card"
         if (fill && !el.querySelector(".bar.drag")) fill.style.width = `${t.pct}%`;
       });
     }
-    _setOptimistic(entity, patch) {
-      this._optimistic.set(entity, { state: this._hass.states[entity], patch });
-      this.update();
-    }
     _bind(el, i) {
       const conf = this._config.entities[i];
       const entity = typeof conf === "string" ? conf : conf.entity;
       bindPress(el, (e) => {
         if (e.target.closest(".bar")) return;
         const st = this._hass.states[entity];
-        const on = !!st && st.state === "on";
-        this._setOptimistic(entity, { on: !on, pct: on ? 0 : brightnessPct(st) || 100 });
-        this.call("homeassistant", on ? "turn_off" : "turn_on", {}, { entity_id: entity });
+        const on2 = !!st && st.state === "on";
+        this.call("homeassistant", on2 ? "turn_off" : "turn_on", {}, { entity_id: entity });
       }, () => moreInfo(this, entity));
       const bar = el.querySelector(".bar");
       if (!bar) return;
@@ -5603,7 +5947,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-lights-card"
       };
       let value = null;
       let start = null;
-      const paint = (e) => {
+      const paint2 = (e) => {
         value = at(e);
         bar.classList.add("drag");
         el.classList.add("on");
@@ -5617,16 +5961,15 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-lights-card"
       });
       bar.addEventListener("pointermove", (e) => {
         if (start == null || value == null && Math.abs(e.clientX - start) < 6) return;
-        paint(e);
+        paint2(e);
       });
       const end = (e) => {
         if (start == null) return;
-        if (value == null) paint(e);
+        if (value == null) paint2(e);
         const v = value;
         value = null;
         start = null;
         bar.classList.remove("drag");
-        this._setOptimistic(entity, { on: true, pct: v });
         this.call("light", "turn_on", { brightness_pct: v }, { entity_id: entity });
       };
       bar.addEventListener("pointerup", end);
@@ -5663,8 +6006,6 @@ function hostFor(card) {
     setRoomPicker() {
     },
     highlightRooms() {
-    },
-    setOptimistic() {
     },
     get _config() {
       return { entities: card._config.speakers || [{ entity: card._config.entity }] };
@@ -5721,6 +6062,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-device-card"
 }
 
 // www/floorplan/home/room-card.js
+init_paint();
 init_vacuum();
 function historyPoints(list) {
   return (list || []).map((p) => [Math.round((p.lu || p.last_updated_ts || Date.parse(p.last_updated) / 1e3) * 1e3), Number(p.s ?? p.state)]).filter(([t, v]) => Number.isFinite(t) && Number.isFinite(v));
@@ -5802,6 +6144,7 @@ function climateRow(hass, conf) {
   if (!st) return null;
   const a = st.attributes;
   const action = { heating: "grzeje", cooling: "ch\u0142odzi", idle: "czeka", off: "wy\u0142\u0105czony", drying: "osusza", fan: "nawiew" }[a.hvac_action] || (st.state === "off" ? "wy\u0142\u0105czony" : stateText(hass, st));
+  const wait = waiting(id, "state") ? st.state === "off" ? "wy\u0142\u0105czam\u2026" : "w\u0142\u0105czam\u2026" : waiting(id) ? "ustawiam\u2026" : "";
   return {
     entity: id,
     name: nameOf(hass, conf),
@@ -5813,7 +6156,7 @@ function climateRow(hass, conf) {
     max: a.max_temp ?? 35,
     off: st.state === "off",
     active: ["heating", "cooling", "drying"].includes(a.hvac_action) || !a.hvac_action && st.state !== "off",
-    action
+    action: wait || action
   };
 }
 var fmt = (v) => v == null ? "\u2013" : String(Math.round(v * 10) / 10).replace(".", ",");
@@ -5826,7 +6169,11 @@ var STYLE9 = BASE + `
   .head .dot { background: color-mix(in srgb, var(--room, rgba(127,127,127,.5)) 20%, transparent); color: var(--room, var(--h-text)); }
   .head { display:flex; align-items:center; gap:12px; }
   .head .dot { border-radius:12px; width:40px; height:40px; }
-  .row .dot.on, .chip .dot.on { background: color-mix(in srgb, var(--h-accent) 18%, transparent); color: var(--h-accent-text, color-mix(in srgb, var(--h-accent) 85%, #000)); box-shadow:none; }
+  .row .dot.on, .chip .dot.on { background: var(--h-accent); color: var(--h-on-accent); box-shadow:none; }
+  /* on, but not heating just now */
+  .row:not(.off) .dot:not(.on) { background: color-mix(in srgb, var(--h-accent) 20%, transparent); color: var(--h-accent-text); }
+  .row, .chip { transition: background-color .2s; }
+  .chip.on { background: color-mix(in srgb, var(--h-accent) 14%, transparent); }
   .title { flex:1; min-width:0; }
   .title b { display:block; font-size:1.02em; font-weight:600; letter-spacing:-.01em; }
   .title small { display:block; font-size:.74em; color: var(--h-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -5854,8 +6201,7 @@ var STYLE9 = BASE + `
   .row .dot { width:30px; height:30px; }
   .row .dot ha-icon { --mdc-icon-size:17px; }
   .row .nm { flex:1; min-width:0; cursor:pointer; }
-  .row[data-c] .dot { cursor:pointer; transition: transform .1s; }
-  .row[data-c] .dot:active { transform: scale(.9); }
+  .row[data-c] .dot { cursor:pointer; }
   .row .nm b { display:block; font-size:.82em; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .row .nm small { display:block; font-size:.7em; color: var(--h-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .step { display:flex; align-items:center; gap:2px; flex:none; }
@@ -6001,38 +6347,25 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-room-card"))
       const rowsKey = JSON.stringify(climates);
       if (rowsKey !== this._rowsKey) {
         this._rowsKey = rowsKey;
+        this._climates = climates;
         const rows = root.querySelector(".rows");
         rows.classList.toggle("two", climates.length >= 2);
-        rows.innerHTML = climates.map((r, i) => `
-          <div class="row ${r.off ? "off" : ""}" data-c="${i}">
+        paint(rows, climates.map((r, i) => `<div class="row ${r.off ? "off" : ""}" data-c="${i}">
             <span class="dot ${r.active ? "on" : ""}" role="button" title="${r.off ? "W\u0142\u0105cz" : "Wy\u0142\u0105cz"}"><ha-icon icon="${escapeHtml(r.icon)}"></ha-icon></span>
             <span class="nm"><b>${escapeHtml(r.name)}</b><small>${fmt(r.current)}\xB0 \xB7 ${escapeHtml(r.action)}</small></span>
             <span class="step"><button class="minus" aria-label="Ch\u0142odniej"><ha-icon icon="mdi:minus"></ha-icon></button>
               <span>${r.off ? "wy\u0142." : `${fmt(r.target)}\xB0`}</span>
               <button class="plus" aria-label="Cieplej"><ha-icon icon="mdi:plus"></ha-icon></button></span>
-          </div>`).join("");
-        rows.hidden = !rows.innerHTML.trim();
-        rows.querySelectorAll(".row[data-c]").forEach((el) => {
-          const r = climates[Number(el.dataset.c)];
-          el.querySelector(".nm").addEventListener("click", () => moreInfo(this, r.entity));
-          el.querySelector(".dot").addEventListener("click", () => {
-            el.classList.toggle("off", !r.off);
-            this.call("climate", r.off ? "turn_on" : "turn_off", {}, { entity_id: r.entity });
-          });
-          const setTo = (delta) => {
-            const cur = this._pending && this._pending.entity === r.entity ? this._pending.value : r.target;
-            const value = Math.min(r.max, Math.max(r.min, Math.round(((cur ?? 20) + delta) / r.step) * r.step));
-            this._pending = { entity: r.entity, value };
-            el.querySelector(".step span").textContent = `${fmt(value)}\xB0`;
-            clearTimeout(this._tempTimer);
-            this._tempTimer = setTimeout(() => {
-              this._pending = null;
-              this.call("climate", "set_temperature", { temperature: value }, { entity_id: r.entity });
-            }, 700);
-          };
-          el.querySelector(".minus").addEventListener("click", () => setTo(-r.step));
-          el.querySelector(".plus").addEventListener("click", () => setTo(r.step));
-        });
+          </div>`).join(""));
+        rows.hidden = !climates.length;
+        rows.onclick = (e) => {
+          const el = e.target.closest(".row[data-c]");
+          const r = el && this._climates[Number(el.dataset.c)];
+          if (!r) return;
+          if (e.target.closest(".nm")) moreInfo(this, r.entity);
+          else if (e.target.closest(".dot")) this.call("climate", r.off ? "turn_on" : "turn_off", {}, { entity_id: r.entity });
+          else if (e.target.closest("button")) this._step(r.entity, e.target.closest(".plus") ? 1 : -1);
+        };
       }
       const chips = (c.devices || []).map((conf) => {
         const id = typeof conf === "string" ? conf : conf.entity;
@@ -6043,6 +6376,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-room-card"))
           name: nameOf(hass, conf),
           icon: typeof conf === "object" && conf.icon || st.attributes.icon || "mdi:power",
           on: isActive(st),
+          wait: waiting(id, "state"),
           state: stateText(hass, st),
           toggle: TOGGLE.includes(domainOf2(id)) && (typeof conf !== "object" || conf.toggle !== false)
         };
@@ -6051,6 +6385,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-room-card"))
         chips.unshift({
           entity: c.vacuum,
           vacuum: true,
+          wait: waiting(c.vacuum, "state"),
           name: c.vacuum_name || nameOf(hass, c.vacuum),
           icon: "mdi:robot-vacuum",
           on: v.busy,
@@ -6062,29 +6397,48 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-room-card"))
       if (chipsKey !== this._chipsKey) {
         this._chipsKey = chipsKey;
         const host = root.querySelector(".chips");
-        host.innerHTML = chips.map((ch, i) => `<div class="chip ${ch.confirm ? "confirm" : ""}" data-i="${i}" role="button" tabindex="0">
-          <span class="dot ${ch.on ? "on" : ""}"><ha-icon icon="${escapeHtml(ch.icon)}"></ha-icon></span><b>${escapeHtml(ch.name)}</b><small>${escapeHtml(ch.state)}</small></div>`).join("");
+        this._chips = chips;
+        paint(host, chips.map((ch, i) => `<div class="chip ${ch.confirm ? "confirm" : ""} ${ch.on ? "on" : ""}" data-i="${i}" role="button" tabindex="0">
+          <span class="dot ${ch.on ? "on" : ""} ${ch.wait ? "wait" : ""}"><ha-icon icon="${escapeHtml(ch.icon)}"></ha-icon></span><b>${escapeHtml(ch.name)}</b><small>${escapeHtml(ch.state)}</small></div>`).join(""));
         host.hidden = !chips.length;
         host.querySelectorAll(".chip").forEach((el) => {
-          const ch = chips[Number(el.dataset.i)];
-          if (ch.vacuum) {
-            bindPress(el, () => this._vacuumTap(v, el), () => moreInfo(this, ch.entity));
-            return;
-          }
+          if (el._bound) return;
+          el._bound = true;
+          const ch = () => this._chips[Number(el.dataset.i)];
           bindPress(el, () => {
-            if (!ch.toggle) return moreInfo(this, ch.entity);
-            el.querySelector(".dot").classList.toggle("on");
-            return this.call("homeassistant", "toggle", {}, { entity_id: ch.entity });
-          }, () => moreInfo(this, ch.entity));
+            const c1 = ch();
+            if (c1.vacuum) return this._vacuumTap(el);
+            if (!c1.toggle) return moreInfo(this, c1.entity);
+            return this.call("homeassistant", "toggle", {}, { entity_id: c1.entity });
+          }, () => moreInfo(this, ch().entity));
         });
       }
     }
+    // Plus / minus of a thermostat; one that is off is switched on first.
+    _step(entity, dir) {
+      const r = climateRow(this._hass, entity);
+      if (!r) return;
+      if (r.off) {
+        this.call("climate", "turn_on", {}, { entity_id: entity });
+        return;
+      }
+      const value = Math.min(r.max, Math.max(r.min, Math.round(((r.target ?? 20) + dir * r.step) / r.step) * r.step));
+      setSoon(
+        this._hass,
+        this,
+        entity,
+        "temperature",
+        Math.round(value * 100) / 100,
+        (temperature) => this.call("climate", "set_temperature", { temperature }, { entity_id: entity })
+      );
+    }
     // First tap asks, second tap cleans this room; while busy, a tap sends it home.
-    async _vacuumTap(v, btn) {
+    async _vacuumTap(btn) {
       const c = this._config;
+      const busy = ["cleaning", "returning"].includes((this._hass.states[c.vacuum] || {}).state);
       const err = this.shadowRoot.querySelector(".err");
       err.hidden = true;
-      if (v.busy) {
+      if (busy) {
         this._confirm = false;
         this.call("vacuum", "return_to_base", {}, { entity_id: c.vacuum });
         return;
@@ -6118,6 +6472,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-room-card"))
         err.textContent = `Odkurzacz: ${e && e.message || e}`;
         err.hidden = false;
       }
+      btn.classList.remove("busy");
       this._chipsKey = null;
       this.update();
     }
@@ -6315,9 +6670,9 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-dock-card"))
       const moreBtn = this.shadowRoot.querySelector(".more");
       if (moreBtn) moreBtn.classList.toggle("on", inMore);
       this.shadowRoot.querySelectorAll("nav button[data-i]").forEach((b) => {
-        const on = Number(b.dataset.i) === i;
-        b.classList.toggle("on", on);
-        if (on) b.setAttribute("aria-current", "page");
+        const on2 = Number(b.dataset.i) === i;
+        b.classList.toggle("on", on2);
+        if (on2) b.setAttribute("aria-current", "page");
         else b.removeAttribute("aria-current");
       });
     }
@@ -6411,9 +6766,9 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-tabs-card"))
       } catch (e) {
       }
       this.shadowRoot.querySelectorAll("button").forEach((b) => {
-        const on = Number(b.dataset.i) === i;
-        b.classList.toggle("on", on);
-        b.setAttribute("aria-selected", String(on));
+        const on2 = Number(b.dataset.i) === i;
+        b.classList.toggle("on", on2);
+        b.setAttribute("aria-selected", String(on2));
       });
       const body = this.shadowRoot.querySelector(".body");
       if (!this._cards[i]) {
@@ -6503,20 +6858,20 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-alerts-card"
     }
     update() {
       const hass = this._hass;
-      const shown = this._config.alerts.map((a) => ({ a, st: hass.states[a.entity] })).filter(({ a, st }) => alertActive(a, st)).map(({ a, st }) => ({ a, text: alertText(hass, a, st) }));
-      const key = JSON.stringify(shown.map((s) => [s.a.entity, s.text]));
+      const shown2 = this._config.alerts.map((a) => ({ a, st: hass.states[a.entity] })).filter(({ a, st }) => alertActive(a, st)).map(({ a, st }) => ({ a, text: alertText(hass, a, st) }));
+      const key = JSON.stringify(shown2.map((s) => [s.a.entity, s.text]));
       if (key === this._key) return;
       this._key = key;
-      this.hidden = !shown.length && !this._config.show_empty;
-      if (this._config.show_empty && !shown.length) {
+      this.hidden = !shown2.length && !this._config.show_empty;
+      if (this._config.show_empty && !shown2.length) {
         this.shadowRoot.querySelector(".strip").innerHTML = '<span class="muted">Wszystko w porz\u0105dku</span>';
         return;
       }
       const strip = this.shadowRoot.querySelector(".strip");
-      strip.innerHTML = shown.map(({ a, text }, i) => `<div class="chip ${a.level === "bad" ? "bad" : a.level === "warn" ? "warn" : ""}" role="listitem" tabindex="0" data-i="${i}">
+      strip.innerHTML = shown2.map(({ a, text }, i) => `<div class="chip ${a.level === "bad" ? "bad" : a.level === "warn" ? "warn" : ""}" role="listitem" tabindex="0" data-i="${i}">
         <span class="dot"><ha-icon icon="${escapeHtml(a.icon || "mdi:alert-circle-outline")}"></ha-icon></span><b>${escapeHtml(text)}</b></div>`).join("");
       strip.querySelectorAll(".chip").forEach((el) => {
-        const { a } = shown[Number(el.dataset.i)];
+        const { a } = shown2[Number(el.dataset.i)];
         const tap = () => {
           const path = a.navigation_path || a.path;
           if (path) navigate(targetPath(path, location.pathname));
@@ -6613,17 +6968,17 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-camera-
         const url = snapshotUrl(this._hass.states[this.conf.entity]);
         if (url) img.src = url;
       };
-      const live = streamUrl(st);
+      const live2 = streamUrl(st);
       let mode = "snap";
       let triedLive = false;
       const poll = () => {
         if (!this._timer) this._timer = setInterval(snap, 2e3);
       };
       img.addEventListener("load", () => {
-        if (mode !== "snap" || triedLive || !live || this._timer) return;
+        if (mode !== "snap" || triedLive || !live2 || this._timer) return;
         triedLive = true;
         mode = "live";
-        img.src = live;
+        img.src = live2;
       });
       img.addEventListener("error", () => {
         if (mode === "live") {
@@ -6632,12 +6987,12 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-camera-
         }
         poll();
       });
-      if (!snapshotUrl(st) && !live) {
+      if (!snapshotUrl(st) && !live2) {
         view.innerHTML = '<div class="msg">Kamera nie podaje obrazu</div>';
         return;
       }
       snap();
-      if (!live) poll();
+      if (!live2) poll();
       view.appendChild(img);
     }
     disconnectedCallback() {
@@ -6890,8 +7245,8 @@ function miniGeometry(pct, kind) {
   const maxH = 103;
   const nozzle = 178;
   const busy = kind === "run" || kind === "pause";
-  const shown = busy || kind === "done" || kind === "bad";
-  const h = shown ? Math.max(busy ? 1 : 0, Math.min(100, Math.max(0, pct)) / 100 * maxH) : 0;
+  const shown2 = busy || kind === "done" || kind === "bad";
+  const h = shown2 ? Math.max(busy ? 1 : 0, Math.min(100, Math.max(0, pct)) / 100 * maxH) : 0;
   const top = bedTop - h;
   const gantry = busy ? top - nozzle : 12;
   return { h: +h.toFixed(2), y: +top.toFixed(2), gantry: +gantry.toFixed(2), moving: kind === "run" };
@@ -7136,12 +7491,12 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-printer-card
         const u = snapshotUrl(this._hass.states[this._parts.camera]);
         if (u) img.src = u;
       };
-      const live = this._parts.camera.startsWith("camera.") ? streamUrl(st) : null;
+      const live2 = this._parts.camera.startsWith("camera.") ? streamUrl(st) : null;
       let tried = false;
       img.onload = () => {
-        if (!tried && live && !this._camTimer) {
+        if (!tried && live2 && !this._camTimer) {
           tried = true;
-          img.src = live;
+          img.src = live2;
         }
       };
       img.onerror = () => {
@@ -7149,7 +7504,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-printer-card
         if (!this._camTimer) this._camTimer = setInterval(snap, 2e3);
       };
       snap();
-      if (!live) this._camTimer = setInterval(snap, 2e3);
+      if (!live2) this._camTimer = setInterval(snap, 2e3);
     }
     disconnectedCallback() {
       clearInterval(this._camTimer);
@@ -8021,7 +8376,7 @@ function startRadar(el, { latitude, longitude, rides }) {
     input.setAttribute("aria-valuetext", label);
     bar.querySelectorAll(".jump button").forEach((b) => b.classList.toggle("on", Number(b.dataset.i) === step));
   };
-  const pause = () => {
+  const pause2 = () => {
     clearInterval(anim);
     anim = null;
     playIcon();
@@ -8034,14 +8389,14 @@ function startRadar(el, { latitude, longitude, rides }) {
     follow = false;
     if (step >= steps.length - 1) show(0);
     anim = setInterval(() => {
-      if (step >= steps.length - 1) pause();
+      if (step >= steps.length - 1) pause2();
       else show(step + 1);
     }, 700);
     playIcon();
   };
-  bar.querySelector(".play").addEventListener("click", () => anim ? pause() : play());
+  bar.querySelector(".play").addEventListener("click", () => anim ? pause2() : play());
   input.addEventListener("input", () => {
-    pause();
+    pause2();
     follow = false;
     show(Number(input.value));
   });
@@ -8056,12 +8411,12 @@ function startRadar(el, { latitude, longitude, rides }) {
     const jump = bar.querySelector(".jump");
     jump.innerHTML = jumps.map(([name, i]) => `<button type="button" data-i="${i}">${escapeHtml(name)}</button>`).join("");
     jump.querySelectorAll("button").forEach((b, k) => b.addEventListener("click", () => {
-      pause();
+      pause2();
       follow = k === 0;
       show(Number(b.dataset.i));
     }));
-    const same = at && !follow ? steps.findIndex((s) => s.kind === at.kind && s.time === at.time) : -1;
-    show(same >= 0 ? same : nowStep(steps));
+    const same2 = at && !follow ? steps.findIndex((s) => s.kind === at.kind && s.time === at.time) : -1;
+    show(same2 >= 0 ? same2 : nowStep(steps));
   };
   const loadRadar = async () => {
     const res = await fetch(API2);
@@ -8087,11 +8442,11 @@ function startRadar(el, { latitude, longitude, rides }) {
   };
   playIcon();
   load();
-  const refresh = setInterval(load, REFRESH);
+  const refresh2 = setInterval(load, REFRESH);
   return () => {
     stopped = true;
     clearInterval(anim);
-    clearInterval(refresh);
+    clearInterval(refresh2);
   };
 }
 
@@ -8276,6 +8631,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-commute-card
 
 // www/floorplan/modules/light.js
 init_registry();
+init_live();
 init_plan_render();
 var WARM = [255, 196, 107];
 var COLOR_MODES = ["hs", "rgb", "rgbw", "rgbww", "xy"];
@@ -8320,12 +8676,12 @@ function lightRgb(a) {
 var css2 = ([r, g, b]) => `rgb(${r},${g},${b})`;
 function lightGlow(stateObj) {
   const a = stateObj && stateObj.attributes || {};
-  const on = !!stateObj && stateObj.state === "on";
+  const on2 = !!stateObj && stateObj.state === "on";
   const brightness = typeof a.brightness === "number" ? a.brightness : 255;
   return {
-    on,
+    on: on2,
     color: css2(lightRgb(a)),
-    opacity: on ? Math.round((0.12 + 0.28 * brightness / 255) * 1e3) / 1e3 : 0
+    opacity: on2 ? Math.round((0.12 + 0.28 * brightness / 255) * 1e3) / 1e3 : 0
   };
 }
 function powerAction(states, entities) {
@@ -8335,19 +8691,18 @@ var lightModule = {
   glow: lightGlow,
   badge(stateObj, conf) {
     if (!stateObj) return { icon: "mdi:help", active: false, pulse: false, unavailable: true };
-    const on = stateObj.state === "on";
+    const on2 = stateObj.state === "on";
     return {
       icon: conf.icon || stateObj.attributes.icon || "mdi:lightbulb",
-      active: on,
+      active: on2,
       pulse: false,
       unavailable: stateObj.state === "unavailable",
-      color: on ? lightGlow(stateObj).color : null
+      color: on2 ? lightGlow(stateObj).color : null
     };
   },
   // Tap: on / off. Hold: the popup with brightness and colours (a plain on/off light has none:
   // then the Home Assistant dialog).
   tap(ctx) {
-    if (ctx.card.setOptimistic && ctx.stateObj) ctx.card.setOptimistic(ctx.conf.entity, ctx.stateObj.state === "on" ? "off" : "on");
     ctx.hass.callService("homeassistant", "toggle", { entity_id: ctx.conf.entity });
   },
   hold(ctx) {
@@ -8440,9 +8795,6 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-light-p
       const $ = (s) => this.shadowRoot.querySelector(s);
       $(".power").addEventListener("click", () => {
         const action = powerAction(this._hass.states, this._ids);
-        this._pending = { on: action === "turn_on", until: Date.now() + 5e3 };
-        if (this.card && this.card.setOptimistic) this.card.setOptimistic(this._ids, action === "turn_on" ? "on" : "off");
-        this._update();
         this._call(action);
       });
       const slider = (sel, toData) => {
@@ -8475,17 +8827,15 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-light-p
       const st = this._stateObj;
       if (!st) return;
       const a = st.attributes;
-      let on = this._ids.some((id) => this._hass.states[id] && this._hass.states[id].state === "on");
-      const p = this._pending;
-      if (p && (Date.now() > p.until || p.on === on)) this._pending = null;
-      else if (p) on = p.on;
+      const on2 = this._ids.some((id) => this._hass.states[id] && this._hass.states[id].state === "on");
       const glow = lightGlow(st);
       this.style.setProperty("--light-color", glow.color);
       const root = this.shadowRoot;
-      root.querySelector(".power").classList.toggle("on", on);
-      const pct = on && typeof a.brightness === "number" ? Math.max(1, Math.round(a.brightness / 255 * 100)) : 0;
+      root.querySelector(".power").classList.toggle("on", on2);
+      root.querySelector(".power").classList.toggle("wait", this._ids.some((id) => waiting(id, "state")));
+      const pct = on2 && typeof a.brightness === "number" ? Math.max(1, Math.round(a.brightness / 255 * 100)) : 0;
       const onCount = this._ids.filter((id) => this._hass.states[id] && this._hass.states[id].state === "on").length;
-      root.querySelector(".sub").textContent = this._ids.length > 1 ? `W\u0142\u0105czone: ${onCount} z ${this._ids.length}` : on ? pct ? `W\u0142\u0105czone \xB7 ${pct}%` : "W\u0142\u0105czone" : "Wy\u0142\u0105czone";
+      root.querySelector(".sub").textContent = this._ids.length > 1 ? `W\u0142\u0105czone: ${onCount} z ${this._ids.length}` : on2 ? pct ? `W\u0142\u0105czone \xB7 ${pct}%` : "W\u0142\u0105czone" : "Wy\u0142\u0105czone";
       const bri = root.querySelector(".bri");
       if (bri && !this._busy.has(".bri") && root.activeElement !== bri) {
         bri.value = String(pct || 1);
@@ -8508,6 +8858,8 @@ init_vacuum();
 // www/floorplan/modules/climate.js
 init_registry();
 init_plan_render();
+init_paint();
+init_live();
 init_popup_style();
 init_hero();
 var MODE_NAMES = { off: "Wy\u0142.", heat: "Grzanie", auto: "Auto", heat_cool: "Auto", cool: "Ch\u0142odzenie", dry: "Osuszanie", fan_only: "Wentylator" };
@@ -8582,6 +8934,10 @@ function stepTarget(info, target, dir) {
   const next = Math.round((target + dir * info.step) / info.step) * info.step;
   return Math.round(Math.min(info.max, Math.max(info.min, next)) * 10) / 10;
 }
+function climateWait(id, info) {
+  if (waiting(id, "state")) return info.mode === "off" ? "Wy\u0142\u0105czam\u2026" : "W\u0142\u0105czam\u2026";
+  return waiting(id) ? "Ustawiam\u2026" : "";
+}
 var fmt2 = (t) => t === null ? "\u2013" : `${Math.round(t * 10) / 10}\xB0`;
 var climateModule = {
   badge(stateObj, conf) {
@@ -8638,7 +8994,6 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-climate
     constructor() {
       super();
       this.attachShadow({ mode: "open" });
-      this._pending = null;
     }
     set hass(hass) {
       this._hass = hass;
@@ -8650,56 +9005,57 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-climate
     _render() {
       const st = this._hass.states[this.conf.entity];
       const info = climateInfo(st);
-      const shown = this._pending !== null ? this._pending : info.target;
-      const key = JSON.stringify([info, shown]);
+      const shown2 = info.target;
+      const wait = waiting(this.conf.entity);
+      const key = JSON.stringify([info, wait]);
       if (key === this._key) return;
       this._key = key;
       this.toggleAttribute("data-off", info.mode === "off");
       const name = this.conf.name || st && st.attributes.friendly_name || this.conf.entity;
-      if (info.ac) this._renderAc(st, info, shown, name);
-      else this.shadowRoot.innerHTML = `<style>${STYLE18}</style>
+      if (info.ac) this._renderAc(st, info, shown2, name);
+      else paint(this.shadowRoot, `<style>${STYLE18}</style>
         <div class="head"><h2>${escapeHtml(name)}
-          <div class="sub action ${info.heating ? "heating" : ""}">${info.heating ? "\u{1F525} Grzeje" : info.mode === "off" ? "Wy\u0142\u0105czony" : "Nie grzeje"}</div></h2>
+          <div class="sub action ${info.heating ? "heating" : ""}">${climateWait(this.conf.entity, info) || (info.heating ? "\u{1F525} Grzeje" : info.mode === "off" ? "Wy\u0142\u0105czony" : "Nie grzeje")}</div></h2>
           <button class="power ${info.mode !== "off" && info.mode !== "unavailable" ? "on" : ""}" aria-label="W\u0142\u0105cz / wy\u0142\u0105cz"></button></div>
         <div class="temps">
           <div class="cur">Teraz<b>${fmt2(info.current)}</b></div>
           ${info.target === null ? "" : `<div class="set">
             <button class="minus" aria-label="Zmniejsz">\u2212</button>
-            <span class="target">${fmt2(shown)}</span>
+            <span class="target">${fmt2(shown2)}</span>
             <button class="plus" aria-label="Zwi\u0119ksz">+</button></div>`}
         </div>
         ${info.modes.length ? `<div class="label">Tryb</div><div class="chips">${info.modes.map((m) => `<button data-mode="${escapeHtml(m)}" class="${m === info.mode ? "on" : ""}">${escapeHtml(MODE_NAMES[m] || m)}</button>`).join("")}</div>` : ""}
-        ${info.presets.length ? `<div class="label">Preset</div><div class="chips">${info.presets.map((p) => `<button data-preset="${escapeHtml(p)}" class="${p === info.preset ? "on" : ""}">${escapeHtml(PRESET_NAMES[p] || p)}</button>`).join("")}</div>` : ""}`;
+        ${info.presets.length ? `<div class="label">Preset</div><div class="chips">${info.presets.map((p) => `<button data-preset="${escapeHtml(p)}" class="${p === info.preset ? "on" : ""}">${escapeHtml(PRESET_NAMES[p] || p)}</button>`).join("")}</div>` : ""}`);
       const root = this.shadowRoot;
       const bump = (dir) => {
-        const base = this._pending !== null ? this._pending : info.target;
-        this._pending = stepTarget(info, base, dir);
-        this._render();
-        clearTimeout(this._timer);
-        this._timer = setTimeout(() => {
-          const t = this._pending;
-          this._pending = null;
-          this._call("set_temperature", { temperature: t });
-        }, 700);
+        const now = climateInfo(this._hass.states[this.conf.entity]);
+        setSoon(
+          this._hass,
+          this,
+          this.conf.entity,
+          "temperature",
+          stepTarget(now, now.target, dir),
+          (temperature) => this._call("set_temperature", { temperature })
+        );
       };
       const minus = root.querySelector(".minus");
       if (minus) {
-        minus.addEventListener("click", () => bump(-1));
-        root.querySelector(".plus").addEventListener("click", () => bump(1));
+        on(minus, "click", () => bump(-1));
+        on(root.querySelector(".plus"), "click", () => bump(1));
       }
-      root.querySelector(".power").addEventListener("click", () => this._call(info.mode === "off" ? "turn_on" : "turn_off"));
-      root.querySelectorAll("button[data-mode]").forEach((b) => b.addEventListener("click", () => this._call("set_hvac_mode", { hvac_mode: b.dataset.mode })));
-      root.querySelectorAll("button[data-preset]").forEach((b) => b.addEventListener("click", () => this._call("set_preset_mode", { preset_mode: b.dataset.preset })));
-      root.querySelectorAll("button[data-fan]").forEach((b) => b.addEventListener("click", () => this._call("set_fan_mode", { fan_mode: b.dataset.fan })));
-      root.querySelectorAll("button[data-swing]").forEach((b) => b.addEventListener("click", () => this._call("set_swing_mode", { swing_mode: b.dataset.swing })));
+      on(root.querySelector(".power"), "click", () => this._call(info.mode === "off" ? "turn_on" : "turn_off"));
+      root.querySelectorAll("button[data-mode]").forEach((b) => on(b, "click", () => this._call("set_hvac_mode", { hvac_mode: b.dataset.mode })));
+      root.querySelectorAll("button[data-preset]").forEach((b) => on(b, "click", () => this._call("set_preset_mode", { preset_mode: b.dataset.preset })));
+      root.querySelectorAll("button[data-fan]").forEach((b) => on(b, "click", () => this._call("set_fan_mode", { fan_mode: b.dataset.fan })));
+      root.querySelectorAll("button[data-swing]").forEach((b) => on(b, "click", () => this._call("set_swing_mode", { swing_mode: b.dataset.swing })));
     }
     // Air conditioner: the room temperature in a ring (snow falling while it cools), target −/+,
     // modes with icons, fan speed and swing.
-    _renderAc(st, info, shown, name) {
+    _renderAc(st, info, shown2, name) {
       const act = info.action ? ACTIONS[info.action] : null;
-      const on = info.mode !== "off" && info.mode !== "unavailable";
+      const on2 = info.mode !== "off" && info.mode !== "unavailable";
       this.style.setProperty("--accent", act ? act.color : "#38bdf8");
-      const sub = !st || info.mode === "unavailable" ? "Niedost\u0119pna" : !on ? "Wy\u0142\u0105czona" : act ? act.text : "Czeka";
+      const sub = climateWait(this.conf.entity, info) || (!st || info.mode === "unavailable" ? "Niedost\u0119pna" : !on2 ? "Wy\u0142\u0105czona" : act ? act.text : "Czeka");
       const span = info.max - info.min || 1;
       const ring = {
         value: info.current === null ? 0 : (info.current - info.min) / span,
@@ -8712,24 +9068,24 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-climate
         icon: act ? act.icon : MODE_ICONS[info.mode] || "mdi:air-conditioner"
       };
       const facts = [
-        { icon: MODE_ICONS[info.mode] || "mdi:tune-variant", name: "Tryb", value: on ? MODE_NAMES[info.mode] || info.mode : "wy\u0142." },
+        { icon: MODE_ICONS[info.mode] || "mdi:tune-variant", name: "Tryb", value: on2 ? MODE_NAMES[info.mode] || info.mode : "wy\u0142." },
         info.fanMode ? { icon: "mdi:fan", name: "Nawiew", value: fanName(info.fanMode) } : null,
         info.swing && info.swingModes.length ? { icon: "mdi:arrow-oscillating", name: "Swing", value: SWING_NAMES[info.swing] || info.swing } : null,
         info.humidity !== null ? { icon: "mdi:water-percent", name: "Wilgotno\u015B\u0107", value: `${Math.round(info.humidity)}%` } : null
       ];
-      const chips = (list, attr, current, label, names, icons) => list.length ? `<div class="label">${label}</div><div class="chips">${list.map((m) => `<button data-${attr}="${escapeHtml(m)}" class="${on && m === current ? "on" : ""}">${icons && icons[m] ? `<ha-icon icon="${icons[m]}"></ha-icon>` : ""}${escapeHtml(names(m))}</button>`).join("")}</div>` : "";
-      this.shadowRoot.innerHTML = `<style>${STYLE18}</style>
+      const chips = (list, attr, current, label, names, icons) => list.length ? `<div class="label">${label}</div><div class="chips">${list.map((m) => `<button data-${attr}="${escapeHtml(m)}" class="${on2 && m === current ? "on" : ""}">${icons && icons[m] ? `<ha-icon icon="${icons[m]}"></ha-icon>` : ""}${escapeHtml(names(m))}</button>`).join("")}</div>` : "";
+      paint(this.shadowRoot, `<style>${STYLE18}</style>
         <div class="head"><h2>${escapeHtml(name)}<div class="sub action ac">${escapeHtml(sub)}</div></h2>
-          <button class="power ${on ? "on" : ""}" aria-label="W\u0142\u0105cz / wy\u0142\u0105cz"></button></div>
+          <button class="power ${on2 ? "on" : ""}" aria-label="W\u0142\u0105cz / wy\u0142\u0105cz"></button></div>
         ${heroHtml(ring, facts)}
         ${info.target === null ? "" : `<div class="temps ac"><div class="set">
           <button class="minus" aria-label="Zmniejsz">\u2212</button>
-          <span class="target">${fmt2(shown)}</span>
+          <span class="target">${fmt2(shown2)}</span>
           <button class="plus" aria-label="Zwi\u0119ksz">+</button></div></div>`}
         ${chips(info.modes.filter((m) => m !== "off"), "mode", info.mode, "Tryb", (m) => MODE_NAMES[m] || m, MODE_ICONS)}
         ${chips(info.fanModes, "fan", info.fanMode, "Nawiew", fanName)}
         ${chips(info.swingModes, "swing", info.swing, "Swing", (m) => SWING_NAMES[m] || m)}
-        ${chips(info.presets, "preset", info.preset, "Preset", (p) => PRESET_NAMES[p] || p)}`;
+        ${chips(info.presets, "preset", info.preset, "Preset", (p) => PRESET_NAMES[p] || p)}`);
     }
   }
   customElements.define("floorplan-climate-popup", FloorplanClimatePopup);
@@ -8738,6 +9094,8 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-climate
 // www/floorplan/modules/air.js
 init_registry();
 init_plan_render();
+init_paint();
+init_live();
 init_popup_style();
 init_device();
 init_hero();
@@ -8868,13 +9226,13 @@ var AirPopup = typeof HTMLElement === "undefined" ? null : class extends HTMLEle
   _call(domain, service, data = {}) {
     Promise.resolve(this._hass.callService(domain, service, data)).catch((err) => console.warn(`floorplan-card: ${domain}.${service} failed`, err));
   }
-  _head(name, sub, on) {
+  _head(name, sub, on2) {
     return `<div class="head"><h2>${escapeHtml(name)}<div class="sub">${escapeHtml(sub)}</div></h2>
-      <button class="power main ${on ? "on" : ""}" aria-label="W\u0142\u0105cz / wy\u0142\u0105cz"></button></div>`;
+      <button class="power main ${on2 ? "on" : ""} ${waiting(this.conf.entity, "state") ? "wait" : ""}" aria-label="W\u0142\u0105cz / wy\u0142\u0105cz"></button></div>`;
   }
-  _bindCommon(domain, on) {
+  _bindCommon(domain, on2) {
     const root = this.shadowRoot;
-    root.querySelector(".power.main").addEventListener("click", () => this._call(domain, on ? "turn_off" : "turn_on", { entity_id: this.conf.entity }));
+    on(root.querySelector(".power.main"), "click", () => this._call(domain, on2 ? "turn_off" : "turn_on", { entity_id: this.conf.entity }));
     bindSiblings(root, (d, s, data) => this._call(d, s, data));
   }
 };
@@ -8884,7 +9242,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-fan-pop
       const st = this._hass.states[this.conf.entity];
       const info = fanInfo(st);
       const sib = deviceSiblings(this._hass, this.conf.entity, this.conf.related);
-      const key = JSON.stringify([info, sib, st && st.state]);
+      const key = JSON.stringify([info, sib, st && st.state, waiting(this.conf.entity)]);
       if (key === this._key || this._dragging) return;
       this._key = key;
       this.toggleAttribute("data-off", !info.on);
@@ -8919,7 +9277,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-fan-pop
         purifier && info.percentage !== null && info.speed ? { icon: "mdi:fan", name: "Pr\u0119dko\u015B\u0107", value: `${info.percentage}%` } : null,
         filter ? { icon: "mdi:air-filter", name: "Filtr", value: `${Math.round(Number(filter.value))}%`, warn: Number(filter.value) < 10 } : null
       ];
-      this.shadowRoot.innerHTML = `<style>${STYLE19}</style>
+      paint(this.shadowRoot, `<style>${STYLE19}</style>
         ${this._head(name, sub, info.on)}
         ${heroHtml(ring, facts)}
         ${info.presets.length ? `<div class="label">Tryb</div><div class="chips">${info.presets.map((p) => `<button data-preset="${escapeHtml(p)}" class="${info.on && p === info.preset ? "on" : ""}">${escapeHtml(modeName(p))}</button>`).join("")}</div>` : ""}
@@ -8928,21 +9286,21 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-fan-pop
           <span class="pct">${info.percentage || 0}%</span></div>` : ""}
         ${info.canOscillate ? `<div class="label">Ruch</div><div class="opts"><div class="opt"><span>Oscylacja</span>
           <button class="power osc ${info.oscillating ? "on" : ""}" aria-label="Oscylacja"></button></div></div>` : ""}
-        ${siblingsHtml(sib, { skipSensors: [pm && pm.id, filter && filter.id].filter(Boolean) })}`;
+        ${siblingsHtml(sib, { skipSensors: [pm && pm.id, filter && filter.id].filter(Boolean) })}`);
       this._bindCommon("fan", info.on);
       const root = this.shadowRoot;
-      root.querySelectorAll("button[data-preset]").forEach((b) => b.addEventListener("click", () => this._call("fan", "set_preset_mode", { entity_id: this.conf.entity, preset_mode: b.dataset.preset })));
+      root.querySelectorAll("button[data-preset]").forEach((b) => on(b, "click", () => this._call("fan", "set_preset_mode", { entity_id: this.conf.entity, preset_mode: b.dataset.preset })));
       const range = root.querySelector(".pct-in");
       if (range) {
-        range.addEventListener("pointerdown", () => this._dragging = true);
-        range.addEventListener("input", () => root.querySelector(".pct").textContent = `${range.value}%`);
-        range.addEventListener("change", () => {
+        on(range, "pointerdown", () => this._dragging = true);
+        on(range, "input", () => root.querySelector(".pct").textContent = `${range.value}%`);
+        on(range, "change", () => {
           this._dragging = false;
           this._call("fan", "set_percentage", { entity_id: this.conf.entity, percentage: Number(range.value) });
         });
       }
       const osc = root.querySelector(".osc");
-      if (osc) osc.addEventListener("click", () => this._call("fan", "oscillate", { entity_id: this.conf.entity, oscillating: !info.oscillating }));
+      if (osc) on(osc, "click", () => this._call("fan", "oscillate", { entity_id: this.conf.entity, oscillating: !info.oscillating }));
     }
   });
 }
@@ -8953,8 +9311,8 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-humidif
       const info = humidifierInfo(st);
       const cur = currentHumidity(this._hass, this.conf);
       const sib = deviceSiblings(this._hass, this.conf.entity, this.conf.related);
-      const shown = this._pending != null ? this._pending : info.target;
-      const key = JSON.stringify([info, cur, sib, shown, st && st.state]);
+      const shown2 = info.target;
+      const key = JSON.stringify([info, cur, sib, shown2, st && st.state, waiting(this.conf.entity)]);
       if (key === this._key) return;
       this._key = key;
       this.toggleAttribute("data-off", !info.on);
@@ -8976,40 +9334,40 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-humidif
       };
       const facts = [
         { icon: "mdi:power", name: "Stan", value: !st ? "niedost\u0119pny" : !info.on ? "wy\u0142\u0105czony" : info.action && act[info.action] || "w\u0142\u0105czony" },
-        shown === null ? null : { icon: "mdi:target", name: "Cel", value: `${shown}%` },
+        shown2 === null ? null : { icon: "mdi:target", name: "Cel", value: `${shown2}%` },
         info.mode ? { icon: "mdi:tune-variant", name: "Tryb", value: modeName(info.mode) } : null,
         waterV === null ? null : { icon: "mdi:cup-water", name: "Woda", value: `${Math.round(waterV)}%`, warn: waterV < 15 }
       ];
-      this.shadowRoot.innerHTML = `<style>${STYLE19}</style>
+      paint(this.shadowRoot, `<style>${STYLE19}</style>
         ${this._head(name, sub, info.on)}
         ${heroHtml(ring, facts)}
         <div class="temps">
           <div class="cur">Ustaw wilgotno\u015B\u0107</div>
-          ${shown === null ? "" : `<div class="set">
-            <button class="minus" aria-label="Mniej">\u2212</button><span class="target">${shown}%</span>
+          ${shown2 === null ? "" : `<div class="set">
+            <button class="minus" aria-label="Mniej">\u2212</button><span class="target">${shown2}%</span>
             <button class="plus" aria-label="Wi\u0119cej">+</button></div>`}
         </div>
         ${info.modes.length ? `<div class="label">Tryb</div><div class="chips">${info.modes.map((m) => `<button data-mode="${escapeHtml(m)}" class="${info.on && m === info.mode ? "on" : ""}">${escapeHtml(modeName(m))}</button>`).join("")}</div>` : ""}
-        ${siblingsHtml(sib, { skipSensors: [cur.sensor, water && water.id].filter(Boolean) })}`;
+        ${siblingsHtml(sib, { skipSensors: [cur.sensor, water && water.id].filter(Boolean) })}`);
       this._bindCommon("humidifier", info.on);
       const root = this.shadowRoot;
       const bump = (dir) => {
-        const base = this._pending != null ? this._pending : info.target;
-        this._pending = Math.max(info.min, Math.min(info.max, base + dir * 5));
-        this._render();
-        clearTimeout(this._timer);
-        this._timer = setTimeout(() => {
-          const h = this._pending;
-          this._pending = null;
-          this._call("humidifier", "set_humidity", { entity_id: this.conf.entity, humidity: h });
-        }, 700);
+        const now = humidifierInfo(this._hass.states[this.conf.entity]);
+        setSoon(
+          this._hass,
+          this,
+          this.conf.entity,
+          "humidity",
+          Math.max(now.min, Math.min(now.max, now.target + dir * 5)),
+          (humidity) => this._call("humidifier", "set_humidity", { entity_id: this.conf.entity, humidity })
+        );
       };
       const minus = root.querySelector(".minus");
       if (minus) {
-        minus.addEventListener("click", () => bump(-1));
-        root.querySelector(".plus").addEventListener("click", () => bump(1));
+        on(minus, "click", () => bump(-1));
+        on(root.querySelector(".plus"), "click", () => bump(1));
       }
-      root.querySelectorAll("button[data-mode]").forEach((b) => b.addEventListener("click", () => this._call("humidifier", "set_mode", { entity_id: this.conf.entity, mode: b.dataset.mode })));
+      root.querySelectorAll("button[data-mode]").forEach((b) => on(b, "click", () => this._call("humidifier", "set_mode", { entity_id: this.conf.entity, mode: b.dataset.mode })));
     }
   });
 }
@@ -9017,6 +9375,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-humidif
 // www/floorplan/modules/appliance.js
 init_registry();
 init_plan_render();
+init_paint();
 init_popup_style();
 init_device();
 init_hero();
@@ -9235,18 +9594,18 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-applian
         switches: i.sib.switches.filter((x) => !i.power || x.id !== i.power.id),
         selects: i.sib.selects.filter((x) => x.id !== i.selectId)
       };
-      this.shadowRoot.innerHTML = `<style>${STYLE20}</style>
+      paint(this.shadowRoot, `<style>${STYLE20}</style>
         <div class="head"><h2>${escapeHtml(name)}<div class="sub">${escapeHtml(i.label)}</div></h2>
           ${i.power ? `<button class="power main ${i.power.on ? "on" : ""}" aria-label="Zasilanie"></button>` : ""}</div>
         ${heroHtml(ring, facts)}
         ${controls ? `<div class="label">Sterowanie</div><div class="btns">${controls}</div>` : ""}
         ${i.programs.length && !i.running ? `<div class="label">${canStart ? "Uruchom program" : "Programy"}</div><div class="chips">${i.programs.map((p) => `<button data-program="${escapeHtml(p)}" class="${p === i.programValue ? "on" : ""}" ${canStart ? "" : "disabled"}>${escapeHtml(programName(p))}</button>`).join("")}</div>${i.remote === false ? '<div class="note">\u017Beby uruchamia\u0107 zdalnie, w\u0142\u0105cz \u201EStart zdalny\u201D na zmywarce.</div>' : ""}` : ""}
-        ${siblingsHtml(rest)}`;
+        ${siblingsHtml(rest)}`);
       const root = this.shadowRoot;
       const pw = root.querySelector(".power.main");
-      if (pw) pw.addEventListener("click", () => this._call("switch", i.power.on ? "turn_off" : "turn_on", { entity_id: i.power.id }));
-      root.querySelectorAll("button[data-press]").forEach((x) => x.addEventListener("click", () => this._call("button", "press", { entity_id: x.dataset.press })));
-      root.querySelectorAll("button[data-program]").forEach((x) => x.addEventListener("click", () => this._call("select", "select_option", { entity_id: i.selectId, option: x.dataset.program })));
+      if (pw) on(pw, "click", () => this._call("switch", i.power.on ? "turn_off" : "turn_on", { entity_id: i.power.id }));
+      root.querySelectorAll("button[data-press]").forEach((x) => on(x, "click", () => this._call("button", "press", { entity_id: x.dataset.press })));
+      root.querySelectorAll("button[data-program]").forEach((x) => on(x, "click", () => this._call("select", "select_option", { entity_id: i.selectId, option: x.dataset.program })));
       bindSiblings(root, (d, s, data) => this._call(d, s, data));
     }
   });
@@ -9290,6 +9649,8 @@ var CARD_STYLE = `
   .badge ha-icon { --mdc-icon-size:20px; pointer-events:none; }
   .badge.active { background: var(--primary-color, #4fa3ff); color:#fff; border-color: transparent; }
   .badge.active.colored { background: var(--on-color); color:#1b2027; box-shadow: 0 2px 8px rgba(0,0,0,.3); }
+  .badge.wait ha-icon { animation: fp-wait 1.1s ease-in-out .5s infinite alternate; } /* sent, not confirmed yet */
+  @keyframes fp-wait { to { opacity:.4; } }
   .badge .hit { position:absolute; inset:-3px; border-radius:50%; } /* 44 px to touch */
   .glow { transition: opacity .6s ease; pointer-events:none; mix-blend-mode: screen; transform-box: fill-box; transform-origin: center; }
   .glow.pulse { animation: fp-breathe 2.6s ease-in-out infinite; }
@@ -9582,7 +9943,8 @@ var FloorplanCard = class extends HTMLElement {
   }
   set hass(hass) {
     const prev = this._hass;
-    this._hass = hass;
+    this._hass = live(hass, this);
+    hass = this._hass;
     if (this._popup) this._popup.content.hass = hass;
     if (prev && this._watched && this._watched.every((id) => prev.states[id] === hass.states[id])) return;
     this._updateBadges();
@@ -9604,23 +9966,8 @@ var FloorplanCard = class extends HTMLElement {
     }
     return [...ids2];
   }
-  // State shown right after a tap, before Home Assistant confirms it (lights can take a while).
-  setOptimistic(ids2, state, ms = 5e3) {
-    this._optimistic = this._optimistic || /* @__PURE__ */ new Map();
-    for (const id of [].concat(ids2)) this._optimistic.set(id, { state, until: Date.now() + ms });
-    clearTimeout(this._optimisticTimer);
-    this._optimisticTimer = setTimeout(() => this._updateBadges(), ms + 50);
-    this._updateBadges();
-  }
   _state(id) {
-    const real = this._hass && this._hass.states[id];
-    const o = this._optimistic && this._optimistic.get(id);
-    if (!o) return real;
-    if (Date.now() > o.until || real && real.state === o.state) {
-      this._optimistic.delete(id);
-      return real;
-    }
-    return real ? { ...real, state: o.state } : real;
+    return this._hass && this._hass.states[id];
   }
   get hass() {
     return this._hass;
@@ -9863,9 +10210,9 @@ var FloorplanCard = class extends HTMLElement {
         <div class="seg"><button class="v-rot" data-dir="-1"><ha-icon icon="mdi:rotate-left"></ha-icon>W lewo</button><button class="v-rot" data-dir="1"><ha-icon icon="mdi:rotate-right"></ha-icon>W prawo</button></div>
         ${this._lightIds().length > 1 ? '<button class="m-select"><ha-icon icon="mdi:checkbox-multiple-marked-outline"></ha-icon>Zaznacz kilka \u015Bwiate\u0142</button>' : ""}`;
       topbar.appendChild(menu);
-      const open = (on) => {
-        menu.classList.toggle("open", on);
-        more.setAttribute("aria-expanded", String(on));
+      const open = (on2) => {
+        menu.classList.toggle("open", on2);
+        more.setAttribute("aria-expanded", String(on2));
       };
       more.addEventListener("click", () => open(!menu.classList.contains("open")));
       stage.addEventListener("pointerdown", (e) => {
@@ -10250,12 +10597,12 @@ var FloorplanCard = class extends HTMLElement {
   }
   // Full screen: the card moves into a modal <dialog> (top layer: above Home Assistant's header,
   // sidebar and anything with a z-index), and the page asks the browser for full screen too.
-  _setFullscreen(on) {
+  _setFullscreen(on2) {
     const card = this.shadowRoot.querySelector("ha-card");
-    if (!card || on === !!this._fs) return;
-    this._fs = on;
+    if (!card || on2 === !!this._fs) return;
+    this._fs = on2;
     const doc = document;
-    if (on) {
+    if (on2) {
       const dlg = doc.createElement("dialog");
       dlg.className = "fs-dialog";
       this.shadowRoot.appendChild(dlg);
@@ -10450,6 +10797,7 @@ var FloorplanCard = class extends HTMLElement {
       btn.classList.toggle("anim-spin", b.anim === "spin");
       btn.classList.toggle("anim-ac", b.anim === "ac");
       btn.classList.toggle("flat", !!b.flat);
+      btn.classList.toggle("wait", waiting(conf.entity, "state"));
       btn.classList.toggle("selected", !!this._selected && this._selected.has(conf.entity));
       let lbl = btn.querySelector(".lbl");
       if (b.label) {
@@ -10497,10 +10845,10 @@ var FloorplanCard = class extends HTMLElement {
     if (!scene || !this._vb) return;
     const c = this._config;
     const v = this._viewState();
-    const on = !!c.group && !this._selecting && v.mode === "2d";
+    const on2 = !!c.group && !this._selecting && v.mode === "2d";
     const W = scene.clientWidth;
     const H = scene.clientHeight;
-    const key = !on || !W ? "off" : `2d|${W}x${H}`;
+    const key = !on2 || !W ? "off" : `2d|${W}x${H}`;
     if (!force && key === this._groupKey) return;
     this._groupKey = key;
     this._clearGroups();
@@ -10712,9 +11060,9 @@ var FloorplanCard = class extends HTMLElement {
     }
   }
   _bindTap(btn, conf) {
-    let timer = null;
+    let timer2 = null;
     let held = false;
-    const cancel = () => clearTimeout(timer);
+    const cancel = () => clearTimeout(timer2);
     let from = null;
     let dragged = false;
     btn.addEventListener("pointermove", (e) => {
@@ -10726,7 +11074,7 @@ var FloorplanCard = class extends HTMLElement {
       held = false;
       dragged = false;
       from = { x: e.clientX, y: e.clientY };
-      timer = setTimeout(() => {
+      timer2 = setTimeout(() => {
         held = true;
         if (navigator.vibrate) navigator.vibrate(15);
         const mod = moduleFor(conf);
@@ -10807,10 +11155,10 @@ var FloorplanCard = class extends HTMLElement {
     stage.append(toggle, bar);
     this._updateSelection();
   }
-  _setSelecting(on) {
-    this._selecting = on;
+  _setSelecting(on2) {
+    this._selecting = on2;
     this._selected = /* @__PURE__ */ new Set();
-    if (!on) this.closePopup();
+    if (!on2) this.closePopup();
     this._updateSelection();
   }
   _toggleSelected(id) {

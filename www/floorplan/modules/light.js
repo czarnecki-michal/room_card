@@ -1,5 +1,6 @@
 // Light module: badge in the light's color, popup with power, brightness, white temperature and colors.
 import { registerModule } from './registry.js';
+import { waiting } from '../live.js';
 import { escapeHtml } from '../plan-render.js';
 
 const WARM = [255, 196, 107];
@@ -72,7 +73,6 @@ export const lightModule = {
   // Tap: on / off. Hold: the popup with brightness and colours (a plain on/off light has none:
   // then the Home Assistant dialog).
   tap(ctx) {
-    if (ctx.card.setOptimistic && ctx.stateObj) ctx.card.setOptimistic(ctx.conf.entity, ctx.stateObj.state === 'on' ? 'off' : 'on');
     ctx.hass.callService('homeassistant', 'toggle', { entity_id: ctx.conf.entity });
   },
   hold(ctx) {
@@ -175,10 +175,6 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-light-p
       const $ = (s) => this.shadowRoot.querySelector(s);
       $('.power').addEventListener('click', () => {
         const action = powerAction(this._hass.states, this._ids);
-        // Flip the switch (and the plan) at once; Home Assistant confirms a moment later.
-        this._pending = { on: action === 'turn_on', until: Date.now() + 5000 };
-        if (this.card && this.card.setOptimistic) this.card.setOptimistic(this._ids, action === 'turn_on' ? 'on' : 'off');
-        this._update();
         this._call(action);
       });
       const slider = (sel, toData) => {
@@ -214,14 +210,12 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-light-p
       const st = this._stateObj;
       if (!st) return;
       const a = st.attributes;
-      let on = this._ids.some((id) => this._hass.states[id] && this._hass.states[id].state === 'on');
-      const p = this._pending;
-      if (p && (Date.now() > p.until || p.on === on)) this._pending = null;
-      else if (p) on = p.on;
+      const on = this._ids.some((id) => this._hass.states[id] && this._hass.states[id].state === 'on');
       const glow = lightGlow(st);
       this.style.setProperty('--light-color', glow.color);
       const root = this.shadowRoot;
       root.querySelector('.power').classList.toggle('on', on);
+      root.querySelector('.power').classList.toggle('wait', this._ids.some((id) => waiting(id, 'state')));
       const pct = on && typeof a.brightness === 'number' ? Math.max(1, Math.round((a.brightness / 255) * 100)) : 0;
       const onCount = this._ids.filter((id) => this._hass.states[id] && this._hass.states[id].state === 'on').length;
       root.querySelector('.sub').textContent = this._ids.length > 1

@@ -1,8 +1,9 @@
 // One room in one card: header with temperature, a 24 h graph, light tiles, thermostats,
 // devices and a vacuum button that cleans just this room.
 import {
-  BASE, HomeCard, escapeHtml, ids, nameOf, moreInfo, bindPress, domainOf, stateText, isActive, roomColor,
+  BASE, HomeCard, escapeHtml, ids, nameOf, moreInfo, bindPress, domainOf, stateText, isActive, roomColor, waiting, setSoon,
 } from './common.js';
+import { paint } from '../paint.js';
 import { roomInfo, roomSegment, unknownRoom } from './rooms-card.js';
 import { fetchSegments, segmentCleanCall, vacuumInfo } from '../modules/vacuum.js';
 import './lights-card.js';
@@ -84,6 +85,7 @@ export function climateRow(hass, conf) {
   const a = st.attributes;
   const action = { heating: 'grzeje', cooling: 'chłodzi', idle: 'czeka', off: 'wyłączony', drying: 'osusza', fan: 'nawiew' }[a.hvac_action]
     || (st.state === 'off' ? 'wyłączony' : stateText(hass, st));
+  const wait = waiting(id, 'state') ? (st.state === 'off' ? 'wyłączam…' : 'włączam…') : waiting(id) ? 'ustawiam…' : '';
   return {
     entity: id,
     name: nameOf(hass, conf),
@@ -95,7 +97,7 @@ export function climateRow(hass, conf) {
     max: a.max_temp ?? 35,
     off: st.state === 'off',
     active: ['heating', 'cooling', 'drying'].includes(a.hvac_action) || (!a.hvac_action && st.state !== 'off'),
-    action,
+    action: wait || action,
   };
 }
 
@@ -110,7 +112,11 @@ const STYLE = BASE + `
   .head .dot { background: color-mix(in srgb, var(--room, rgba(127,127,127,.5)) 20%, transparent); color: var(--room, var(--h-text)); }
   .head { display:flex; align-items:center; gap:12px; }
   .head .dot { border-radius:12px; width:40px; height:40px; }
-  .row .dot.on, .chip .dot.on { background: color-mix(in srgb, var(--h-accent) 18%, transparent); color: var(--h-accent-text, color-mix(in srgb, var(--h-accent) 85%, #000)); box-shadow:none; }
+  .row .dot.on, .chip .dot.on { background: var(--h-accent); color: var(--h-on-accent); box-shadow:none; }
+  /* on, but not heating just now */
+  .row:not(.off) .dot:not(.on) { background: color-mix(in srgb, var(--h-accent) 20%, transparent); color: var(--h-accent-text); }
+  .row, .chip { transition: background-color .2s; }
+  .chip.on { background: color-mix(in srgb, var(--h-accent) 14%, transparent); }
   .title { flex:1; min-width:0; }
   .title b { display:block; font-size:1.02em; font-weight:600; letter-spacing:-.01em; }
   .title small { display:block; font-size:.74em; color: var(--h-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -138,8 +144,7 @@ const STYLE = BASE + `
   .row .dot { width:30px; height:30px; }
   .row .dot ha-icon { --mdc-icon-size:17px; }
   .row .nm { flex:1; min-width:0; cursor:pointer; }
-  .row[data-c] .dot { cursor:pointer; transition: transform .1s; }
-  .row[data-c] .dot:active { transform: scale(.9); }
+  .row[data-c] .dot { cursor:pointer; }
   .row .nm b { display:block; font-size:.82em; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .row .nm small { display:block; font-size:.7em; color: var(--h-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .step { display:flex; align-items:center; gap:2px; flex:none; }
@@ -292,40 +297,27 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-room-card'))
       const rowsKey = JSON.stringify(climates);
       if (rowsKey !== this._rowsKey) {
         this._rowsKey = rowsKey;
+        this._climates = climates;
         const rows = root.querySelector('.rows');
         rows.classList.toggle('two', climates.length >= 2);
-        rows.innerHTML = climates.map((r, i) => `
-          <div class="row ${r.off ? 'off' : ''}" data-c="${i}">
+        // Redrawn in place and bound once: a tap is never lost to a state coming in meanwhile.
+        paint(rows, climates.map((r, i) => `<div class="row ${r.off ? 'off' : ''}" data-c="${i}">
             <span class="dot ${r.active ? 'on' : ''}" role="button" title="${r.off ? 'Włącz' : 'Wyłącz'}"><ha-icon icon="${escapeHtml(r.icon)}"></ha-icon></span>
             <span class="nm"><b>${escapeHtml(r.name)}</b><small>${fmt(r.current)}° · ${escapeHtml(r.action)}</small></span>
             <span class="step"><button class="minus" aria-label="Chłodniej"><ha-icon icon="mdi:minus"></ha-icon></button>
               <span>${r.off ? 'wył.' : `${fmt(r.target)}°`}</span>
               <button class="plus" aria-label="Cieplej"><ha-icon icon="mdi:plus"></ha-icon></button></span>
-          </div>`).join('');
-        rows.hidden = !rows.innerHTML.trim();
-        rows.querySelectorAll('.row[data-c]').forEach((el) => {
-          const r = climates[Number(el.dataset.c)];
-          el.querySelector('.nm').addEventListener('click', () => moreInfo(this, r.entity));
+          </div>`).join(''));
+        rows.hidden = !climates.length;
+        rows.onclick = (e) => {
+          const el = e.target.closest('.row[data-c]');
+          const r = el && this._climates[Number(el.dataset.c)];
+          if (!r) return;
+          if (e.target.closest('.nm')) moreInfo(this, r.entity);
           // The icon switches heating / cooling on and off.
-          el.querySelector('.dot').addEventListener('click', () => {
-            el.classList.toggle('off', !r.off);
-            this.call('climate', r.off ? 'turn_on' : 'turn_off', {}, { entity_id: r.entity });
-          });
-          const setTo = (delta) => {
-            const cur = this._pending && this._pending.entity === r.entity ? this._pending.value : r.target;
-            const value = Math.min(r.max, Math.max(r.min, Math.round(((cur ?? 20) + delta) / r.step) * r.step));
-            this._pending = { entity: r.entity, value };
-            el.querySelector('.step span').textContent = `${fmt(value)}°`;
-            clearTimeout(this._tempTimer);
-            // Wait a moment so that a few taps send one call.
-            this._tempTimer = setTimeout(() => {
-              this._pending = null;
-              this.call('climate', 'set_temperature', { temperature: value }, { entity_id: r.entity });
-            }, 700);
-          };
-          el.querySelector('.minus').addEventListener('click', () => setTo(-r.step));
-          el.querySelector('.plus').addEventListener('click', () => setTo(r.step));
-        });
+          else if (e.target.closest('.dot')) this.call('climate', r.off ? 'turn_on' : 'turn_off', {}, { entity_id: r.entity });
+          else if (e.target.closest('button')) this._step(r.entity, e.target.closest('.plus') ? 1 : -1);
+        };
       }
 
       // Other devices as chips: tap toggles, hold opens details.
@@ -334,11 +326,11 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-room-card'))
         const st = hass.states[id];
         if (!st) return null;
         return { entity: id, name: nameOf(hass, conf), icon: (typeof conf === 'object' && conf.icon) || st.attributes.icon || 'mdi:power',
-          on: isActive(st), state: stateText(hass, st), toggle: TOGGLE.includes(domainOf(id)) && (typeof conf !== 'object' || conf.toggle !== false) };
+          on: isActive(st), wait: waiting(id, 'state'), state: stateText(hass, st), toggle: TOGGLE.includes(domainOf(id)) && (typeof conf !== 'object' || conf.toggle !== false) };
       }).filter(Boolean);
       // The vacuum: tap asks, a second tap cleans this room; while it works, a tap sends it home.
       if (v) {
-        chips.unshift({ entity: c.vacuum, vacuum: true, name: c.vacuum_name || nameOf(hass, c.vacuum), icon: 'mdi:robot-vacuum', on: v.busy,
+        chips.unshift({ entity: c.vacuum, vacuum: true, wait: waiting(c.vacuum, 'state'), name: c.vacuum_name || nameOf(hass, c.vacuum), icon: 'mdi:robot-vacuum', on: v.busy,
           confirm: !!this._confirm,
           state: this._confirm ? (c.vacuum_room === false && c.vacuum_segment == null ? 'Sprzątać całe mieszkanie?' : `Sprzątać ${c.name.toLowerCase()}?`) : v.busy ? `${v.status} · stuknij: do stacji`
             : `${v.status}${v.battery != null ? ` · ${v.battery}%` : ''}` });
@@ -347,30 +339,44 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-room-card'))
       if (chipsKey !== this._chipsKey) {
         this._chipsKey = chipsKey;
         const host = root.querySelector('.chips');
-        host.innerHTML = chips.map((ch, i) => `<div class="chip ${ch.confirm ? 'confirm' : ''}" data-i="${i}" role="button" tabindex="0">
-          <span class="dot ${ch.on ? 'on' : ''}"><ha-icon icon="${escapeHtml(ch.icon)}"></ha-icon></span><b>${escapeHtml(ch.name)}</b><small>${escapeHtml(ch.state)}</small></div>`).join('');
+        this._chips = chips;
+        paint(host, chips.map((ch, i) => `<div class="chip ${ch.confirm ? 'confirm' : ''} ${ch.on ? 'on' : ''}" data-i="${i}" role="button" tabindex="0">
+          <span class="dot ${ch.on ? 'on' : ''} ${ch.wait ? 'wait' : ''}"><ha-icon icon="${escapeHtml(ch.icon)}"></ha-icon></span><b>${escapeHtml(ch.name)}</b><small>${escapeHtml(ch.state)}</small></div>`).join(''));
         host.hidden = !chips.length;
         host.querySelectorAll('.chip').forEach((el) => {
-          const ch = chips[Number(el.dataset.i)];
-          if (ch.vacuum) {
-            bindPress(el, () => this._vacuumTap(v, el), () => moreInfo(this, ch.entity));
-            return;
-          }
+          if (el._bound) return;
+          el._bound = true;
+          const ch = () => this._chips[Number(el.dataset.i)];
           bindPress(el, () => {
-            if (!ch.toggle) return moreInfo(this, ch.entity);
-            el.querySelector('.dot').classList.toggle('on');
-            return this.call('homeassistant', 'toggle', {}, { entity_id: ch.entity });
-          }, () => moreInfo(this, ch.entity));
+            const c1 = ch();
+            if (c1.vacuum) return this._vacuumTap(el);
+            if (!c1.toggle) return moreInfo(this, c1.entity);
+            return this.call('homeassistant', 'toggle', {}, { entity_id: c1.entity });
+          }, () => moreInfo(this, ch().entity));
         });
       }
     }
 
+    // Plus / minus of a thermostat; one that is off is switched on first.
+    _step(entity, dir) {
+      const r = climateRow(this._hass, entity);
+      if (!r) return;
+      if (r.off) {
+        this.call('climate', 'turn_on', {}, { entity_id: entity });
+        return;
+      }
+      const value = Math.min(r.max, Math.max(r.min, Math.round(((r.target ?? 20) + dir * r.step) / r.step) * r.step));
+      setSoon(this._hass, this, entity, 'temperature', Math.round(value * 100) / 100,
+        (temperature) => this.call('climate', 'set_temperature', { temperature }, { entity_id: entity }));
+    }
+
     // First tap asks, second tap cleans this room; while busy, a tap sends it home.
-    async _vacuumTap(v, btn) {
+    async _vacuumTap(btn) {
       const c = this._config;
+      const busy = ['cleaning', 'returning'].includes((this._hass.states[c.vacuum] || {}).state);
       const err = this.shadowRoot.querySelector('.err');
       err.hidden = true;
-      if (v.busy) {
+      if (busy) {
         this._confirm = false;
         this.call('vacuum', 'return_to_base', {}, { entity_id: c.vacuum });
         return;
@@ -401,6 +407,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-room-card'))
         err.textContent = `Odkurzacz: ${(e && e.message) || e}`;
         err.hidden = false;
       }
+      btn.classList.remove('busy');
       this._chipsKey = null;
       this.update();
     }

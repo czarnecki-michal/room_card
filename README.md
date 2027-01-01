@@ -26,6 +26,11 @@ w ikonę tylko otwiera jej pokój, więc nic nie włączysz przypadkiem.
   i obracają (prawy przycisk obraca). „←” wraca do całego mieszkania,
   a pod „⋯” są ściany, obrót i zaznaczanie kilku świateł. Tło jest w kolorach
   motywu w dzień i ciemne w nocy.
+- **Kliknięcie widać od razu.** Przycisk ugina się pod palcem, aplikacja
+  Home Assistant na telefonie lekko wibruje, a karta od razu pokazuje nowy
+  stan i trzyma go, aż urządzenie go potwierdzi (ikona w tym czasie pulsuje).
+  Gdy urządzenie nie odpowie, wraca prawdziwy stan z komunikatem. Szybkie
+  kliknięcia plus i minus sumują się i idą do urządzenia jednym poleceniem.
 - **Popupy urządzeń:**
   - światła (po przytrzymaniu): jasność, barwa i kolor, sterowanie kilkoma
     naraz;

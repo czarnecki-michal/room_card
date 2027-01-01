@@ -20,7 +20,6 @@ function hostFor(card) {
     planBounds: null,
     setRoomPicker() {},
     highlightRooms() {},
-    setOptimistic() {},
     get _config() { return { entities: card._config.speakers || [{ entity: card._config.entity }] }; },
     get maEntryId() { return card._config.ma_config_entry_id || null; },
   };

@@ -983,6 +983,77 @@ try {
     assert.deepEqual(errors, []);
     await pg.close();
   });
+  await check('slow devices: taps show at once, plus and minus add up', async () => {
+    const pg = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    const errors = [];
+    pg.on('pageerror', (e) => errors.push(e.message));
+    await pg.goto(`${base.replace('index.html', 'home.html')}?lag=1500`);
+    const room = pg.locator('home-room-card').first();
+    const row = (n) => room.locator('.row').nth(n);
+    const temp = (n) => row(n).locator('.step span').innerText();
+    await pg.evaluate(() => { window.__haptic = 0; window.addEventListener('haptic', () => { window.__haptic += 1; }); });
+    const sent = () => pg.evaluate(() => window.__calls.filter((c) => c[1] === 'set_temperature').map((c) => [c[3].entity_id, c[2].temperature]));
+    // A lamp: on the tile at once, before the device answers.
+    const tile = room.locator('.tile').nth(2);
+    assert.equal(await tile.getAttribute('aria-pressed'), 'false');
+    await tile.locator('.name').tap();
+    assert.equal(await tile.getAttribute('aria-pressed'), 'true');
+    assert.ok(await pg.evaluate(() => window.__haptic) >= 1, 'the phone is asked to vibrate');
+    // Four quick taps = 2 degrees, one call; another thermostat right after keeps its own.
+    for (let i = 0; i < 4; i++) await row(0).locator('.plus').tap();
+    assert.equal(await temp(0), '24°');
+    await row(1).locator('.minus').tap();
+    await pg.waitForTimeout(800);
+    assert.deepEqual(await sent(), [['climate.salon', 24], ['climate.klima', 21]]);
+    // News from Home Assistant with the old value does not take it back, and the next tap counts from 24.
+    await pg.evaluate(() => window.__tick());
+    assert.equal(await temp(0), '24°');
+    assert.match(await row(0).innerText(), /ustawiam/);
+    await row(0).locator('.plus').tap();
+    assert.equal(await temp(0), '24,5°');
+    await pg.waitForTimeout(1000); // 24 is confirmed meanwhile
+    assert.equal(await temp(0), '24,5°');
+    await pg.waitForTimeout(1800);
+    assert.equal(await temp(0), '24,5°');
+    assert.match(await row(0).innerText(), /grzeje/);
+    // On and off again before the lamp answers: no flicker back.
+    await tile.locator('.name').tap();
+    await tile.locator('.name').tap();
+    for (let i = 0; i < 8; i++) {
+      assert.equal(await tile.getAttribute('aria-pressed'), 'true', `step ${i}`);
+      await pg.waitForTimeout(300);
+    }
+    // A call that fails gives the real state back.
+    await pg.evaluate(() => {
+      const c = document.querySelector('home-room-card');
+      const h = window.fakeHass();
+      h.callService = async () => { throw new Error('no'); };
+      c.hass = h;
+    });
+    await tile.locator('.name').tap();
+    await pg.waitForTimeout(100);
+    assert.equal(await tile.getAttribute('aria-pressed'), 'true');
+    assert.deepEqual(errors, []);
+    await pg.close();
+  });
+  await check('slow devices: a popup keeps the taps too', async () => {
+    const pg = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    await pg.goto(`${base}?lag=1200`);
+    await card(pg, '.badge[data-entity="climate.salon"]').click();
+    const pop = (s) => pg.locator(`floorplan-climate-popup ${s}`);
+    for (let i = 0; i < 3; i++) await pop('.plus').click();
+    assert.equal(await pop('.target').innerText(), '23.5°');
+    await pg.waitForTimeout(900);
+    await pg.evaluate(() => window.__tick());
+    assert.equal(await pop('.target').innerText(), '23.5°');
+    await pop('.plus').click();
+    assert.equal(await pop('.target').innerText(), '24°');
+    await pop('button[data-mode="auto"]').click();
+    assert.match(await pop('button[data-mode="auto"]').getAttribute('class'), /on/);
+    await pop('.power').click();
+    assert.doesNotMatch(await pop('.power').getAttribute('class'), /\bon\b/);
+    await pg.close();
+  });
   await check('full screen: the card covers the screen and comes back', async () => {
     const vp = twin.viewportSize();
     await card(twin, '.fs-btn').click();

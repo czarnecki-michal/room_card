@@ -2,6 +2,7 @@
 // HA's frontend keeps in hass.entities / hass.devices. Lets popups show e.g. PM2.5, filter life,
 // water level, child lock or LED brightness without configuring each entity.
 import { escapeHtml } from '../plan-render.js';
+import { on } from '../paint.js';
 
 const SENSOR_ICONS = {
   pm25: 'mdi:blur', pm10: 'mdi:blur-linear', aqi: 'mdi:air-filter', humidity: 'mdi:water-percent',
@@ -108,7 +109,7 @@ export function siblingsHtml(sib, { skipSensors = [] } = {}) {
 
 export function bindSiblings(root, call) {
   root.querySelectorAll('button[data-switch]').forEach((b) =>
-    b.addEventListener('click', () => call('switch', b.classList.contains('on') ? 'turn_off' : 'turn_on', { entity_id: b.dataset.switch })));
+    on(b, 'click', () => call('switch', b.classList.contains('on') ? 'turn_off' : 'turn_on', { entity_id: b.dataset.switch })));
   root.querySelectorAll('button[data-select]').forEach((b) =>
-    b.addEventListener('click', () => call('select', 'select_option', { entity_id: b.dataset.select, option: b.dataset.option })));
+    on(b, 'click', () => call('select', 'select_option', { entity_id: b.dataset.select, option: b.dataset.option })));
 }

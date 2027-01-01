@@ -1,6 +1,8 @@
 // Vacuum module (e.g. Roborock): animated badge while cleaning, popup with controls and room cleaning.
 import { registerModule } from './registry.js';
 import { escapeHtml } from '../plan-render.js';
+import { paint, on } from '../paint.js';
+import { waiting } from '../live.js';
 import { BASE_STYLE } from './popup-style.js';
 import { heroHtml, HERO_STYLE, batteryColor } from './hero.js';
 import { deviceSiblings } from './device.js';
@@ -222,7 +224,8 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-vacuum-
     _render() {
       const st = this._hass.states[this.conf.entity];
       const info = vacuumInfo(st);
-      const key = JSON.stringify(info);
+      const wait = waiting(this.conf.entity, 'state');
+      const key = JSON.stringify([info, wait]);
       if (key === this._key) return;
       const rooms = this._rooms();
       if (this.card && this.card.highlightRooms) {
@@ -249,8 +252,8 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-vacuum-
         area ? { icon: 'mdi:texture-box', name: 'Powierzchnia', value: fmt(area) } : null,
         time ? { icon: 'mdi:timer-outline', name: 'Czas', value: fmt(time) } : null,
       ];
-      this.shadowRoot.innerHTML = `<style>${STYLE}</style>
-        <div class="head"><h2>${escapeHtml(name)}<div class="sub status">${escapeHtml(info.status)}</div></h2></div>
+      paint(this.shadowRoot, `<style>${STYLE}</style>
+        <div class="head"><h2>${escapeHtml(name)}<div class="sub status">${escapeHtml(info.status)}${wait ? ' · wysłano…' : ''}</div></h2></div>
         ${heroHtml(ring, facts)}
         <div class="label">Sterowanie</div>
         <div class="btns">
@@ -262,15 +265,15 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-vacuum-
         ${info.fanSpeeds.length ? `<div class="label">Moc ssania</div><div class="chips">${info.fanSpeeds
           .map((f) => `<button data-fan="${escapeHtml(f)}" class="${f === info.fanSpeed ? 'on' : ''}">${escapeHtml(fanSpeedName(f))}</button>`)
           .join('')}</div>` : ''}
-        ${this._roomsHtml()}`;
+        ${this._roomsHtml()}`);
       this.shadowRoot.querySelectorAll('button[data-svc]').forEach((btn) =>
-        btn.addEventListener('click', () => this._call(btn.dataset.svc)));
+        on(btn, 'click', () => this._call(btn.dataset.svc)));
       this.shadowRoot.querySelectorAll('button[data-seg]').forEach((btn) =>
-        btn.addEventListener('click', () => this._toggle(Number(btn.dataset.seg))));
+        on(btn, 'click', () => this._toggle(Number(btn.dataset.seg))));
       const rep = this.shadowRoot.querySelector('.rep');
-      if (rep) rep.addEventListener('click', () => { this._repeat = this._repeat > 1 ? 1 : 2; this._key = null; this._render(); });
+      if (rep) on(rep, 'click', () => { this._repeat = this._repeat > 1 ? 1 : 2; this._key = null; this._render(); });
       const go = this.shadowRoot.querySelector('.go');
-      if (go) go.addEventListener('click', () => {
+      if (go) on(go, 'click', () => {
         const segs = rooms.filter((r) => this._sel.has(r.segment)).map((r) => r.segment);
         const [d, svc, data] = segmentCleanCall(this.conf.entity, segs, this._repeat);
         Promise.resolve(this._hass.callService(d, svc, data)).catch((err) => console.warn('floorplan-card: segment clean failed', err));
@@ -279,7 +282,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-vacuum-
         this._render();
       });
       this.shadowRoot.querySelectorAll('button[data-fan]').forEach((btn) =>
-        btn.addEventListener('click', () => this._call('set_fan_speed', { fan_speed: btn.dataset.fan })));
+        on(btn, 'click', () => this._call('set_fan_speed', { fan_speed: btn.dataset.fan })));
     }
   }
   customElements.define('floorplan-vacuum-popup', FloorplanVacuumPopup);

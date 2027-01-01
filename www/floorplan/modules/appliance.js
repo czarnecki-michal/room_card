@@ -3,6 +3,7 @@
 // found by name among the entities of the same device.
 import { registerModule } from './registry.js';
 import { escapeHtml } from '../plan-render.js';
+import { paint, on } from '../paint.js';
 import { BASE_STYLE } from './popup-style.js';
 import { deviceSiblings, deviceName, siblingsHtml, bindSiblings, SIBLING_STYLE } from './device.js';
 import { heroHtml, HERO_STYLE } from './hero.js';
@@ -193,7 +194,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-applian
       const canStart = !i.running && i.selectId && i.programs.length && i.remote !== false;
       const rest = { ...i.sib, sensors: i.sib.sensors.filter((x) => !i.used.has(x.id)), switches: i.sib.switches.filter((x) => !i.power || x.id !== i.power.id),
         selects: i.sib.selects.filter((x) => x.id !== i.selectId) };
-      this.shadowRoot.innerHTML = `<style>${STYLE}</style>
+      paint(this.shadowRoot, `<style>${STYLE}</style>
         <div class="head"><h2>${escapeHtml(name)}<div class="sub">${escapeHtml(i.label)}</div></h2>
           ${i.power ? `<button class="power main ${i.power.on ? 'on' : ''}" aria-label="Zasilanie"></button>` : ''}</div>
         ${heroHtml(ring, facts)}
@@ -201,14 +202,14 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-applian
         ${i.programs.length && !i.running ? `<div class="label">${canStart ? 'Uruchom program' : 'Programy'}</div><div class="chips">${i.programs
           .map((p) => `<button data-program="${escapeHtml(p)}" class="${p === i.programValue ? 'on' : ''}" ${canStart ? '' : 'disabled'}>${escapeHtml(programName(p))}</button>`)
           .join('')}</div>${i.remote === false ? '<div class="note">Żeby uruchamiać zdalnie, włącz „Start zdalny” na zmywarce.</div>' : ''}` : ''}
-        ${siblingsHtml(rest)}`;
+        ${siblingsHtml(rest)}`);
       const root = this.shadowRoot;
       const pw = root.querySelector('.power.main');
-      if (pw) pw.addEventListener('click', () => this._call('switch', i.power.on ? 'turn_off' : 'turn_on', { entity_id: i.power.id }));
+      if (pw) on(pw, 'click', () => this._call('switch', i.power.on ? 'turn_off' : 'turn_on', { entity_id: i.power.id }));
       root.querySelectorAll('button[data-press]').forEach((x) =>
-        x.addEventListener('click', () => this._call('button', 'press', { entity_id: x.dataset.press })));
+        on(x, 'click', () => this._call('button', 'press', { entity_id: x.dataset.press })));
       root.querySelectorAll('button[data-program]').forEach((x) =>
-        x.addEventListener('click', () => this._call('select', 'select_option', { entity_id: i.selectId, option: x.dataset.program })));
+        on(x, 'click', () => this._call('select', 'select_option', { entity_id: i.selectId, option: x.dataset.program })));
       bindSiblings(root, (d, s, data) => this._call(d, s, data));
     }
   });
