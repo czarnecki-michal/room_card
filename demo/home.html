@@ -122,6 +122,13 @@
       add('home-commute-card', { entity: 'weather.dom', latitude: 52.2, longitude: 20.6, compact: true });
       add('home-commute-card', { entity: 'weather.dom', latitude: 52.2, longitude: 20.6 });
     }
+    // ?climate=1: the thermostat tiles alone (w = their width).
+    const q = new URLSearchParams(location.search);
+    if (q.get('climate')) {
+      page.innerHTML = '';
+      page.style.gridTemplateColumns = `minmax(0, ${q.get('w') || 420}px)`;
+      add('home-climate-card', { entities: [{ entity: 'climate.salon', name: 'Salon' }, { entity: 'climate.sypialnia', name: 'Sypialnia' }, { entity: 'climate.klima', name: 'Klimatyzacja', icon: 'mdi:air-conditioner' }] });
+    }
     // ?printer=running|pause|idle|done: the 3D printer card alone.
     if (new URLSearchParams(location.search).get('printer')) {
       page.innerHTML = '';

@@ -1036,6 +1036,45 @@ try {
     assert.deepEqual(errors, []);
     await pg.close();
   });
+  await check('thermostat tiles: plus and minus, the bar, the switch; fit any width', async () => {
+    const pg = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    const errors = [];
+    pg.on('pageerror', (e) => errors.push(e.message));
+    await pg.goto(`${base.replace('index.html', 'home.html')}?climate=1&w=366`);
+    const c = (s) => pg.locator('home-climate-card .row').first().locator(s);
+    const last = () => pg.evaluate(() => window.__calls.at(-1));
+    await c('.plus').click();
+    await c('.plus').click();
+    assert.equal(await c('.step span').innerText(), '23°');
+    await pg.waitForTimeout(700);
+    assert.deepEqual(await last(), ['climate', 'set_temperature', { temperature: 23 }, { entity_id: 'climate.salon' }]);
+    // Drag the bar to its middle: 20 degrees of 10–30, one call. A tap on it changes nothing.
+    const b = await c('.bar').boundingBox();
+    const n = await pg.evaluate(() => window.__calls.length);
+    await pg.mouse.click(b.x + 5, b.y + 4);
+    assert.equal(await c('.step span').innerText(), '23°');
+    await pg.mouse.move(b.x + b.width * 0.65, b.y + 4);
+    await pg.mouse.down();
+    await pg.mouse.move(b.x + b.width / 2, b.y + 4, { steps: 6 });
+    assert.equal(await c('.step span').innerText(), '20°', 'follows the finger');
+    await pg.mouse.up();
+    await pg.waitForTimeout(700);
+    assert.deepEqual((await last())[2], { temperature: 20 });
+    assert.equal(await pg.evaluate(() => window.__calls.length), n + 1);
+    await c('.dot').click();
+    assert.equal(await c('.step span').innerText(), 'wył.');
+    await c('.plus').click();
+    assert.equal((await last())[1], 'turn_on');
+    for (const w of [300, 366, 560, 860]) {
+      await pg.setViewportSize({ width: w + 40, height: 844 });
+      await pg.evaluate((x) => { document.getElementById('page').style.gridTemplateColumns = `minmax(0, ${x}px)`; }, w);
+      const bad = await pg.evaluate(() => [...document.querySelector('home-climate-card').shadowRoot.querySelectorAll('.row')]
+        .filter((r) => r.scrollWidth > r.clientWidth || [...r.querySelectorAll('button, .bar')].some((x) => x.getBoundingClientRect().right > r.getBoundingClientRect().right)).length);
+      assert.equal(bad, 0, `width ${w}`);
+    }
+    assert.deepEqual(errors, []);
+    await pg.close();
+  });
   await check('slow devices: a popup keeps the taps too', async () => {
     const pg = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     await pg.goto(`${base}?lag=1200`);

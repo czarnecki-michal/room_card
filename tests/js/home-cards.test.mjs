@@ -120,7 +120,8 @@ test('rooms: vacuum status and the Roborock segment of a room', () => {
   assert.equal(roomSegment({ name: 'X', vacuum_room: 'łazienka' }, segs), 18);
 });
 
-import { historyPoints, sparkPath, climateRow, smoothSeries } from '../../www/floorplan/home/room-card.js';
+import { historyPoints, sparkPath, smoothSeries } from '../../www/floorplan/home/room-card.js';
+import { climateRow } from '../../www/floorplan/home/climate-card.js';
 
 test('room card: history points, sparkline and thermostat rows', () => {
   const pts = historyPoints([{ s: '20.5', lu: 1000 }, { s: 'unavailable', lu: 1100 }, { s: '21', lu: 1200 }]);

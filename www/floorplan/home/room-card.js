@@ -1,12 +1,13 @@
 // One room in one card: header with temperature, a 24 h graph, light tiles, thermostats,
 // devices and a vacuum button that cleans just this room.
 import {
-  BASE, HomeCard, escapeHtml, ids, nameOf, moreInfo, bindPress, domainOf, stateText, isActive, roomColor, waiting, setSoon,
+  BASE, HomeCard, escapeHtml, ids, nameOf, moreInfo, bindPress, domainOf, stateText, isActive, roomColor, waiting,
 } from './common.js';
 import { paint } from '../paint.js';
 import { roomInfo, roomSegment, unknownRoom } from './rooms-card.js';
 import { fetchSegments, segmentCleanCall, vacuumInfo } from '../modules/vacuum.js';
 import './lights-card.js';
+import './climate-card.js';
 
 // History API (minimal response) → [[ms, value], ...].
 export function historyPoints(list) {
@@ -78,31 +79,6 @@ export function sparkPath(points, w, h, from, to, pad = 3, buckets = 24, minSpan
   return monotonePath(series.map(([t, v]) => [x(t), y(v)]));
 }
 
-export function climateRow(hass, conf) {
-  const id = typeof conf === 'string' ? conf : conf.entity;
-  const st = hass.states[id];
-  if (!st) return null;
-  const a = st.attributes;
-  const action = { heating: 'grzeje', cooling: 'chłodzi', idle: 'czeka', off: 'wyłączony', drying: 'osusza', fan: 'nawiew' }[a.hvac_action]
-    || (st.state === 'off' ? 'wyłączony' : stateText(hass, st));
-  const wait = waiting(id, 'state') ? (st.state === 'off' ? 'wyłączam…' : 'włączam…') : waiting(id) ? 'ustawiam…' : '';
-  return {
-    entity: id,
-    name: nameOf(hass, conf),
-    icon: (typeof conf === 'object' && conf.icon) || (st.state === 'cool' ? 'mdi:snowflake' : 'mdi:radiator'),
-    current: a.current_temperature,
-    target: a.temperature,
-    step: a.target_temp_step || (a.temperature % 1 ? 0.5 : 0.5),
-    min: a.min_temp ?? 5,
-    max: a.max_temp ?? 35,
-    off: st.state === 'off',
-    active: ['heating', 'cooling', 'drying'].includes(a.hvac_action) || (!a.hvac_action && st.state !== 'off'),
-    action: wait || action,
-  };
-}
-
-const fmt = (v) => (v == null ? '–' : String(Math.round(v * 10) / 10).replace('.', ','));
-
 const STYLE = BASE + `
   .card { padding:16px; display:flex; flex-direction:column; gap:12px; position:relative; overflow:hidden; }
   /* The room's colour: a soft wash at the top and the tint of its icon. */
@@ -112,10 +88,8 @@ const STYLE = BASE + `
   .head .dot { background: color-mix(in srgb, var(--room, rgba(127,127,127,.5)) 20%, transparent); color: var(--room, var(--h-text)); }
   .head { display:flex; align-items:center; gap:12px; }
   .head .dot { border-radius:12px; width:40px; height:40px; }
-  .row .dot.on, .chip .dot.on { background: var(--h-accent); color: var(--h-on-accent); box-shadow:none; }
-  /* on, but not heating just now */
-  .row:not(.off) .dot:not(.on) { background: color-mix(in srgb, var(--h-accent) 20%, transparent); color: var(--h-accent-text); }
-  .row, .chip { transition: background-color .2s; }
+  .chip .dot.on { background: var(--h-accent); color: var(--h-on-accent); box-shadow:none; }
+  .chip { transition: background-color .2s; }
   .chip.on { background: color-mix(in srgb, var(--h-accent) 14%, transparent); }
   .title { flex:1; min-width:0; }
   .title b { display:block; font-size:1.02em; font-weight:600; letter-spacing:-.01em; }
@@ -131,30 +105,8 @@ const STYLE = BASE + `
   .graph .a { fill: url(#fade); stroke:none; }
   .graph .h { fill:none; stroke: var(--h-muted); stroke-width:1.2; stroke-dasharray: 3 3; opacity:.55; vector-effect: non-scaling-stroke; }
   .graph:empty { display:none; }
-  .rows { display:flex; flex-direction:column; gap:6px; }
-  /* two thermostats: side by side, the +/- under the name */
-  .rows.two { display:grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .rows.two .row { flex-wrap:wrap; gap:8px; padding:10px; }
-  .rows.two .row .nm { flex:1 1 0; }
-  .rows.two .row .step { flex:1 0 100%; justify-content:space-between; }
-  .rows.two .row .step span { min-width:0; }
   .chip.confirm { background: color-mix(in srgb, var(--h-accent) 22%, transparent); }
   .chip.confirm small { color: var(--h-accent-text, var(--h-accent)); font-weight:600; }
-  .row { display:flex; align-items:center; gap:10px; padding:8px 8px 8px 10px; border-radius:16px; background: var(--home-tile, rgba(127,127,127,.07)); }
-  .row .dot { width:30px; height:30px; }
-  .row .dot ha-icon { --mdc-icon-size:17px; }
-  .row .nm { flex:1; min-width:0; cursor:pointer; }
-  .row[data-c] .dot { cursor:pointer; }
-  .row .nm b { display:block; font-size:.82em; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .row .nm small { display:block; font-size:.7em; color: var(--h-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .step { display:flex; align-items:center; gap:2px; flex:none; }
-  .step button { width:30px; height:30px; border-radius:50%; display:flex; align-items:center; justify-content:center; background: rgba(127,127,127,.1); }
-  .step button { position:relative; }
-  .step button::after { content:''; position:absolute; inset:-6px; } /* 42 px to touch */
-  .step button:hover { background: rgba(127,127,127,.2); }
-  .step button ha-icon { --mdc-icon-size:16px; }
-  .step span { min-width:46px; text-align:center; font-size:.95em; font-weight:600; font-variant-numeric: tabular-nums; }
-  .row.off .step span { color: var(--h-muted); }
   .act { height:30px; padding:0 12px; border-radius:15px; font-size:.74em; font-weight:600; flex:none; display:flex; align-items:center; gap:6px;
          background: rgba(127,127,127,.12); }
   .act ha-icon { --mdc-icon-size:16px; }
@@ -235,7 +187,12 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-room-card'))
         this._lights.setConfig({ title: false, compact: true, entities: c.lights, light_colors: c.light_colors });
         $('.lights').appendChild(this._lights);
       } else $('.lights').remove();
-      this._rowsKey = null;
+      this._climate = null;
+      if (ids(c.climate).length) {
+        this._climate = document.createElement('home-climate-card');
+        this._climate.setConfig({ compact: true, entities: c.climate });
+        $('.rows').appendChild(this._climate);
+      } else $('.rows').remove();
       this._chipsKey = null;
       this._confirm = false;
       this._history = null;
@@ -290,36 +247,10 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-room-card'))
       humEl.textContent = info.humNote ? info.humNote.text : '';
       humEl.dataset.level = info.humNote ? info.humNote.level : '';
 
-      // Thermostats as rows (two or more: side by side); the vacuum is a chip with the devices.
-      const climates = (c.climate || []).map((x) => climateRow(hass, x)).filter(Boolean);
+      if (this._climate) this._climate.hass = hass;
+      // The vacuum is a chip with the devices.
       const vac = c.vacuum && hass.states[c.vacuum];
       const v = vac ? { ...vacuumInfo(vac), busy: ['cleaning', 'returning'].includes(vac.state) } : null;
-      const rowsKey = JSON.stringify(climates);
-      if (rowsKey !== this._rowsKey) {
-        this._rowsKey = rowsKey;
-        this._climates = climates;
-        const rows = root.querySelector('.rows');
-        rows.classList.toggle('two', climates.length >= 2);
-        // Redrawn in place and bound once: a tap is never lost to a state coming in meanwhile.
-        paint(rows, climates.map((r, i) => `<div class="row ${r.off ? 'off' : ''}" data-c="${i}">
-            <span class="dot ${r.active ? 'on' : ''}" role="button" title="${r.off ? 'Włącz' : 'Wyłącz'}"><ha-icon icon="${escapeHtml(r.icon)}"></ha-icon></span>
-            <span class="nm"><b>${escapeHtml(r.name)}</b><small>${fmt(r.current)}° · ${escapeHtml(r.action)}</small></span>
-            <span class="step"><button class="minus" aria-label="Chłodniej"><ha-icon icon="mdi:minus"></ha-icon></button>
-              <span>${r.off ? 'wył.' : `${fmt(r.target)}°`}</span>
-              <button class="plus" aria-label="Cieplej"><ha-icon icon="mdi:plus"></ha-icon></button></span>
-          </div>`).join(''));
-        rows.hidden = !climates.length;
-        rows.onclick = (e) => {
-          const el = e.target.closest('.row[data-c]');
-          const r = el && this._climates[Number(el.dataset.c)];
-          if (!r) return;
-          if (e.target.closest('.nm')) moreInfo(this, r.entity);
-          // The icon switches heating / cooling on and off.
-          else if (e.target.closest('.dot')) this.call('climate', r.off ? 'turn_on' : 'turn_off', {}, { entity_id: r.entity });
-          else if (e.target.closest('button')) this._step(r.entity, e.target.closest('.plus') ? 1 : -1);
-        };
-      }
-
       // Other devices as chips: tap toggles, hold opens details.
       const chips = (c.devices || []).map((conf) => {
         const id = typeof conf === 'string' ? conf : conf.entity;
@@ -355,19 +286,6 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-room-card'))
           }, () => moreInfo(this, ch().entity));
         });
       }
-    }
-
-    // Plus / minus of a thermostat; one that is off is switched on first.
-    _step(entity, dir) {
-      const r = climateRow(this._hass, entity);
-      if (!r) return;
-      if (r.off) {
-        this.call('climate', 'turn_on', {}, { entity_id: entity });
-        return;
-      }
-      const value = Math.min(r.max, Math.max(r.min, Math.round(((r.target ?? 20) + dir * r.step) / r.step) * r.step));
-      setSoon(this._hass, this, entity, 'temperature', Math.round(value * 100) / 100,
-        (temperature) => this.call('climate', 'set_temperature', { temperature }, { entity_id: entity }));
     }
 
     // First tap asks, second tap cleans this room; while busy, a tap sends it home.
