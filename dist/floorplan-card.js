@@ -406,7 +406,7 @@ var init_registry = __esm({
 var CARD_VERSION;
 var init_version = __esm({
   "www/floorplan/version.js"() {
-    CARD_VERSION = "0.45.0";
+    CARD_VERSION = "0.46.0";
   }
 });
 
@@ -2500,7 +2500,7 @@ function plural2(n3, [one, few, many]) {
   const dd = n3 % 100;
   return `${n3} ${d >= 2 && d <= 4 && (dd < 12 || dd > 14) ? few : many}`;
 }
-var clone, setRoomTemperature, setRoomHumidity, DRAG_SLOP, STYLE22;
+var clone, setRoomTemperature, setRoomHumidity, DRAG_SLOP, STYLE24;
 var init_floorplan_card_editor = __esm({
   "www/floorplan/floorplan-card-editor.js"() {
     init_plan_render();
@@ -2514,7 +2514,7 @@ var init_floorplan_card_editor = __esm({
     setRoomTemperature = (config, roomId, entityId) => setRoomSensor(config, "room_temperatures", roomId, entityId);
     setRoomHumidity = (config, roomId, entityId) => setRoomSensor(config, "room_humidities", roomId, entityId);
     DRAG_SLOP = 6;
-    STYLE22 = `
+    STYLE24 = `
   :host { display:block; color: var(--primary-text-color, #e6e9ee); --line: rgba(255,255,255,.12); --soft: rgba(255,255,255,.04); }
   .sec { border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:12px; background: var(--soft); }
   .sec > summary { list-style:none; cursor:pointer; display:flex; align-items:center; gap:10px; }
@@ -2692,7 +2692,7 @@ var init_floorplan_card_editor = __esm({
           const sec = (key, n3, title, what, body, open = true) => `<details class="sec" data-sec="${key}" ${this._secOpen[key] ?? open ? "open" : ""}>
           <summary><span class="num">${n3}</span><h3>${title}<span class="what">${what}</span></h3></summary>${body}</details>`;
           this.shadowRoot.innerHTML = `
-        <style>${STYLE22}</style>
+        <style>${STYLE24}</style>
         ${sec("file", 1, "Plik i rodzaj karty", "", `
           <label class="field"><b>Plik Sweet Home 3D (.sh3d) <span class="ver">v${CARD_VERSION}</span></b>
             <input type="text" class="opt-model" value="${escapeHtml(model || "")}" placeholder="homeassistant/www/mieszkanie.sh3d"></label>
@@ -2795,7 +2795,7 @@ var init_floorplan_card_editor = __esm({
             });
           }
           const auto = new Map(vacuumRooms(plan.rooms, { entity: conf.entity }, segs || []).filter((r) => r.roomId).map((r) => [r.roomId, r]));
-          const rows = plan.rooms.map((r) => {
+          const rows2 = plan.rooms.map((r) => {
             const val = conf.rooms && conf.rooms[r.id] !== void 0 ? String(conf.rooms[r.id]) : "";
             const a = auto.get(r.id);
             const input = segs && segs.length ? `<select class="vac-room" data-room-id="${escapeHtml(r.id)}">
@@ -2805,7 +2805,7 @@ var init_floorplan_card_editor = __esm({
             return `<label><span>${escapeHtml(r.name || r.id)}</span>${input}</label>`;
           }).join("");
           const note = segs === null || segs === void 0 ? "Pobieranie pokoi z odkurzacza\u2026" : segs.length ? "Pokoje z planu po\u0142\u0105czone z pokojami odkurzacza. \u201Eauto\u201D \u0142\u0105czy po nazwie." : "Odkurzacz nie poda\u0142 pokoi (us\u0142uga roborock.get_maps). Pokoje musz\u0105 by\u0107 wydzielone i nazwane w aplikacji Roborock (Mapa \u2192 Edytuj \u2192 Podziel pokoje / Nazwij). Mo\u017Cesz te\u017C wpisa\u0107 id segment\xF3w r\u0119cznie.";
-          return `<details class="vac-rooms"><summary>Pokoje do sprz\u0105tania</summary><p class="hint">${note}</p>${rows}</details>`;
+          return `<details class="vac-rooms"><summary>Pokoje do sprz\u0105tania</summary><p class="hint">${note}</p>${rows2}</details>`;
         }
         _iconFor(conf) {
           const stateObj = this._hass && this._hass.states[conf.entity];
@@ -3392,7 +3392,7 @@ function miniPlayerRows(hass, entityConfs) {
     const st = hass.states[id];
     return conf && conf.name || st && st.attributes.friendly_name || id;
   };
-  const rows = [];
+  const rows2 = [];
   for (const c of confs) {
     const st = hass.states[c.entity];
     if (st.state !== "playing" && st.state !== "paused") continue;
@@ -3400,7 +3400,7 @@ function miniPlayerRows(hass, entityConfs) {
     const leader = members.length > 1 ? members[0] : c.entity;
     if (leader !== c.entity && onCard.has(leader)) continue;
     const a = st.attributes;
-    rows.push({
+    rows2.push({
       entity: c.entity,
       title: a.media_title || "Bez tytu\u0142u",
       artist: a.media_artist || "",
@@ -3409,7 +3409,7 @@ function miniPlayerRows(hass, entityConfs) {
       speakers: (members.length > 1 ? members.filter((m) => onCard.has(m)) : [c.entity]).map(nameOf2)
     });
   }
-  return rows;
+  return rows2;
 }
 
 // www/floorplan/modules/speaker.js
@@ -4161,6 +4161,19 @@ var MEDIA_PIGMENT = `
   ${P} .tile .cover.plain { background:#101715; }
   ${P} .tile.on, ${P} .tile.starting { background: var(--mh-accent); color:${INK}; }
   ${P} .tile.on .ts, ${P} .tile.starting .ts, ${P} .tile.on .badge, ${P} .tile.starting .badge { color:${INK}; }
+`;
+var SHORTCUTS_PIGMENT = `
+  ${P} button { border:0; box-shadow:none; -webkit-backdrop-filter:none; backdrop-filter:none; background: var(--deep); color:#fff; }
+  ${P} button ha-icon { color: var(--tint); }
+  ${P} button i { background: var(--tint); }
+`;
+var SHOPPING_PIGMENT = `
+  ${P} { --ring-in:#0d1211; }
+  ${P} .shop, ${P} .group, ${P} .empty { border:0; box-shadow:none; -webkit-backdrop-filter:none; backdrop-filter:none; }
+  ${P} .group { background: var(--deep); color:#fff; --plate: rgba(255,255,255,.1); }
+  ${P} .group h2 { color: var(--tint); font-weight:500; }
+  ${P} .basket { background: var(--card-background-color); color: var(--h-text); }
+  ${P} .basket h2 { color: var(--h-text); }
 `;
 
 // www/floorplan/media-card.js
@@ -5144,7 +5157,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
       const canGroupCur = has(cur, F.GROUPING);
       const shared = this._shared;
       const strays = this._strays();
-      const rows = this._speakers.map((s) => {
+      const rows2 = this._speakers.map((s) => {
         const st = hass.states[s.entity];
         const np = nowPlayingInfo(st);
         const joined = s.entity !== current && (curMembers.includes(s.entity) || (st && st.attributes.group_members || []).includes(current));
@@ -5164,9 +5177,9 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
           canGroup: canGroupCur && has(st, F.GROUPING) && s.entity !== current
         };
       });
-      const key = JSON.stringify(rows.map(({ volume, ...r }) => r));
+      const key = JSON.stringify(rows2.map(({ volume, ...r }) => r));
       if (key === this._speakersKey) {
-        rows.forEach((r) => {
+        rows2.forEach((r) => {
           const input = host.querySelector(`.sp[data-entity="${CSS.escape(r.entity)}"] input`);
           if (input && !input._held) {
             input.value = String(r.volume);
@@ -5177,8 +5190,8 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
         return;
       }
       this._speakersKey = key;
-      const many = rows.length > 1;
-      paint(host, (shared && many ? '<div class="how">Dotknij nazwy g\u0142o\u015Bnika, \u017Ceby przenie\u015B\u0107 tam muzyk\u0119. \u201EDo\u0142\u0105cz\u201D gra na kilku naraz.</div>' : "") + rows.map((r) => `
+      const many = rows2.length > 1;
+      paint(host, (shared && many ? '<div class="how">Dotknij nazwy g\u0142o\u015Bnika, \u017Ceby przenie\u015B\u0107 tam muzyk\u0119. \u201EDo\u0142\u0105cz\u201D gra na kilku naraz.</div>' : "") + rows2.map((r) => `
         <div class="sp ${r.current || shared && r.joined ? "current" : ""} ${r.playing ? "playing" : ""} ${r.state === "unavailable" ? "unavailable" : ""}"
              data-entity="${escapeHtml(r.entity)}">
           <div class="ic"><ha-icon icon="${escapeHtml(r.icon)}"></ha-icon></div>
@@ -5190,7 +5203,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
         </div>`).join(""));
       host.querySelectorAll(".sp").forEach((el) => {
         const entity = el.dataset.entity;
-        const row = rows.find((x) => x.entity === entity);
+        const row = rows2.find((x) => x.entity === entity);
         const pick = () => {
           if (shared) {
             if (!row.current && !row.joined) this._moveTo(entity);
@@ -6110,13 +6123,13 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-weather-card
       const fc = this._forecast || {};
       const daily = fc.daily || a.forecast || [];
       const hourly = fc.hourly || [];
-      const rows = dailyRows(daily.slice(0, this._config.days === 0 ? 1 : this._config.days || 6));
+      const rows2 = dailyRows(daily.slice(0, this._config.days === 0 ? 1 : this._config.days || 6));
       const big = root.querySelector(".big");
       big.setAttribute("icon", icon);
       big.style.color = iconColor(st.state, this._config.colors);
       root.querySelector(".temp").textContent = `${Math.round(a.temperature)}\xB0`;
       root.querySelector(".cond").textContent = label;
-      root.querySelector(".hl").textContent = rows[0] ? `max ${rows[0].high}\xB0 \xB7 min ${rows[0].low}\xB0${rows[0].precipitation ? ` \xB7 opady ${num2(rows[0].precipitation)} mm` : ""}` : "";
+      root.querySelector(".hl").textContent = rows2[0] ? `max ${rows2[0].high}\xB0 \xB7 min ${rows2[0].low}\xB0${rows2[0].precipitation ? ` \xB7 opady ${num2(rows2[0].precipitation)} mm` : ""}` : "";
       const facts = [
         a.wind_speed != null && ["mdi:weather-windy", `${Math.round(a.wind_speed)} ${a.wind_speed_unit || "km/h"}`],
         a.humidity != null && ["mdi:water-percent", `${Math.round(a.humidity)}%`],
@@ -6133,7 +6146,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-weather-card
         return `<div class="hour"><span class="h">${h.label}</span><ha-icon icon="${ic}" style="color:${iconColor(h.condition, this._config.colors)}"></ha-icon>
           <span class="p">${h.precipitation ? num2(h.precipitation) : ""}</span><span class="t">${h.temp}\xB0</span></div>`;
       }).join("");
-      root.querySelector(".days").innerHTML = rows.length ? rows.map((d) => {
+      root.querySelector(".days").innerHTML = rows2.length ? rows2.map((d) => {
         const [, ic] = condition(d.condition);
         const bar = this._config.colors ? `linear-gradient(90deg,${tempColor(d.low)},${tempColor(d.high)})` : "linear-gradient(90deg, color-mix(in srgb, var(--h-accent) 45%, transparent), var(--h-accent))";
         return `<div class="day"><span class="l">${d.label}</span><ha-icon icon="${ic}" style="color:${iconColor(d.condition, this._config.colors)}"></ha-icon>
@@ -6375,6 +6388,11 @@ function scrollerOf(el) {
   }
   return null;
 }
+var roomList = () => [...rooms].filter((el) => el.isConnected && el.getClientRects().length).sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top || a.getBoundingClientRect().left - b.getBoundingClientRect().left);
+function goToRoom(el) {
+  const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!pager || !pager.go(el, calm)) el.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "center" });
+}
 function addRoom(el) {
   rooms.add(el);
   if (pager) pager.queue();
@@ -6540,6 +6558,12 @@ function startPages(paused = () => false) {
   queue();
   const me = {
     queue,
+    go(el, calm) {
+      const i = list.indexOf(el);
+      if (i < 0) return false;
+      (scroller || window).scrollTo({ top: starts[i + 1], behavior: calm ? "auto" : "smooth" });
+      return true;
+    },
     stop() {
       cancelAnimationFrame(frame);
       clearInterval(timer2);
@@ -9022,7 +9046,7 @@ function mergeHours(kept, forecast, now = Date.now()) {
 }
 function rideWeather(ride, hours, config, current, now = Date.now()) {
   const c = { ...DEFAULTS, ...config };
-  const rows = [];
+  const rows2 = [];
   let approx = false;
   for (let t = hourOf(+ride.start); t < +ride.end; t += HOUR) {
     let h = hours[t];
@@ -9033,18 +9057,18 @@ function rideWeather(ride, hours, config, current, now = Date.now()) {
       approx = true;
     }
     if (!h) return null;
-    rows.push(h);
+    rows2.push(h);
   }
-  const worst = rows.reduce((a, b) => b.p > a.p ? b : a);
+  const worst = rows2.reduce((a, b) => b.p > a.p ? b : a);
   const max = (k) => {
-    const v = rows.map((r) => r[k]).filter((x) => typeof x === "number");
+    const v = rows2.map((r) => r[k]).filter((x) => typeof x === "number");
     return v.length ? Math.max(...v) : null;
   };
-  const temps = rows.map((r) => r.t).filter((x) => typeof x === "number");
+  const temps = rows2.map((r) => r.t).filter((x) => typeof x === "number");
   const temp = temps.length ? Math.min(...temps) : null;
   const rain = worst.p;
   const snow = rain >= DRY_BELOW && SNOW.includes(worst.c);
-  const storm = rows.some((r) => STORM.includes(r.c));
+  const storm = rows2.some((r) => STORM.includes(r.c));
   const level2 = storm || rain > Number(snow ? c.max_snow : c.max_rain) ? "bad" : rain >= DRY_BELOW ? "wet" : "dry";
   return { ...ride, condition: worst.c, rain, snow, storm, temp, wind: max("w"), gust: max("g"), level: level2, approx };
 }
@@ -9118,13 +9142,13 @@ var pending = /* @__PURE__ */ new Map();
 function gridAround(lat, lon, w, h, points = POINTS) {
   const step = Math.max(12, Math.ceil(Math.sqrt(w * h / points)));
   const cols = Math.ceil(w / step) + 1;
-  const rows = Math.ceil(h / step) + 1;
+  const rows2 = Math.ceil(h / step) + 1;
   const [cx, cy] = project(lat, lon);
   const x0 = -((cols - 1) * step - w) / 2;
-  const y0 = -((rows - 1) * step - h) / 2;
+  const y0 = -((rows2 - 1) * step - h) / 2;
   const at = [];
-  for (let r = 0; r < rows; r += 1) for (let c = 0; c < cols; c += 1) at.push(unproject(cx - w / 2 + x0 + c * step, cy - h / 2 + y0 + r * step));
-  return { step, cols, rows, x0, y0, at };
+  for (let r = 0; r < rows2; r += 1) for (let c = 0; c < cols; c += 1) at.push(unproject(cx - w / 2 + x0 + c * step, cy - h / 2 + y0 + r * step));
+  return { step, cols, rows: rows2, x0, y0, at };
 }
 function hoursFrom(json, count) {
   const list = Array.isArray(json) ? json : [json];
@@ -9712,6 +9736,664 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-commute-card
   window.customCards.push({ type: "home-commute-card", name: "Home \u2013 rowerem do pracy", description: "Czy jecha\u0107 rowerem: pogoda w godzinach dojazdu, radar i prognoza opad\xF3w na mapie" });
 }
 
+// www/floorplan/home/shortcuts-card.js
+init_paint();
+var STYLE18 = `${BASE}
+  :host([hidden]) { display:none; }
+  nav { display:flex; gap:8px; }
+  button { ${TILE} position:relative; flex:1 1 0; min-width:0; height:52px; border-radius:18px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; padding:0 4px; transition: transform .12s; }
+  button:active { transform:scale(.96); }
+  button ha-icon { --mdc-icon-size:21px; color: var(--c); }
+  button span { max-width:100%; font-size:.68em; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  button i { position:absolute; top:7px; left:calc(50% + 13px); width:6px; height:6px; border-radius:50%; background: var(--h-accent); }
+` + SHORTCUTS_PIGMENT;
+if (typeof HTMLElement !== "undefined" && !customElements.get("home-shortcuts-card")) {
+  class HomeShortcutsCard extends HomeCard {
+    static getStubConfig() {
+      return {};
+    }
+    getCardSize() {
+      return 1;
+    }
+    getGridOptions() {
+      return { columns: "full" };
+    }
+    connectedCallback() {
+      this._timer = setInterval(() => this._config && this._hass && this.update(), 1e3);
+      this._resize = () => this._config && this._hass && this.update();
+      window.addEventListener("resize", this._resize);
+    }
+    disconnectedCallback() {
+      clearInterval(this._timer);
+      window.removeEventListener("resize", this._resize);
+    }
+    render() {
+      this.shadowRoot.addEventListener("click", this._onClick || (this._onClick = (e) => {
+        const b = e.target.closest("button");
+        if (b) goToRoom(this._rooms[Number(b.dataset.i)]);
+      }));
+      this.update();
+    }
+    update() {
+      this._rooms = roomList();
+      const hide = !this._rooms.length || window.innerWidth >= 768 && !this._config.always;
+      if (this.hidden !== hide) {
+        this.hidden = hide;
+        this.dispatchEvent(new CustomEvent("card-visibility-changed", { detail: { value: !hide }, bubbles: true, composed: true }));
+      }
+      if (hide) return;
+      const html = `<style>${STYLE18}</style><nav aria-label="Pokoje">${this._rooms.map((el, i) => {
+        const c = el._config;
+        const [deep, tint] = pigmentOf(c.color);
+        const lit = ids(c.lights).some((id) => isActive(this._hass.states[id]));
+        return `<button data-i="${i}" style="--deep:${escapeHtml(deep)};--tint:${escapeHtml(tint)};--c:${escapeHtml(roomColor(c.color) || "inherit")}" aria-label="${escapeHtml(c.name || "Pok\xF3j")}${lit ? ", \u015Bwieci si\u0119" : ""}">
+          <ha-icon icon="${escapeHtml(c.icon || "mdi:door")}"></ha-icon><span>${escapeHtml(c.name || "Pok\xF3j")}</span>${lit ? "<i></i>" : ""}</button>`;
+      }).join("")}</nav>`;
+      if (html === this._html && this.shadowRoot.querySelector("nav")) return;
+      this._html = html;
+      paint(this.shadowRoot, html);
+    }
+  }
+  customElements.define("home-shortcuts-card", HomeShortcutsCard);
+  window.customCards = window.customCards || [];
+  window.customCards.push({ type: "home-shortcuts-card", name: "Home \u2013 skr\xF3ty do pokoi", description: "Ma\u0142e przyciski, kt\xF3re na telefonie przewijaj\u0105 do karty pokoju", preview: false });
+}
+
+// www/floorplan/home/shopping-card.js
+init_paint();
+
+// www/floorplan/home/products.js
+var SHELVES = [
+  { id: "warzywa", name: "Warzywa i owoce", short: "Warzywa i owoce", color: "green", icon: "\u{1F966}", items: `
+    Pomidory|\u{1F345}|pomidor;Pomidorki koktajlowe|\u{1F345}|pomidorki kokt,koktajlow;Og\xF3rki|\u{1F952}|ogork;Papryka|\u{1FAD1}|papryk;Cebula|\u{1F9C5}|cebul;Czosnek|\u{1F9C4}|czosn;Ziemniaki|\u{1F954}|ziemniak,kartofl;
+    Marchew|\u{1F955}|march;Sa\u0142ata|\u{1F96C}|salat,rukol,roszponk,szpinak;Kapusta|\u{1F96C}|kapust;Broku\u0142|\u{1F966}|brokul;Kalafior|\u{1F966}|kalafior;Cukinia|\u{1F952}|cukin;Bak\u0142a\u017Can|\u{1F346}|baklazan;Pieczarki|\u{1F344}|pieczar,grzyb,boczniak;
+    Kukurydza|\u{1F33D}|kukurydz;Awokado|\u{1F951}|awokad,avocad;Papryczka chili|\u{1F336}\uFE0F|papryczk,chili$,chilli$;Bataty|\u{1F360}|batat,burak;Dynia|\u{1F383}|dyni;Groszek|\u{1FADB}|grosz,fasolk;Natka pietruszki|\u{1F33F}|pietrusz,koperek,koper$,bazyli,kolendr,szczypior,mieta$,natk;
+    Jab\u0142ka|\u{1F34E}|jabl;Banany|\u{1F34C}|banan;Cytryny|\u{1F34B}|cytryn;Limonki|\u{1F34B}|limonk;Pomara\u0144cze|\u{1F34A}|pomarancz,mandaryn,grejpfrut;Gruszki|\u{1F350}|gruszk;Winogrona|\u{1F347}|winogron;Truskawki|\u{1F353}|truskawk,malin;Bor\xF3wki|\u{1FAD0}|borow,jagod;
+    Kiwi|\u{1F95D}|kiwi;Arbuz|\u{1F349}|arbuz;Melon|\u{1F348}|melon;Brzoskwinie|\u{1F351}|brzoskwin,nektaryn,morel,sliwk;Wi\u015Bnie|\u{1F352}|wisni,czeresni;Ananas|\u{1F34D}|ananas;Mango|\u{1F96D}|mango;Imbir|\u{1FADA}|imbir` },
+  { id: "pieczywo", name: "Pieczywo", color: "amber", icon: "\u{1F956}", items: `
+    Chleb|\u{1F35E}|chleb;Bu\u0142ki|\u{1F956}|bulk,bulecz,kajzer;Bagietka|\u{1F956}|bagiet;Chleb tostowy|\u{1F35E}|chleb tost,tostow;Rogale|\u{1F950}|rogal,croissant;Tortilla|\u{1FAD3}|tortill,pita$,wrap;Bajgle|\u{1F96F}|bajgl;Dro\u017Cd\u017C\xF3wki|\u{1F950}|drozdzow;Precle|\u{1F968}|precl,paluszk;P\u0105czki|\u{1F369}|pacz,donut` },
+  { id: "nabial", name: "Nabia\u0142 i jajka", color: "blue", icon: "\u{1F9C0}", items: `
+    Mleko|\u{1F95B}|mlek;Jajka|\u{1F95A}|jaj;Mas\u0142o|\u{1F9C8}|masl,margaryn;Ser \u017C\xF3\u0142ty|\u{1F9C0}|ser$,sera$,sery$,ser zolt,gouda,cheddar;Twar\xF3g|\u{1F9C0}|twarog,twarozek,ser bial;Mozzarella|\u{1F9C0}|mozzarel;Feta|\u{1F9C0}|feta$,fete$,ser feta;Parmezan|\u{1F9C0}|parmez,grana;
+    Serek|\u{1F963}|serek,serk;Jogurt naturalny|\u{1F963}|jogurt;Jogurt owocowy|\u{1F353}|jogurt owoc;\u015Amietana|\u{1F95B}|smietan;Kefir|\u{1F95B}|kefir,maslank;Mleko owsiane|\u{1F33E}|mleko ows,napoj ows,owsiane mleko;Hummus|\u{1F963}|humus,hummus;Tofu|\u{1F9CA}|tofu` },
+  { id: "mieso", name: "Mi\u0119so i ryby", color: "red", icon: "\u{1F969}", items: `
+    Kurczak|\u{1F357}|kurcz,indyk,udka,skrzydelk,filet z kurcz,filet z ind;Mi\u0119so mielone|\u{1F969}|mielon,mies;Wo\u0142owina|\u{1F969}|wolow,stek;Schab|\u{1F969}|schab,karkowk,wieprz,zeberk;Szynka|\u{1F953}|szynk,wedlin,poledwic,salami$;Boczek|\u{1F953}|bocz;Par\xF3wki|\u{1F32D}|parow;Kie\u0142basa|\u{1F32D}|kielbas,kabanos;
+    \u0141oso\u015B|\u{1F41F}|losos,ryb,dorsz,pstrag,sledz,makrel;Tu\u0144czyk|\u{1F41F}|tuncz;Krewetki|\u{1F990}|krewet;Pasztet|\u{1F96B}|pasztet` },
+  { id: "mrozonki", name: "Mro\u017Conki", color: "cyan", icon: "\u{1F9CA}", items: `
+    Lody|\u{1F368}|lody$,lodow,lodow;Pizza mro\u017Cona|\u{1F355}|pizz;Frytki|\u{1F35F}|frytk;Warzywa mro\u017Cone|\u{1F966}|mrozon,warzywa na pat;Pierogi|\u{1F95F}|pierog,pierozk,uszka$;Paluszki rybne|\u{1F41F}|paluszki ryb;L\xF3d|\u{1F9CA}|lod$,kostki lod` },
+  { id: "spizarnia", name: "Spi\u017Carnia", color: "orange", icon: "\u{1F35D}", items: `
+    Makaron|\u{1F35D}|makaron,spaghetti,penne$;Ry\u017C|\u{1F35A}|ryz;Kasza|\u{1F33E}|kasz;M\u0105ka|\u{1F33E}|maka$,maki$,make$;Cukier|\u{1F9C2}|cukier$,cukru,cukier puder;S\xF3l|\u{1F9C2}|sol$,soli$;Pieprz|\u{1F9C2}|pieprz,przypraw,oregano,cynamon,kurkum;Olej|\u{1FAD2}|olej;Oliwa|\u{1FAD2}|oliw;Ocet|\u{1FAD9}|ocet$,octu$;
+    P\u0142atki owsiane|\u{1F963}|platk,owsian,musli$,granol;Ketchup|\u{1F345}|keczup,ketchup;Musztarda|\u{1F32D}|musztard;Majonez|\u{1F95A}|majonez;Passata|\u{1F96B}|passat,przecier,koncentrat,pomidory w pusz,krojone pom;Ciecierzyca|\u{1FAD8}|ciecierz,soczewic,fasol;Kukurydza w puszce|\u{1F33D}|kukurydza w,kukurydza kons;
+    Og\xF3rki kiszone|\u{1F952}|ogorki kisz,ogorki kons,korniszon;Oliwki|\u{1FAD2}|oliwki;D\u017Cem|\u{1FAD9}|dzem,konfitur;Mi\xF3d|\u{1F36F}|miod$,miodu$;Mas\u0142o orzechowe|\u{1F95C}|maslo orz;Orzechy|\u{1F95C}|orzech,orzesz,migdal,nerkow;Bulion|\u{1F372}|bulion,kostk ros,rosol;Zupa|\u{1F372}|zup;Sos sojowy|\u{1F376}|sos$,sos soj,sosu;Mleko kokosowe|\u{1F965}|mleko kok,kokos;Dro\u017Cd\u017Ce|\u{1F35E}|drozdz$,drozdze;Proszek do pieczenia|\u{1F9C1}|proszek do piecz,cukier wanil` },
+  { id: "slodycze", name: "S\u0142odycze i przek\u0105ski", color: "pink", icon: "\u{1F36B}", items: `
+    Czekolada|\u{1F36B}|czekolad,nutell,krem czek;Ciastka|\u{1F36A}|ciastk,herbatnik,biszkopt;Ciasto|\u{1F370}|ciasto$,ciasta$,tort;Batoniki|\u{1F36B}|baton;Cukierki|\u{1F36C}|cukierk,zelk,guma$,gumy$;Lizaki|\u{1F36D}|lizak;Chipsy|\u{1F954}|chips,czips;Popcorn|\u{1F37F}|popcorn;Wafle ry\u017Cowe|\u{1F358}|wafl,wafle ryz;Krakersy|\u{1F358}|krakers;Budy\u0144|\u{1F36E}|budyn,kisiel,galaretk` },
+  { id: "napoje", name: "Napoje", color: "indigo", icon: "\u{1F9C3}", items: `
+    Woda|\u{1F4A7}|woda$,wody$,wode$,woda gaz,woda miner;Sok|\u{1F9C3}|sok$,soki$,soku$,nektar$;Kawa|\u2615|kawa$,kawy$,kawe$,kapsulk;Herbata|\u{1FAD6}|herbat;Cola|\u{1F964}|cola$,cole$,coca,pepsi,fant,sprite,napoj,lemoniad,ice tea;Piwo|\u{1F37A}|piw;Wino|\u{1F377}|wino$,wina$;Prosecco|\u{1F942}|prosecc,szampan;Kakao|\u{1F36B}|kakao` },
+  { id: "chemia", name: "Dom i chemia", color: "purple", icon: "\u{1F9FD}", items: `
+    Papier toaletowy|\u{1F9FB}|papier toal,papier$;R\u0119czniki papierowe|\u{1F9FB}|reczniki pap,recznik;P\u0142yn do naczy\u0144|\u{1F9F4}|plyn do nacz,plyn$,ludwik;Tabletki do zmywarki|\u{1F9FC}|tablet,do zmyw,kapsulki do zmyw,nablyszcz;P\u0142yn do prania|\u{1F9FA}|plyn do pran,proszek,kapsulki do pran,do pran;P\u0142yn do p\u0142ukania|\u{1F9FA}|plyn do pluk,plukan;
+    G\u0105bki|\u{1F9FD}|gabk,zmywak,sciereczk;Worki na \u015Bmieci|\u{1F5D1}\uFE0F|work;P\u0142yn do pod\u0142\xF3g|\u{1FAA3}|plyn do podl,domestos,plyn do wc,plyn do szyb,odkamien,kret$;Folia i papier do pieczenia|\u{1F4DC}|foli,papier do piecz,woreczk;Serwetki|\u{1F9FB}|serwet;Baterie|\u{1F50B}|bateri;\u017Bar\xF3wki|\u{1F4A1}|zarow;\u015Awieczki|\u{1F56F}\uFE0F|swiec,swiecz,zapalk;Kwiaty|\u{1F490}|kwiat,ziemia do,doniczk` },
+  { id: "higiena", name: "Higiena i apteka", color: "teal", icon: "\u{1F9F4}", items: `
+    Myd\u0142o|\u{1F9FC}|mydl;Szampon|\u{1F9F4}|szampon,odzywk;\u017Bel pod prysznic|\u{1F9F4}|zel$,zel pod;Pasta do z\u0119b\xF3w|\u{1FAA5}|pasta do zeb,nitka$;Szczoteczka|\u{1FAA5}|szczotecz;Dezodorant|\u{1F9F4}|dezodor,antyperspir;Krem|\u{1F9F4}|krem$,kremu$,balsam,krem do;Chusteczki|\u{1F927}|chustecz;Maszynki do golenia|\u{1FA92}|maszynk,pianka do gol,zyletk;
+    Waciki|\u2601\uFE0F|wacik,patycz,wata$;Podpaski|\u{1FA77}|podpas,tampon,wkladk;Plastry|\u{1FA79}|plast;Leki|\u{1F48A}|leki$,lek$,ibuprom,apap,paracet,nurofen,witamin,magnez` },
+  { id: "dziecko", name: "Dziecko i zwierzaki", color: "brown", icon: "\u{1F9F8}", items: `
+    Pieluchy|\u{1F476}|pieluch,pampers;Chusteczki nawil\u017Cane|\u{1F9FB}|chusteczki naw,nawilzan;Mleko modyfikowane|\u{1F37C}|mleko mod,bebilon,bebiko,nan$;Kaszka|\u{1F963}|kaszk;Mus owocowy|\u{1F34E}|mus$,musy$,mus ow,tubk;S\u0142oiczki|\u{1FAD9}|sloicz,obiadek;Karma dla kota|\u{1F408}|karma,karmy,karme,dla kota,saszetk;Karma dla psa|\u{1F415}|dla psa,karma dla p;\u017Bwirek|\u{1F43E}|zwir` },
+  { id: "inne", name: "Inne", color: "grey", icon: "\u{1F6D2}", items: "" }
+];
+var norm = (s) => String(s || "").toLowerCase().replace(/ł/g, "l").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9%]+/g, " ").trim();
+var PRODUCTS = SHELVES.flatMap((shelf) => shelf.items.split(";").map((s) => s.trim()).filter(Boolean).map((line) => {
+  const [name, icon, stems] = line.split("|");
+  return { name, icon, shelf: shelf.id, key: norm(name), stems: stems.split(",") };
+}));
+var shelfOf = (id) => SHELVES.find((s) => s.id === id) || SHELVES[SHELVES.length - 1];
+var SHEET = [.../* @__PURE__ */ new Set([...SHELVES.map((s) => s.icon), ...PRODUCTS.map((p) => p.icon)])];
+var SHEET_COLS = 12;
+var BY_KEY = new Map(PRODUCTS.map((p) => [p.key, p]));
+function recognise(text) {
+  const key = norm(text);
+  if (BY_KEY.has(key)) return BY_KEY.get(key);
+  const padded = ` ${key} `;
+  let best = null;
+  let at = Infinity;
+  let length = 0;
+  for (const p of PRODUCTS) {
+    for (const stem of p.stems) {
+      const whole = stem.endsWith("$");
+      const s = whole ? stem.slice(0, -1) : stem;
+      const i = padded.indexOf(whole ? ` ${s} ` : ` ${s}`);
+      if (i >= 0 && (i < at || i === at && s.length > length)) {
+        best = p;
+        at = i;
+        length = s.length;
+      }
+    }
+  }
+  return best;
+}
+function parseItem(text) {
+  const s = String(text || "").trim().replace(/\s+/g, " ");
+  const end = s.match(/^(.*\S)\s*[x×*]\s?(\d{1,2})$/i) || s.match(/^(.*\S)\s*\((\d{1,2})\)$/);
+  if (end && Number(end[2]) > 0) return { name: end[1], qty: Number(end[2]) };
+  const start = s.match(/^(\d{1,2})\s?[x×*]\s*(\D.*)$/i) || s.match(/^(\d{1,2})\s+(?!(?:k?g|dag|deka|m?l|litr\w*|szt\w*|op\w*|cm|m|%)\.?(?:\s|$))(\D.*)$/i);
+  if (start && Number(start[1]) > 0) return { name: start[2], qty: Number(start[1]) };
+  return { name: s, qty: 1 };
+}
+var formatItem = (name, qty) => qty > 1 ? `${name} \xD7${qty}` : name;
+var capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+function parseInput(text) {
+  return String(text || "").replace(/(\d),(?=\d)/g, "$1").split(/[\n;,]/).map((s) => s.replace(/\u0001/g, ",")).map((s) => s.trim()).filter(Boolean).map((s) => {
+    const { name, qty } = parseItem(s);
+    const p = qty > 1 && !name.includes(" ") ? recognise(name) : null;
+    return { name: p && norm(name).startsWith(p.stems[0].replace("$", "")) ? p.name : capital(name), qty };
+  });
+}
+var rank = (h, now) => h ? Math.sqrt(h.n || 1) / (1 + Math.max(0, now - (h.t || 0)) / (14 * 864e5)) : 0;
+function suggest(text, history2 = {}, now = Date.now(), limit = 12) {
+  const q = norm(parseItem(text).name);
+  if (!q) return [];
+  const seen = /* @__PURE__ */ new Map();
+  for (const h of Object.values(history2)) seen.set(norm(h.name), { name: h.name, h });
+  for (const p of PRODUCTS) seen.set(p.key, { ...seen.get(p.key), name: (seen.get(p.key) || p).name, p });
+  const out = [];
+  for (const [key, c] of seen) {
+    const at = key.startsWith(q) ? 3 : ` ${key}`.includes(` ${q}`) ? 2 : c.p && c.p.stems.some((s) => s.startsWith(q)) ? 1 : 0;
+    if (at) out.push({ name: c.name, score: at + Math.min(1.5, rank(c.h, now)) });
+  }
+  return out.sort((a, b) => b.score - a.score).slice(0, limit).map((c) => c.name);
+}
+var BASICS = ["Chleb", "Mleko", "Jajka", "Mas\u0142o", "Pomidory", "Banany", "Ser \u017C\xF3\u0142ty", "Kurczak", "Makaron", "Woda", "Papier toaletowy", "Kawa"];
+function recent(history2 = {}, now = Date.now(), limit = 16) {
+  const own = Object.values(history2).sort((a, b) => rank(b, now) - rank(a, now)).map((h) => h.name);
+  const keys = new Set(own.map(norm));
+  return [...own, ...BASICS.filter((n3) => !keys.has(norm(n3)))].slice(0, Math.max(limit, 0));
+}
+
+// www/floorplan/home/shopping-card.js
+var STORE2 = "home_shopping";
+var DONE = "completed";
+var OPEN = "needs_action";
+function merged(server, pending2) {
+  const out = server.filter((i) => !(pending2.get(i.uid) || {}).removed).map((i) => ({ ...i, ...(pending2.get(i.uid) || {}).patch }));
+  for (const [key, p] of pending2) if (p.created && !p.removed) out.push({ uid: key, ...p.patch });
+  return out;
+}
+function settle2(server, pending2) {
+  const unsent = [];
+  for (const [key, p] of [...pending2]) {
+    if (p.created) {
+      const at = p.sent && server.find((i) => i.summary === p.sent && !p.known.has(i.uid));
+      if (!at) continue;
+      pending2.delete(key);
+      clearTimeout(p.timer);
+      if (p.removed || Object.entries(p.patch).some(([k, v]) => at[k] !== v)) {
+        pending2.set(at.uid, { patch: p.patch, removed: p.removed });
+        unsent.push(at.uid);
+      }
+    } else if (!p.timer) {
+      const at = server.find((i) => i.uid === key);
+      if (!at || !p.removed && Object.entries(p.patch).every(([k, v]) => at[k] === v)) pending2.delete(key);
+    }
+  }
+  return unsent;
+}
+var STYLE19 = `${BASE}
+  input, button { font-family:inherit; }
+  .top { display:flex; align-items:flex-end; justify-content:space-between; gap:12px; padding:4px 6px 14px; }
+  h1 { margin:0; font-size:1.9em; line-height:1.05; letter-spacing:-.03em; font-weight:700; }
+  .top small { display:block; margin-top:5px; font-size:.82em; color: var(--h-muted); }
+  .ring { flex:none; width:52px; height:52px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:.76em; font-weight:700;
+    background: radial-gradient(closest-side, var(--ring-in, var(--card-background-color, #fff)) 79%, transparent 80%), conic-gradient(var(--h-accent) calc(var(--p) * 1%), rgba(127,127,127,.22) 0); }
+  .shop { ${TILE} padding:12px 0 14px; }
+  .find { position:relative; margin:0 12px; display:flex; align-items:center; gap:10px; height:52px; padding:0 8px 0 16px; border-radius:18px; background: var(--home-tile, rgba(127,127,127,.1)); }
+  .find:focus-within { box-shadow:inset 0 0 0 2px var(--h-accent); }
+  .find input { flex:1; min-width:0; height:100%; border:0; outline:0; background:none; color:inherit; font-size:max(16px, 1em); font-weight:500; }
+  .find input::placeholder { color: var(--h-muted); opacity:1; font-weight:400; }
+  .find input::-webkit-search-cancel-button { display:none; }
+  .find button { height:38px; border-radius:12px; padding:0 14px; font-size:.84em; font-weight:700; background: var(--h-accent); color: var(--h-on-accent); }
+  .row { display:flex; overflow-x:auto; scrollbar-width:none; overscroll-behavior-x:contain; }
+  .row::-webkit-scrollbar { display:none; }
+  .tabs { gap:6px; padding:12px 12px 10px; }
+  .tabs button { flex:none; height:36px; display:flex; align-items:center; gap:6px; padding:0 13px 0 8px; border-radius:12px; font-size:.8em; font-weight:600; white-space:nowrap; color: var(--h-muted); }
+  .tabs button:first-child { padding-left:13px; }
+  .tabs button[aria-pressed="true"] { background: var(--tint); color:#101715; }
+  .tabs .pic { --s:22px; }
+  .goods { gap:8px; padding:0 12px; }
+  .good { position:relative; flex:none; width:88px; height:104px; border-radius:18px; display:flex; flex-direction:column; align-items:center; gap:5px; padding:12px 6px 6px; box-sizing:border-box; background: var(--home-tile, rgba(127,127,127,.1)); transition: background-color .15s, transform .12s; }
+  .good:active { transform:scale(.95); }
+  .good .pic { --s:46px; }
+  .good b { max-width:100%; font-size:.72em; line-height:1.15; font-weight:600; text-align:center; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; }
+  .good .n { position:absolute; top:6px; right:6px; min-width:20px; height:20px; box-sizing:border-box; padding:0 5px; border-radius:10px; font-size:.68em; line-height:20px; font-weight:700; text-align:center; }
+  .good .n { color: var(--h-muted); background: rgba(127,127,127,.18); }
+  .good.in { background: var(--tint); color:#101715; }
+  .good.in .n { background:#101715; color:#fff; }
+  .good.first { box-shadow:inset 0 0 0 2px var(--h-accent); }
+  .pic { flex:none; display:block; width:var(--s); height:var(--s); font-size:calc(var(--s) * .8); line-height:var(--s); text-align:center; background-repeat:no-repeat; background-size:calc(var(--s) * ${SHEET_COLS}) auto; }
+  .list { columns:310px; column-gap:14px; margin-top:14px; }
+  .group { ${TILE} break-inside:avoid; margin:0 0 14px; padding:14px 8px 8px; overflow:hidden; }
+  .group h2 { display:flex; align-items:center; justify-content:space-between; margin:0; padding:0 8px 8px; font-size:.86em; font-weight:600; color: color-mix(in srgb, var(--c, currentColor) 45%, var(--h-text)); }
+  .group h2 span { opacity:.8; font-weight:500; }
+  .item { display:flex; align-items:center; gap:4px; min-height:60px; border-radius:16px; }
+  .item .tick { flex:1; min-width:0; display:flex; align-items:center; gap:12px; padding:6px; text-align:left; align-self:stretch; border-radius:16px; }
+  .item .plate { flex:none; width:48px; height:48px; border-radius:14px; display:flex; align-items:center; justify-content:center; background: var(--plate, rgba(127,127,127,.12)); }
+  .item .pic { --s:36px; }
+  .item b { min-width:0; font-size:.98em; font-weight:600; line-height:1.2; overflow-wrap:anywhere; }
+  .qty { flex:none; display:flex; align-items:center; }
+  .qty button { width:38px; height:44px; display:flex; align-items:center; justify-content:center; border-radius:12px; opacity:.85; }
+  .qty button:hover { background: rgba(127,127,127,.16); }
+  .qty span { min-width:20px; text-align:center; font-weight:700; font-size:.94em; }
+  .where { flex:none; height:36px; padding:0 12px; border-radius:12px; font-size:.76em; font-weight:600; background: rgba(127,127,127,.18); }
+  .pick { display:flex; flex-wrap:wrap; gap:6px; padding:2px 6px 10px; }
+  .pick button { height:38px; display:flex; align-items:center; gap:6px; padding:0 12px 0 8px; border-radius:12px; font-size:.78em; font-weight:600; background: rgba(127,127,127,.16); }
+  .pick .pic { --s:22px; }
+  .basket h2 button { height:36px; padding:0 12px; margin:-8px -4px -8px 0; border-radius:12px; font-size:.92em; font-weight:600; background: rgba(127,127,127,.16); }
+  .basket h2 button.sure { background: var(--h-accent); color: var(--h-on-accent); }
+  .basket .item { min-height:48px; }
+  .basket .plate { width:36px; height:36px; border-radius:11px; }
+  .basket .pic { --s:26px; opacity:.55; }
+  .basket b { text-decoration:line-through; font-weight:500; color: var(--h-muted); }
+  .basket .tick > ha-icon { margin-left:auto; color: var(--h-accent); }
+  .empty { ${TILE} margin-top:14px; padding:30px 20px; text-align:center; }
+  .empty .pic { --s:76px; margin:0 auto 10px; }
+  .empty b { display:block; font-size:1.1em; }
+  .empty small { color: var(--h-muted); font-size:.84em; }
+  .toast { position:fixed; z-index:6; left:50%; transform:translateX(-50%); bottom: calc(92px + env(safe-area-inset-bottom, 0px)); display:flex; align-items:center; gap:14px; max-width:calc(100vw - 32px); box-sizing:border-box;
+    padding:8px 8px 8px 18px; min-height:52px; border-radius:18px; font-size:.88em; font-weight:500; background: var(--h-text); color: var(--card-background-color, #fff); box-shadow:0 8px 24px rgba(0,0,0,.3); }
+  .toast button { height:36px; padding:0 14px; border-radius:12px; font-weight:700; background: rgba(127,127,127,.25); }
+  button:focus-visible { outline:2px solid var(--h-accent); outline-offset:1px; }
+` + SHOPPING_PIGMENT;
+var sheet = null;
+var waitingForSheet = /* @__PURE__ */ new Set();
+function loadSheet() {
+  if (sheet !== null) return;
+  sheet = false;
+  const base = /\/www\/floorplan\//.test(import.meta.url) ? "../../../dist/" : "./";
+  const img = new Image();
+  const src = new URL(`${base}shop-icons.webp`, import.meta.url).href;
+  img.onload = () => {
+    sheet = src;
+    waitingForSheet.forEach((el) => el._hass && el.update());
+  };
+  img.src = src;
+}
+var rows = Math.ceil(SHEET.length / SHEET_COLS);
+function picture(icon) {
+  const i = SHEET.indexOf(icon);
+  if (!sheet || i < 0) return `<span class="pic" aria-hidden="true">${icon}</span>`;
+  return `<span class="pic" aria-hidden="true" style="background-image:url('${escapeHtml(sheet)}');background-position:${i % SHEET_COLS / (SHEET_COLS - 1) * 100}% ${rows > 1 ? Math.floor(i / SHEET_COLS) / (rows - 1) * 100 : 0}%"></span>`;
+}
+if (typeof HTMLElement !== "undefined" && !customElements.get("home-shopping-card")) {
+  class HomeShoppingCard extends HomeCard {
+    static getStubConfig(hass) {
+      return { entity: Object.keys(hass && hass.states || {}).find((id) => id.startsWith("todo.")) || "todo.lista_zakupow" };
+    }
+    constructor() {
+      super();
+      this._server = [];
+      this._pending = /* @__PURE__ */ new Map();
+      this._memory = { items: {}, shelves: {} };
+      this._tab = "recent";
+      this._text = "";
+      this._queue = Promise.resolve();
+      this._flushNow = () => {
+        if (document.hidden) this._flushAll();
+      };
+    }
+    validate(config) {
+      if (!String(config.entity || "").startsWith("todo.")) throw new Error("Podaj list\u0119 w polu `entity`, np. todo.lista_zakupow");
+    }
+    getCardSize() {
+      return 12;
+    }
+    getGridOptions() {
+      return { columns: "full" };
+    }
+    watched() {
+      return [this._config.entity];
+    }
+    connectedCallback() {
+      waitingForSheet.add(this);
+      document.addEventListener("visibilitychange", this._flushNow);
+      if (this._hass && this._config) this._subscribe();
+    }
+    disconnectedCallback() {
+      waitingForSheet.delete(this);
+      document.removeEventListener("visibilitychange", this._flushNow);
+      this._flushAll();
+      this._unsubscribe();
+    }
+    render() {
+      loadSheet();
+      if (!this._bound) this._bind();
+      this._loadMemory();
+      this.update();
+      if (this.isConnected) this._subscribe();
+    }
+    // --- the list
+    _subscribe() {
+      const id = this._config.entity;
+      const conn = this._hass.connection;
+      if (this._subscribed === id && this._conn === conn) return;
+      this._unsubscribe();
+      this._subscribed = id;
+      this._conn = conn;
+      const got = (msg) => {
+        if (this._subscribed !== id) return;
+        this._server = msg && msg.items || [];
+        this._loaded = true;
+        this._error = null;
+        settle2(this._server, this._pending).forEach((uid) => this._flush(uid));
+        this.update();
+      };
+      Promise.resolve(conn.subscribeMessage(got, { type: "todo/item/subscribe", entity_id: id })).then((stop) => {
+        if (this._subscribed === id) this._stop = stop;
+        else stop();
+      }).catch(() => {
+        this._subscribed = null;
+        this._error = "Nie mog\u0119 wczyta\u0107 listy zakup\xF3w";
+        this.update();
+      });
+    }
+    _unsubscribe() {
+      if (this._stop) Promise.resolve(this._stop()).catch(() => {
+      });
+      this._stop = null;
+      this._subscribed = null;
+    }
+    _items() {
+      return merged(this._server, this._pending).map((i) => {
+        const { name, qty } = parseItem(i.summary);
+        const p = recognise(name);
+        const own = this._memory.shelves[norm(name)];
+        return { ...i, name, qty, key: norm(name), icon: p && (!own || own === p.shelf) ? p.icon : shelfOf(own).icon, shelf: own || (p ? p.shelf : "inne") };
+      });
+    }
+    // Shown at once, sent a moment later: three quick taps on a product are one „×3”.
+    _change(uid, patch, { removed = false, created = false } = {}) {
+      const old = this._pending.get(uid) || { created };
+      clearTimeout(old.timer);
+      const p = { ...old, removed, patch: { ...old.patch, ...patch }, timer: null };
+      if (p.created && !p.sent && removed) this._pending.delete(uid);
+      else {
+        p.timer = setTimeout(() => this._flush(uid), "status" in patch && !created ? 0 : 600);
+        this._pending.set(uid, p);
+      }
+      this.update();
+    }
+    _flushAll() {
+      for (const [uid, p] of this._pending) if (p.timer) {
+        clearTimeout(p.timer);
+        this._flush(uid);
+      }
+    }
+    _flush(uid) {
+      const p = this._pending.get(uid);
+      if (!p) return;
+      p.timer = null;
+      if (p.created && p.sent) return;
+      const target = { entity_id: this._config.entity };
+      const was = this._server.find((i) => i.uid === uid);
+      let send;
+      if (p.created) {
+        p.sent = p.patch.summary;
+        p.known = new Set(this._server.map((i) => i.uid));
+        send = () => this.call("todo", "add_item", { item: p.sent }, target);
+      } else if (p.removed) send = () => this.call("todo", "remove_item", { item: [uid] }, target);
+      else {
+        const data = { item: uid };
+        if (p.patch.summary && (p.busy || !was || was.summary !== p.patch.summary)) data.rename = p.patch.summary;
+        if (p.patch.status && (p.busy || !was || was.status !== p.patch.status)) data.status = p.patch.status;
+        if (Object.keys(data).length < 2) {
+          this._pending.delete(uid);
+          this.update();
+          return;
+        }
+        send = () => this.call("todo", "update_item", data, target);
+      }
+      p.busy = true;
+      this._queue = this._queue.then(send).then(() => {
+        setTimeout(() => this._give(p), 8e3);
+      }, (e) => {
+        this._give(p);
+        this._say(`Nie uda\u0142o si\u0119 zapisa\u0107${e && e.message ? `: ${e.message}` : ""}`);
+      });
+    }
+    _give(p) {
+      for (const [uid, now] of this._pending) if (now === p) this._pending.delete(uid);
+      this.update();
+    }
+    add(name, qty = 1) {
+      const key = norm(name);
+      if (!key) return;
+      const at = this._items().find((i) => i.key === key && i.status !== DONE) || this._items().find((i) => i.key === key);
+      if (at && at.status !== DONE) this._change(at.uid, { summary: formatItem(at.name, Math.min(99, at.qty + qty)) });
+      else if (at) this._change(at.uid, { summary: formatItem(at.name, qty), status: OPEN });
+      else this._change(`new:${key}:${Date.now()}`, { summary: formatItem(name, qty), status: OPEN }, { created: true });
+      if (!at || at.status === DONE) this._remember(name);
+    }
+    // --- memory of this home: what was bought, and on which shelf its own products stand
+    async _loadMemory() {
+      if (this._memoryAsked) return;
+      this._memoryAsked = true;
+      let local = null;
+      try {
+        local = JSON.parse(localStorage.getItem(STORE2));
+      } catch {
+      }
+      let saved = null;
+      try {
+        saved = (await this._hass.callWS({ type: "frontend/get_user_data", key: STORE2 })).value;
+      } catch {
+      }
+      const take = (m, k) => m && m[k] || {};
+      const items = { ...take(local, "items") };
+      for (const from of [take(saved, "items"), this._memory.items]) for (const [k, v] of Object.entries(from)) if (!items[k] || v.t >= items[k].t) items[k] = v;
+      this._order = null;
+      this._memory = { items, shelves: { ...take(local, "shelves"), ...take(saved, "shelves"), ...this._memory.shelves } };
+      this.update();
+    }
+    _remember(name) {
+      const key = norm(name);
+      const old = this._memory.items[key];
+      this._memory.items[key] = { name, n: Math.min(999, (old && old.n || 0) + 1), t: Date.now() };
+      const all = Object.entries(this._memory.items);
+      if (all.length > 200) this._memory.items = Object.fromEntries(all.sort((a, b) => b[1].t - a[1].t).slice(0, 200));
+      this._save();
+    }
+    _save() {
+      clearTimeout(this._saving);
+      this._saving = setTimeout(() => {
+        try {
+          localStorage.setItem(STORE2, JSON.stringify(this._memory));
+        } catch {
+        }
+        Promise.resolve(this._hass.callWS({ type: "frontend/set_user_data", key: STORE2, value: this._memory })).catch(() => {
+        });
+      }, 800);
+    }
+    // Everything known to this home: remembered by this user, or ticked off on the shared list.
+    _history() {
+      const out = { ...this._memory.items };
+      for (const i of this._server) {
+        const { name } = parseItem(i.summary);
+        const key = norm(name);
+        if (key && !out[key]) out[key] = { name, n: 1, t: 0 };
+      }
+      return out;
+    }
+    // --- drawing
+    _say(text, undo) {
+      clearTimeout(this._toastTimer);
+      this._toast = { text, undo };
+      this._toastTimer = setTimeout(() => {
+        this._toast = null;
+        this.update();
+      }, 5e3);
+      this.update();
+    }
+    _goods(items) {
+      const on2 = new Map(items.filter((i) => i.status !== DONE).map((i) => [i.key, i.qty]));
+      const typed = this._text.trim();
+      const history2 = this._history();
+      let names;
+      if (typed) {
+        names = parseInput(typed).length > 1 ? [] : suggest(typed, history2);
+        const own = parseInput(typed)[0];
+        if (own && !names.some((n3) => norm(n3) === norm(own.name))) names.push(own.name);
+      } else names = this._tab === "recent" ? this._recentOnes(history2, on2) : [...new Map([
+        ...PRODUCTS.filter((p) => p.shelf === this._tab).map((p) => p.name),
+        ...Object.values(history2).filter((h) => this._shelf(h.name) === this._tab && !recognise(h.name)).map((h) => h.name)
+      ].map((n3) => [norm(n3), n3])).values()];
+      this._shown = names;
+      return names.map((n3, i) => {
+        const shelf = this._shelf(n3);
+        const p = recognise(n3);
+        const qty = on2.get(norm(n3));
+        const [, tint] = pigmentOf(shelfOf(shelf).color);
+        return `<button class="good ${qty ? "in" : ""} ${typed && !i ? "first" : ""}" data-add="${i}" style="--tint:${tint}" aria-label="${escapeHtml(qty ? `${n3}, na li\u015Bcie: ${qty}. Dodaj jeszcze` : `Dodaj: ${n3}`)}">
+          ${picture(p ? p.icon : shelfOf(shelf).icon)}<b>${escapeHtml(n3)}</b><span class="n">${qty ? qty > 1 ? `\xD7${qty}` : "\u2713" : "+"}</span></button>`;
+      }).join("");
+    }
+    // What is not on the list yet comes first. Put in order when the shelf is opened, so nothing moves under the finger.
+    _recentOnes(history2, on2) {
+      if (!this._order || this._orderFor !== this._loaded) {
+        const all = recent(history2, Date.now(), 60);
+        this._order = [...all.filter((n3) => !on2.has(norm(n3))), ...all.filter((n3) => on2.has(norm(n3)))].slice(0, 16);
+        this._orderFor = this._loaded;
+      }
+      return this._order;
+    }
+    _shelf(name) {
+      const p = recognise(name);
+      return this._memory.shelves[norm(name)] || (p ? p.shelf : "inne");
+    }
+    _item(i) {
+      const open = i.status !== DONE;
+      const uid = escapeHtml(i.uid);
+      const label = escapeHtml(i.name);
+      return `<div class="item"><button class="tick" data-tick="${uid}" aria-label="${open ? `Do koszyka: ${label}${i.qty > 1 ? `, ${i.qty}` : ""}` : `Wr\xF3\u0107 na list\u0119: ${label}`}"><span class="plate">${picture(i.icon)}</span><b>${label}${!open && i.qty > 1 ? ` \xD7${i.qty}` : ""}</b>${open ? "" : '<ha-icon icon="mdi:check-circle"></ha-icon>'}</button>${open ? `${i.shelf === "inne" ? `<button class="where" data-where="${uid}" aria-expanded="${this._where === i.uid}">Jaka p\xF3\u0142ka?</button>` : ""}<div class="qty"><button data-less="${uid}" aria-label="${i.qty > 1 ? "Mniej" : "Usu\u0144"}: ${label}"><ha-icon icon="${i.qty > 1 ? "mdi:minus" : "mdi:close"}"></ha-icon></button><span>${i.qty}</span><button data-more="${uid}" aria-label="Wi\u0119cej: ${label}"><ha-icon icon="mdi:plus"></ha-icon></button></div>` : ""}</div>${open && this._where === i.uid && i.shelf === "inne" ? `<div class="pick">${SHELVES.filter((s) => s.id !== "inne").map((s) => `<button data-shelf="${s.id}">${picture(s.icon)}${escapeHtml(s.name)}</button>`).join("")}</div>` : ""}`;
+    }
+    update() {
+      if (!this._config) return;
+      if (this.isConnected && this._conn && this._hass.connection !== this._conn) this._subscribe();
+      const items = this._items();
+      const todo = items.filter((i) => i.status !== DONE);
+      const done = items.filter((i) => i.status === DONE);
+      const tabs = [{ id: "recent", name: "Ostatnie", color: "grey" }, ...SHELVES.filter((s) => s.id !== "inne")];
+      const groups = SHELVES.map((s) => ({ s, list: todo.filter((i) => i.shelf === s.id) })).filter((g) => g.list.length);
+      const many = (n3) => `${n3} ${plural(n3, "rzecz", "rzeczy", "rzeczy")}`;
+      const sub = this._error || (!this._loaded ? "Wczytuj\u0119\u2026" : todo.length ? `${many(todo.length)} do kupienia` : done.length ? "Wszystko w koszyku" : "Lista jest pusta");
+      const typed = this._text.trim();
+      const goods = this._goods(items);
+      paint(this.shadowRoot, `<style>${STYLE19}</style>
+        <div class="top"><div><h1>${escapeHtml(this._config.name || "Zakupy")}</h1><small role="status">${escapeHtml(sub)}</small></div>${items.length ? `<div class="ring" style="--p:${Math.round(done.length / items.length * 100)}" aria-label="W koszyku ${done.length} z ${items.length}">${done.length}/${items.length}</div>` : ""}</div>
+        <div class="shop">
+          <form class="find"><ha-icon icon="mdi:magnify"></ha-icon><input type="search" placeholder="Dodaj, np. 2 mleka, chleb" aria-label="Dodaj do listy" autocomplete="off" autocorrect="off" enterkeyhint="done"><button type="submit" ${typed ? "" : "hidden"}>Dodaj</button></form>
+          <div class="row tabs" ${typed ? 'hidden style="display:none"' : ""}>${tabs.map((s) => `<button data-tab="${s.id}" aria-pressed="${this._tab === s.id}" style="--tint:${pigmentOf(s.color)[1]}">${s.icon ? picture(s.icon) : ""}${escapeHtml(s.name)}</button>`).join("")}</div>
+          <div class="row goods" ${typed ? 'style="padding-top:12px"' : ""}>${goods}</div>
+        </div>
+        <div class="list">${groups.map(({ s, list }) => {
+        const [deep, tint] = pigmentOf(s.color);
+        return `<section class="group" style="--deep:${deep};--tint:${tint};--c:${roomColor(s.color)}"><h2>${escapeHtml(s.name)}<span>${list.length}</span></h2>${list.map((i) => this._item(i)).join("")}</section>`;
+      }).join("")}${done.length ? `<section class="group basket"><h2>W koszyku<button data-clear class="${this._sure ? "sure" : ""}">${this._sure ? "Na pewno wyczy\u015Bci\u0107?" : "Wyczy\u015B\u0107"}</button></h2>${done.map((i) => this._item(i)).join("")}</section>` : ""}</div>
+        ${this._loaded && !items.length ? `<div class="empty">${picture("\u{1F6D2}")}<b>Nic nie trzeba kupowa\u0107</b><small>Dotknij produktu na p\xF3\u0142ce albo wpisz w\u0142asny.</small></div>` : "<div hidden></div>"}
+        ${this._toast ? `<div class="toast" role="status"><span>${escapeHtml(this._toast.text)}</span>${this._toast.undo ? "<button data-undo>Cofnij</button>" : ""}</div>` : ""}`);
+    }
+    _submit() {
+      const input = this.shadowRoot.querySelector(".find input");
+      const typed = this._text.trim();
+      if (!typed) return;
+      const list = parseInput(typed);
+      const first = this._shown[0];
+      if (list.length === 1 && first && !norm(typed).includes(" ") && norm(first).startsWith(norm(list[0].name))) list[0].name = first;
+      input.value = "";
+      this._text = "";
+      list.forEach((i) => this.add(i.name, i.qty));
+      this.update();
+    }
+    _bind() {
+      this._bound = true;
+      const root = this.shadowRoot;
+      const find2 = (uid) => this._items().find((i) => i.uid === uid);
+      root.addEventListener("input", (e) => {
+        if (!e.target.closest(".find")) return;
+        this._text = e.target.value;
+        this.update();
+        root.querySelector(".goods").scrollLeft = 0;
+      });
+      root.addEventListener("submit", (e) => {
+        e.preventDefault();
+        this._submit();
+      });
+      root.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && this._text) {
+          e.target.value = "";
+          this._text = "";
+          this.update();
+        }
+        if (e.target.closest(".find")) e.stopPropagation();
+      });
+      root.addEventListener("click", (e) => {
+        const b = e.target.closest("button");
+        if (!b) return;
+        const d = b.dataset;
+        if (!("clear" in d)) this._sure = false;
+        if (d.add) {
+          const name = this._shown[Number(d.add)];
+          const typed = this._text.trim();
+          this.add(name, typed ? parseItem(typed).qty : 1);
+          if (typed) {
+            root.querySelector(".find input").value = "";
+            this._text = "";
+          }
+        } else if (d.tab) {
+          this._tab = d.tab;
+          this._order = null;
+          root.querySelector(".goods").scrollLeft = 0;
+        } else if (d.tick) {
+          const i = find2(d.tick);
+          if (i) this._change(i.uid, { status: i.status === DONE ? OPEN : DONE });
+        } else if (d.more) {
+          const i = find2(d.more);
+          if (i) this._change(i.uid, { summary: formatItem(i.name, Math.min(99, i.qty + 1)) });
+        } else if (d.less) {
+          const i = find2(d.less);
+          if (i && i.qty > 1) this._change(i.uid, { summary: formatItem(i.name, i.qty - 1) });
+          else if (i) {
+            this._change(i.uid, {}, { removed: true });
+            this._say(`Usuni\u0119to: ${i.name}`, () => this.add(i.name));
+          }
+        } else if (d.where) this._where = this._where === d.where ? null : d.where;
+        else if (d.shelf) {
+          const i = find2(this._where);
+          if (i) {
+            this._memory.shelves[i.key] = d.shelf;
+            this._save();
+          }
+          this._where = null;
+        } else if ("undo" in d && this._toast) {
+          const { undo } = this._toast;
+          this._toast = null;
+          undo();
+        } else if ("clear" in d) {
+          if (!this._sure) {
+            this._sure = true;
+            clearTimeout(this._sureTimer);
+            this._sureTimer = setTimeout(() => {
+              this._sure = false;
+              this.update();
+            }, 4e3);
+          } else {
+            this._sure = false;
+            for (const i of this._items().filter((x) => x.status === DONE)) this._change(i.uid, {}, { removed: true });
+          }
+        }
+        this.update();
+      });
+    }
+  }
+  customElements.define("home-shopping-card", HomeShoppingCard);
+  window.customCards = window.customCards || [];
+  window.customCards.push({ type: "home-shopping-card", name: "Home \u2013 zakupy", description: "Lista zakup\xF3w jak ma\u0142y sklep: p\xF3\u0142ki z obrazkami, ostatnio kupowane, podpowiedzi i podzia\u0142 na dzia\u0142y" });
+}
+
 // www/floorplan/modules/light.js
 init_registry();
 init_live();
@@ -9799,7 +10481,7 @@ var lightModule = {
   }
 };
 registerModule("light", lightModule);
-var STYLE18 = `
+var STYLE20 = `
   :host { display:block; color: var(--primary-text-color, #e6e9ee); }
   .head { display:flex; align-items:center; gap:12px; margin-right:36px; }
   .head h2 { flex:1; margin:0; font-size:1rem; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -9867,7 +10549,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-light-p
       };
       const multi = this._ids.length > 1;
       const name = multi ? `Zaznaczone \u015Bwiat\u0142a (${this._ids.length})` : this.conf.name || st && st.attributes.friendly_name || this.conf.entity;
-      this.shadowRoot.innerHTML = `<style>${STYLE18}</style>
+      this.shadowRoot.innerHTML = `<style>${STYLE20}</style>
         <div class="head"><h2>${escapeHtml(name)}<div class="sub"></div></h2><button class="power" aria-label="W\u0142\u0105cz / wy\u0142\u0105cz"></button></div>
         ${caps.brightness ? `<div class="row"><div class="label"><span>Jasno\u015B\u0107</span><span class="bri-val"></span></div>
           <input class="bri" type="range" min="1" max="100" step="1" aria-label="Jasno\u015B\u0107"></div>` : ""}
@@ -10055,7 +10737,7 @@ var climateModule = {
   }
 };
 registerModule("climate", climateModule);
-var STYLE19 = BASE_STYLE + HERO_STYLE + `
+var STYLE21 = BASE_STYLE + HERO_STYLE + `
   :host { --accent: #d2551f; }
   .temps { display:flex; align-items:center; justify-content:space-between; margin-top:14px; gap:10px; }
   .cur { font-size:.8rem; opacity:.7; }
@@ -10096,7 +10778,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-climate
       this.toggleAttribute("data-off", info.mode === "off");
       const name = this.conf.name || st && st.attributes.friendly_name || this.conf.entity;
       if (info.ac) this._renderAc(st, info, shown2, name);
-      else paint(this.shadowRoot, `<style>${STYLE19}</style>
+      else paint(this.shadowRoot, `<style>${STYLE21}</style>
         <div class="head"><h2>${escapeHtml(name)}
           <div class="sub action ${info.heating ? "heating" : ""}">${climateWait(this.conf.entity, info) || (info.mode === "unavailable" ? "Niedost\u0119pny" : info.heating ? "\u{1F525} Grzeje" : info.mode === "off" ? "Wy\u0142\u0105czony" : "Nie grzeje")}</div></h2>
           <button class="power ${info.mode !== "off" && info.mode !== "unavailable" ? "on" : ""}" aria-label="W\u0142\u0105cz / wy\u0142\u0105cz"></button></div>
@@ -10160,7 +10842,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-climate
         info.humidity !== null ? { icon: "mdi:water-percent", name: "Wilgotno\u015B\u0107", value: `${Math.round(info.humidity)}%` } : null
       ];
       const chips = (list, attr, current, label, names, icons) => list.length ? `<div class="label">${label}</div><div class="chips">${list.map((m) => `<button data-${attr}="${escapeHtml(m)}" class="${on2 && m === current ? "on" : ""}">${icons && icons[m] ? `<ha-icon icon="${icons[m]}"></ha-icon>` : ""}${escapeHtml(names(m))}</button>`).join("")}</div>` : "";
-      paint(this.shadowRoot, `<style>${STYLE19}</style>
+      paint(this.shadowRoot, `<style>${STYLE21}</style>
         <div class="head"><h2>${escapeHtml(name)}<div class="sub action ac">${escapeHtml(sub)}</div></h2>
           <button class="power ${on2 ? "on" : ""}" aria-label="W\u0142\u0105cz / wy\u0142\u0105cz"></button></div>
         ${heroHtml(ring, facts)}
@@ -10287,7 +10969,7 @@ var humidifierModule = {
 };
 registerModule("fan", fanModule);
 registerModule("humidifier", humidifierModule);
-var STYLE20 = BASE_STYLE + SIBLING_STYLE + HERO_STYLE + `
+var STYLE22 = BASE_STYLE + SIBLING_STYLE + HERO_STYLE + `
   .speed { display:flex; align-items:center; gap:10px; }
   .speed input { flex:1; accent-color: var(--primary-color, #4fa3ff); margin:0; }
   .speed .pct { width:38px; text-align:right; font-size:.8rem; opacity:.7; }
@@ -10371,7 +11053,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-fan-pop
         purifier && info.percentage !== null && info.speed ? { icon: "mdi:fan", name: "Pr\u0119dko\u015B\u0107", value: `${info.percentage}%` } : null,
         filter ? { icon: "mdi:air-filter", name: "Filtr", value: `${Math.round(Number(filter.value))}%`, warn: Number(filter.value) < 10 } : null
       ];
-      paint(this.shadowRoot, `<style>${STYLE20}</style>
+      paint(this.shadowRoot, `<style>${STYLE22}</style>
         ${this._head(name, sub, info.on)}
         ${heroHtml(ring, facts)}
         ${info.presets.length ? `<div class="label">Tryb</div><div class="chips">${info.presets.map((p) => `<button data-preset="${escapeHtml(p)}" class="${info.on && p === info.preset ? "on" : ""}">${escapeHtml(modeName(p))}</button>`).join("")}</div>` : ""}
@@ -10437,7 +11119,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-humidif
         info.mode ? { icon: "mdi:tune-variant", name: "Tryb", value: modeName(info.mode) } : null,
         waterV === null ? null : { icon: "mdi:cup-water", name: "Woda", value: `${Math.round(waterV)}%`, warn: waterV < 15 }
       ];
-      paint(this.shadowRoot, `<style>${STYLE20}</style>
+      paint(this.shadowRoot, `<style>${STYLE22}</style>
         ${this._head(name, sub, info.on)}
         ${heroHtml(ring, facts)}
         <div class="temps">
@@ -10628,7 +11310,7 @@ var applianceModule = {
 };
 registerModule("appliance", applianceModule);
 registerModule("dishwasher", applianceModule);
-var STYLE21 = BASE_STYLE + SIBLING_STYLE + HERO_STYLE + `
+var STYLE23 = BASE_STYLE + SIBLING_STYLE + HERO_STYLE + `
   .note { font-size:.75rem; opacity:.6; margin-top:6px; }
   .chips button.on { background: var(--primary-color, #4fa3ff); }
 `;
@@ -10706,7 +11388,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-applian
         switches: i.sib.switches.filter((x) => !i.power || x.id !== i.power.id),
         selects: i.sib.selects.filter((x) => x.id !== i.selectId)
       };
-      paint(this.shadowRoot, `<style>${STYLE21}</style>
+      paint(this.shadowRoot, `<style>${STYLE23}</style>
         <div class="head"><h2>${escapeHtml(name)}<div class="sub">${escapeHtml(i.label)}${sent ? " \xB7 wys\u0142ano\u2026" : ""}</div></h2>
           ${i.power ? `<button class="power main ${i.power.on ? "on" : ""}" aria-label="Zasilanie"></button>` : ""}</div>
         ${heroHtml(ring, facts)}
@@ -11870,16 +12552,16 @@ var FloorplanCard = class extends HTMLElement {
       host.innerHTML = "";
       return;
     }
-    const rows = miniPlayerRows(this._hass, this._config.entities);
-    const next = this._miniNext && rows.find((r) => r.entity === this._miniNext.id);
+    const rows2 = miniPlayerRows(this._hass, this._config.entities);
+    const next = this._miniNext && rows2.find((r) => r.entity === this._miniNext.id);
     if (next && next.title === this._miniNext.from) Object.assign(next, { title: "Nast\u0119pny utw\xF3r\u2026", artist: "" });
     else this._miniNext = null;
-    const key = JSON.stringify(rows);
+    const key = JSON.stringify(rows2);
     if (key === this._miniKey) return;
     this._miniKey = key;
     const card = this.shadowRoot.querySelector("ha-card");
-    if (card) card.style.setProperty("--fp-mini", rows.length ? `${10 + rows.length * 58}px` : "0px");
-    host.innerHTML = rows.map((r) => `<div class="row ${r.playing ? "playing" : ""}" data-entity="${escapeHtml(r.entity)}">
+    if (card) card.style.setProperty("--fp-mini", rows2.length ? `${10 + rows2.length * 58}px` : "0px");
+    host.innerHTML = rows2.map((r) => `<div class="row ${r.playing ? "playing" : ""}" data-entity="${escapeHtml(r.entity)}">
           <button class="info" title="Otw\xF3rz">
             <span class="art" ${r.picture ? `style="background-image:url(&quot;${escapeHtml(r.picture)}&quot;)"` : ""}>${r.picture ? "" : '<ha-icon icon="mdi:music"></ha-icon>'}</span>
             <span class="txt"><div class="t">${escapeHtml(r.title)}${r.artist ? ` \u2013 ${escapeHtml(r.artist)}` : ""}</div>
@@ -12395,9 +13077,9 @@ var FloorplanCard = class extends HTMLElement {
       swallowClick();
     };
     const place = () => {
-      const sheet = window.innerWidth < 600 || !anchor;
-      pop.classList.toggle("sheet", sheet);
-      if (sheet) return;
+      const sheet2 = window.innerWidth < 600 || !anchor;
+      pop.classList.toggle("sheet", sheet2);
+      if (sheet2) return;
       const p = placePopover(
         anchor.getBoundingClientRect(),
         { width: dialog.offsetWidth, height: dialog.offsetHeight },

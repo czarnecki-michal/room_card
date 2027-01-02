@@ -21,6 +21,14 @@ function scrollerOf(el) {
   return null; // the page itself
 }
 
+// The rooms in the order they are seen, and a way to get to one.
+export const roomList = () => [...rooms].filter((el) => el.isConnected && el.getClientRects().length)
+  .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top || a.getBoundingClientRect().left - b.getBoundingClientRect().left);
+export function goToRoom(el) {
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!pager || !pager.go(el, calm)) el.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'center' });
+}
+
 export function addRoom(el) { rooms.add(el); if (pager) pager.queue(); }
 export function dropRoom(el) { rooms.delete(el); if (pager) pager.queue(); }
 
@@ -173,6 +181,12 @@ export function startPages(paused = () => false) {
   queue();
   const me = {
     queue,
+    go(el, calm) {
+      const i = list.indexOf(el);
+      if (i < 0) return false;
+      (scroller || window).scrollTo({ top: starts[i + 1], behavior: calm ? 'auto' : 'smooth' });
+      return true;
+    },
     stop() {
       cancelAnimationFrame(frame);
       clearInterval(timer);

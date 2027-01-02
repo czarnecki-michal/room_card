@@ -197,6 +197,15 @@ const ENTITIES = {
 const DEVICES = { ...PVE.devices, dev_klarta: { id: 'dev_klarta', name: 'Klarta' }, dev_smartmi: { id: 'dev_smartmi', name: 'Smartmi' },
   dev_zmywarka: { id: 'dev_zmywarka', name: 'Zmywarka' } };
 
+// The shopping list (todo.lista_zakupow).
+let todoId = 0;
+const todoSubs = new Set();
+const TODO = ['Pomidory', 'Banany ×2', 'Cebula', 'Chleb', 'Bułki ×6', 'Mleko ×2', 'Jajka', 'Ser żółty', 'Kurczak', 'Makaron', 'Kawa', 'Papier toaletowy', 'Pieluchy', 'Zawiasy do szafki']
+  .map((summary) => ({ uid: `t${++todoId}`, summary, status: 'needs_action' }))
+  .concat(['Masło', 'Woda ×2', 'Jogurt naturalny'].map((summary) => ({ uid: `t${++todoId}`, summary, status: 'completed' })));
+window.__todo = TODO;
+window.__userData = {};
+
 function makeHass() {
   return {
     states,
@@ -204,6 +213,12 @@ function makeHass() {
     panels: { lovelace: { url_path: 'lovelace', title: null }, ma: { url_path: 'd5369777_music_assistant', title: 'Music Assistant' } },
     connection: {
       subscribeMessage(cb, msg) {
+        if (msg.type === 'todo/item/subscribe') {
+          const send = () => cb({ items: TODO.map((i) => ({ ...i })) });
+          todoSubs.add(send);
+          setTimeout(send, 50);
+          return Promise.resolve(() => todoSubs.delete(send));
+        }
         if (msg.type === 'weather/subscribe_forecast') setTimeout(() => cb({ type: msg.forecast_type, forecast: (window.__forecast && window.__forecast[msg.forecast_type]) || FORECAST[msg.forecast_type] }), 50);
         return Promise.resolve(() => {});
       },
@@ -226,6 +241,8 @@ function makeHass() {
         });
         return out;
       }
+      if (msg.type === 'frontend/get_user_data') return { value: window.__userData[msg.key] || null };
+      if (msg.type === 'frontend/set_user_data') { window.__userData[msg.key] = JSON.parse(JSON.stringify(msg.value)); return null; }
       if (msg.type === 'config_entries/get') return [{ entry_id: 'ma1', state: 'loaded' }];
       if (msg.type === 'call_service' && msg.service === 'get_library') {
         if (broken === 'ma') throw new Error('Service not found');
@@ -242,6 +259,16 @@ function makeHass() {
       window.__calls.push([domain, service, data, target]);
       // ?lag=1500: devices that take their time (Zigbee, cloud) before HA reports the new state.
       if (params.get('lag')) await new Promise((r) => setTimeout(r, Number(params.get('lag'))));
+      if (domain === 'todo') {
+        if (window.__todoBroken) throw new Error('brak połączenia');
+        const at = TODO.find((i) => i.uid === data.item || i.summary === data.item);
+        if (service === 'add_item') TODO.push({ uid: `t${++todoId}`, summary: data.item, status: 'needs_action' });
+        if (service === 'update_item') Object.assign(at, data.rename ? { summary: data.rename } : {}, data.status ? { status: data.status } : {});
+        if (service === 'remove_item') for (const u of [data.item].flat()) TODO.splice(TODO.findIndex((i) => i.uid === u), 1);
+        await new Promise((r) => setTimeout(r, 60));
+        todoSubs.forEach((send) => send());
+        return;
+      }
       const id = target.entity_id || data.entity_id;
       if (Array.isArray(id)) {
         for (const one of id) await this.callService(domain, service, { ...data, entity_id: one });
