@@ -265,6 +265,19 @@ const CHECKS = {
     await pg.waitForTimeout(1300);
     assert.equal(await pg.locator('home-room-card[fit]').count(), 0);
   },
+  'phone: a graph that arrives late does not push the room off its screen': async () => {
+    const pg = await open('home.html?dock=1&pages=1');
+    await pg.setViewportSize({ width: 390, height: 755 });
+    await pg.evaluate(() => { const g = document.querySelector('home-room-card'); g._history = null; g._renderGraph(); });
+    await pg.waitForTimeout(1500);
+    await pg.evaluate(() => document.querySelector('home-room-card')._loadHistory());
+    await pg.waitForTimeout(1500);
+    const [graph, over] = await pg.evaluate(() => {
+      const el = document.querySelector('home-room-card');
+      return [!!el.shadowRoot.querySelector('.graph svg'), el.offsetHeight - parseFloat(getComputedStyle(el).minHeight)];
+    });
+    assert.ok(graph && over <= 1, `${graph}, ${over} px too tall`);
+  },
   'room camera: nothing is loaded before the tap, and it stops by itself off the screen': async () => {
     const pg = await open('home.html');
     const asked = [];

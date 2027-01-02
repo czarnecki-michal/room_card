@@ -406,7 +406,7 @@ var init_registry = __esm({
 var CARD_VERSION;
 var init_version = __esm({
   "www/floorplan/version.js"() {
-    CARD_VERSION = "0.44.0";
+    CARD_VERSION = "0.44.1";
   }
 });
 
@@ -6367,7 +6367,7 @@ var pager = null;
 function nextStart({ prev, prevHeight = 0, top, view, lead, tail: tail2 }) {
   return Math.max(top - lead, prev + Math.max(view, prevHeight ? prevHeight + lead + tail2 : 0));
 }
-var pagesFit = (width, height) => width < 768 && height >= 560;
+var pagesFit = (width, height) => width < 768 && height >= 480;
 var parentOf = (el) => el.assignedSlot || el.parentElement || el.getRootNode() && el.getRootNode().host || null;
 function scrollerOf(el) {
   for (let p = parentOf(el); p && p !== document.body && p !== document.documentElement; p = parentOf(p)) {
@@ -6384,16 +6384,17 @@ function dropRoom(el) {
   if (pager) pager.queue();
 }
 var LAYER_CSS = "position:absolute; left:0; top:0; width:1px; height:0; pointer-events:none; visibility:hidden;";
-var MAX_FIT = 3;
+var MAX_FIT = 4;
 function fitRoom(el, view) {
   const min = parseFloat(getComputedStyle(el).minHeight) || 0;
   const key = `${el.offsetWidth}|${view}|${min}|${el.fitKey}`;
-  if (el._fitted === key) return;
+  if (el._fitted === key && el._fittedHeight === el.offsetHeight) return;
   for (let level2 = 0; level2 <= MAX_FIT; level2++) {
     el.fit = level2;
     if (el.offsetHeight <= min + 1) break;
   }
   el._fitted = key;
+  el._fittedHeight = el.offsetHeight;
 }
 var TAIL = 92;
 function startPages(paused = () => false) {
@@ -6573,10 +6574,13 @@ var PAGE_STYLE = `
   :host([page][fit]) .cam .play i { width:38px; height:38px; }
   :host([page][fit]) .cam .play i ha-icon { --mdc-icon-size:22px; }
   :host([page][fit]) .cam .play small { margin:0 0 0 auto; }
-  :host([page][fit="2"]) .chip:not(.confirm):not(.vac) small, :host([page][fit="3"]) .chip:not(.confirm):not(.vac.on) small { display:none; }
-  :host([page][fit="2"]) .chip, :host([page][fit="3"]) .chip { height:40px; }
-  :host([page][fit="3"]) .card { gap:6px; padding-bottom:10px; }
-  :host([page][fit="3"]) .chip { padding:0 10px 0 8px; }
+  :host([page][fit="2"]) .chip:not(.confirm):not(.vac) small, :host([page][fit="3"]) .chip:not(.confirm):not(.vac.on) small,
+  :host([page][fit="4"]) .chip:not(.confirm):not(.vac.on) small { display:none; }
+  :host([page][fit="2"]) .chip, :host([page][fit="3"]) .chip, :host([page][fit="4"]) .chip { height:40px; }
+  :host([page][fit="3"]) .card, :host([page][fit="4"]) .card { gap:6px; padding-bottom:10px; }
+  :host([page][fit="3"]) .chip, :host([page][fit="4"]) .chip { padding:0 10px 0 8px; }
+  :host([page][fit="4"]) .head { padding-top:12px; }
+  :host([page][fit="4"]) .head .dot, :host([page][fit="4"]) .graph { display:none; }
 `;
 var FIT_LIGHTS = `
   :host([compact][fit]) .tile { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:0 8px; padding:12px 12px 13px; min-height:58px; box-sizing:border-box; }
@@ -6586,14 +6590,14 @@ var FIT_LIGHTS = `
   :host([compact][fit]) .pct { grid-area:1 / 3; }
   :host([compact][fit]) .bar { grid-area:2 / 1 / 3 / 4; margin-top:9px; }
   :host([compact][fit]) .sub { display:none; }
-  :host([compact][fit="3"]) .tile { padding:8px 10px 9px; min-height:46px; }
-  :host([compact][fit="3"]) .bar { margin-top:6px; }
-  :host([compact][fit="3"]) .grid { gap:6px; }
+  :host([compact][fit="3"]) .tile, :host([compact][fit="4"]) .tile { padding:8px 10px 9px; min-height:46px; }
+  :host([compact][fit="3"]) .bar, :host([compact][fit="4"]) .bar { margin-top:6px; }
+  :host([compact][fit="3"]) .grid, :host([compact][fit="4"]) .grid { gap:6px; }
 `;
 var FIT_CLIMATE = `
-  :host([fit="2"]) .in, :host([fit="3"]) .in { padding-top:8px; padding-bottom:8px; row-gap:5px; }
-  :host([fit="3"]) .bar { display:none; }
-  :host([fit="3"]) .grid { gap:6px; }
+  :host([fit="2"]) .in, :host([fit="3"]) .in, :host([fit="4"]) .in { padding-top:8px; padding-bottom:8px; row-gap:5px; }
+  :host([fit="3"]) .bar, :host([fit="4"]) .bar { display:none; }
+  :host([fit="3"]) .grid, :host([fit="4"]) .grid { gap:6px; }
 `;
 
 // www/floorplan/home/lights-card.js
