@@ -37,6 +37,33 @@ export function snapshotUrl(stateObj, now = Date.now()) {
   return `${pic}${pic.includes('?') ? '&' : '?'}t=${now}`;
 }
 
+// Plays a camera in an <img>: the current snapshot at once, then the live MJPEG stream over it; if the stream
+// fails, a fresh snapshot every 2 s. `onLive(true|false)`: the picture is a stream / only snapshots. Returns stop().
+export function playCamera(img, state, onLive = () => {}) {
+  const live = streamUrl(state());
+  let mode = 'snap';
+  let triedLive = false;
+  let timer = null;
+  const snap = () => { const url = snapshotUrl(state()); if (url) img.src = url; };
+  const poll = () => { onLive(false); if (!timer) timer = setInterval(snap, 2000); };
+  const goLive = () => { triedLive = true; mode = 'live'; img.src = live; onLive(true); };
+  const onLoad = () => { if (mode === 'snap' && !triedLive && live && !timer) goLive(); };
+  const onError = () => {
+    if (mode === 'live') { mode = 'snap'; snap(); }
+    poll();
+  };
+  img.addEventListener('load', onLoad);
+  img.addEventListener('error', onError);
+  if (snapshotUrl(state())) snap(); else if (live) goLive();
+  if (!live) poll();
+  return () => {
+    clearInterval(timer);
+    img.removeEventListener('load', onLoad);
+    img.removeEventListener('error', onError);
+    img.removeAttribute('src'); // an <img> keeps an MJPEG connection open until its src goes
+  };
+}
+
 const STYLE = BASE_STYLE + `
   .view { position:relative; margin-top:12px; border-radius:14px; overflow:hidden; background:#000; aspect-ratio:16/9; }
   .view > * { display:block; width:100%; height:100%; object-fit:contain; }
@@ -78,45 +105,19 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('floorplan-camera-
         view.innerHTML = '<div class="msg">Kamera jest niedostępna</div>';
         return;
       }
-      // The current snapshot at once, then the live MJPEG stream over it; if the stream fails,
-      // a fresh snapshot every 2 s.
-      const img = document.createElement('img');
-      img.alt = name;
-      const snap = () => {
-        const url = snapshotUrl(this._hass.states[this.conf.entity]);
-        if (url) img.src = url;
-      };
-      const live = streamUrl(st);
-      let mode = 'snap';
-      let triedLive = false;
-      const poll = () => { if (!this._timer) this._timer = setInterval(snap, 2000); };
-      // First snapshot painted: switch to the live stream (once).
-      img.addEventListener('load', () => {
-        if (mode !== 'snap' || triedLive || !live || this._timer) return;
-        triedLive = true;
-        mode = 'live';
-        img.src = live;
-      });
-      // The stream (or a snapshot) failed: fresh snapshots every 2 s.
-      img.addEventListener('error', () => {
-        if (mode === 'live') { mode = 'snap'; snap(); }
-        poll();
-      });
-      if (!snapshotUrl(st) && !live) {
+      if (!snapshotUrl(st) && !streamUrl(st)) {
         view.innerHTML = '<div class="msg">Kamera nie podaje obrazu</div>';
         return;
       }
-      snap();
-      if (!live) poll();
+      const img = document.createElement('img');
+      img.alt = name;
+      this._stop = playCamera(img, () => this._hass.states[this.conf.entity]);
       view.appendChild(img);
     }
 
     disconnectedCallback() {
-      clearInterval(this._timer);
-      this._timer = null;
-      // Close the stream: an <img> keeps an MJPEG connection open until its src goes.
-      const img = this.shadowRoot.querySelector('.view img');
-      if (img) img.removeAttribute('src');
+      if (this._stop) this._stop();
+      this._stop = null;
     }
   }
   customElements.define('floorplan-camera-popup', FloorplanCameraPopup);

@@ -2,6 +2,7 @@
 // the room is now) and a switch under the icon. In a room card, or alone for a few rooms.
 import { BASE, TILE, HomeCard, escapeHtml, nameOf, stateText, moreInfo, waiting, setSoon } from './common.js';
 import { paint } from '../paint.js';
+import { FIT_CLIMATE } from './pages.js';
 import { CLIMATE_PIGMENT } from '../pigment.js';
 
 export function climateRow(hass, conf) {
@@ -88,7 +89,7 @@ const STYLE = BASE + `
     .in { grid-template-columns: auto minmax(0, 1fr) auto; padding:12px; }
     .step { grid-column:auto; gap:4px; }
   }
-` + CLIMATE_PIGMENT;
+` + CLIMATE_PIGMENT + FIT_CLIMATE;
 
 if (typeof HTMLElement !== 'undefined' && !customElements.get('home-climate-card')) {
   class HomeClimateCard extends HomeCard {

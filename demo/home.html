@@ -84,7 +84,7 @@
       vacuum: 'vacuum.robot', devices: [{ entity: 'media_player.tv', name: 'TV', icon: 'mdi:television' }, { entity: 'sensor.zmywarka_operation_state', name: 'Zmywarka', icon: 'mdi:dishwasher' }] });
     add('home-room-card', { name: 'Sypialnia', icon: 'mdi:bed', color: 'purple', temperature: 'sensor.smartmi_temperature', humidity: 'sensor.smartmi_humidity',
       lights: [{ entity: 'light.sypialnia', name: 'Lampka' }], climate: [{ entity: 'climate.sypialnia', name: 'Grzejnik' }],
-      devices: [{ entity: 'humidifier.smartmi', name: 'Nawilżacz', icon: 'mdi:air-humidifier' }, { entity: 'fan.klarta', name: 'Oczyszczacz', icon: 'mdi:air-purifier' }] });
+      camera: { entity: 'camera.wejscie', name: 'Pokój dziecka' }, devices: [{ entity: 'humidifier.smartmi', name: 'Nawilżacz', icon: 'mdi:air-humidifier' }, { entity: 'fan.klarta', name: 'Oczyszczacz', icon: 'mdi:air-purifier' }] });
     add('home-room-card', { name: 'Łazienka', icon: 'mdi:shower', color: 'blue', temperature: 'sensor.smartmi_temperature',
       lights: [{ entity: 'light.sypialnia_typo', name: 'LEDy' }, { entity: 'switch.klarta_light', name: 'Wiatrak', icon: 'mdi:fan', subtitle: 'Wentylacja' }] });
     // ?dock=1: the dock and a tabs card (one remote for two TVs) as on the dashboard.

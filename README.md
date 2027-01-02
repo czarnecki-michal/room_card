@@ -193,13 +193,13 @@ półprzezroczyste kafelki i jeden akcent (kolor motywu) dla tego, co działa.
 | Karta | Co pokazuje |
 |---|---|
 | `custom:home-weather-card` | pogoda teraz, najbliższe godziny i dni z paskami temperatur (`entity: weather.*`; `days: 0` = tylko dziś) |
-| `custom:home-room-card` | cały pokój w jednej karcie: temperatura z wykresem 24 h, kafelki świateł, grzejniki z +/−, urządzenia, odkurzacz |
+| `custom:home-room-card` | cały pokój w jednej karcie: temperatura z wykresem 24 h, kafelki świateł, grzejniki z +/−, urządzenia, odkurzacz; `camera` (encja albo `entity` i `name`): podgląd kamery, który rusza dopiero po dotknięciu i wyłącza się, gdy zniknie z ekranu |
 | `custom:home-rooms-card` | lista pokoi: co działa, temperatura, przycisk świateł, odkurzacz; klik otwiera stronę pokoju |
 | `custom:home-climate-card` | małe kafelki termostatów: plus i minus, pasek do przeciągania z kreską, ile jest teraz, włącznik pod ikoną; jeden (`entity`) albo kilka (`entities`), są też w karcie pokoju |
 | `custom:home-lights-card` | kafelki świateł: klik włącza, przeciągnięcie paska ściemnia, przytrzymanie otwiera szczegóły |
 | `custom:home-device-card` | pełne sterowanie urządzeniem (zmywarka, odkurzacz, grzejnik, klima, oczyszczacz, nawilżacz) |
 | `custom:home-header-card` | powitanie, zegar i chipy wszystkiego, co teraz działa |
-| `custom:home-dock-card` | pływający pasek na dole ekranu: `items` z `name`, `icon`, `path` (ścieżka widoku); `more`: widoki w menu „Więcej”; `hide_header: true` ukrywa górny pasek zakładek HA (wraca w trybie edycji; edycja i menu HA są w „Więcej”); `room_pages: true`: na telefonie każda karta pokoju zajmuje cały ekran, a przewijanie zatrzymuje się na kolejnych pokojach (na komputerze układ się nie zmienia) |
+| `custom:home-dock-card` | pływający pasek na dole ekranu: `items` z `name`, `icon`, `path` (ścieżka widoku); `more`: widoki w menu „Więcej”; `hide_header: true` ukrywa górny pasek zakładek HA (wraca w trybie edycji; edycja i menu HA są w „Więcej”); `room_pages: true`: na telefonie każda karta pokoju zajmuje cały ekran, a przewijanie zatrzymuje się na kolejnych pokojach; kafelki same się ścieśniają, żeby pokój zmieścił się na ekranie (na komputerze układ się nie zmienia) |
 | `custom:home-printer-card` | drukarka 3D Bambu Lab (A1 mini, A1, P1, X1) z integracji ha-bambulab: rysunek A1 mini od przodu, na którym rośnie wydruk w kolorze filamentu, procent i czas do końca, warstwy, dysza i stół, filament (jedna szpula na drukarce albo szpule AMS), pauza/wznów, stop (z potwierdzeniem), prędkość, światło i kamera (przykład niżej) |
 | `custom:home-proxmox-card` | serwer Proxmox VE: procesor i pamięć z wykresem ostatniej doby, dysk, maszyny, kontenery i magazyny. Bez konfiguracji: znajduje wszystko z integracji Proxmox VE (wbudowanej lub z HACS). Opcje: `hide` (lista nazw), `storage: false`, `hours_to_show` |
 | `custom:home-commute-card` | czy jechać rowerem do pracy: werdykt z prognozy godzinowej dla obu przejazdów, pogoda w tych godzinach oraz mapa z radarem i prognozą opadów (przykład niżej) |

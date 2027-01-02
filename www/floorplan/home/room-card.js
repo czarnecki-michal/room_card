@@ -9,6 +9,7 @@ import { roomInfo, roomSegment, unknownRoom } from './rooms-card.js';
 import { fetchSegments, segmentCleanCall, vacuumInfo } from '../modules/vacuum.js';
 import './lights-card.js';
 import './climate-card.js';
+import { playCamera, snapshotUrl, streamUrl } from '../modules/camera.js';
 import { PAGE_STYLE, addRoom, dropRoom } from './pages.js';
 import { ROOM_PIGMENT, pigmentOf } from '../pigment.js';
 
@@ -123,6 +124,19 @@ const STYLE = BASE + `
   .chip .dot ha-icon { --mdc-icon-size:15px; }
   .chip b { font-weight:600; white-space:nowrap; }
   .chip small { color: var(--h-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  /* the camera stays dark until asked for */
+  .cam { position:relative; aspect-ratio:16/9; flex:none; border-radius:18px; overflow:hidden; background:#0b0e0d; color:#fff; }
+  .cam img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; cursor:pointer; }
+  .cam:not(.on) img, .cam.on .play, .cam:not(.on) .stop, .cam:not(.on) .live { display:none; }
+  .cam .play { position:absolute; inset:0; width:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; color:inherit; }
+  .cam .play i { width:56px; height:56px; border-radius:50%; display:flex; align-items:center; justify-content:center; background: var(--h-accent); color: var(--h-on-accent, #fff); }
+  .cam .play i ha-icon { --mdc-icon-size:30px; }
+  .cam .play b { font-size:.88em; font-weight:600; }
+  .cam .play small { font-size:.74em; opacity:.7; margin-top:-5px; }
+  .cam .play:disabled { opacity:.5; cursor:default; }
+  .cam .play:focus-visible { outline:2px solid var(--h-accent); outline-offset:-3px; border-radius:18px; }
+  .cam .live { position:absolute; left:10px; top:10px; padding:4px 10px; border-radius:10px; font-size:.72em; font-weight:600; background:rgba(0,0,0,.55); pointer-events:none; }
+  .cam .stop { position:absolute; right:8px; top:8px; width:44px; height:44px; border-radius:14px; display:flex; align-items:center; justify-content:center; color:#fff; background:rgba(0,0,0,.55); }
   .err { font-size:.72em; color:#dc2626; }
   .vac.on .dot ha-icon { animation: wiggle 1.6s ease-in-out infinite; }
   @keyframes wiggle { 0%,100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg); } }
@@ -150,7 +164,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-room-card'))
 
     watched() {
       const c = this._config;
-      return [...ids(c.lights), ...ids(c.media), ...ids(c.devices), ...ids(c.climate), c.temperature, c.humidity, c.vacuum].filter(Boolean);
+      return [...ids(c.lights), ...ids(c.media), ...ids(c.devices), ...ids(c.climate), c.temperature, c.humidity, c.vacuum, ids([c.camera || null].filter(Boolean))[0]].filter(Boolean);
     }
 
     connectedCallback() {
@@ -162,6 +176,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-room-card'))
 
     disconnectedCallback() {
       dropRoom(this);
+      this._stopCamera();
       clearInterval(this._histTimer);
     }
 
@@ -175,6 +190,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-room-card'))
             <span class="clim"><b class="temp"></b><small class="hum"></small></span>
           </div>
           <div class="graph"></div>
+          <div class="cam"></div>
           <div class="lights"></div>
           <div class="rows"></div>
           <div class="chips"></div>
@@ -201,11 +217,80 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-room-card'))
         this._climate.setConfig({ compact: true, entities: c.climate });
         $('.rows').appendChild(this._climate);
       } else $('.rows').remove();
+      this._camera();
       this._chipsKey = null;
       this._confirm = false;
       this._history = null;
       this.update();
       this._loadHistory();
+    }
+
+    // `camera: camera.x` (or entity + name): a dark tile with a play button; the picture comes only after a tap
+    // and stops when it goes off the screen.
+    _camera() {
+      const el = this.shadowRoot.querySelector('.cam');
+      const conf = this._config.camera;
+      this._stopCamera();
+      if (!conf) { el.remove(); return; }
+      const name = (typeof conf === 'object' && conf.name) || nameOf(this._hass, conf);
+      el.innerHTML = `<img alt="${escapeHtml(name)}"><button class="play"><i><ha-icon icon="mdi:play"></ha-icon></i><b>${escapeHtml(name)}</b><small></small></button>
+        <span class="live"></span><button class="stop" title="Wyłącz podgląd" aria-label="Wyłącz podgląd"><ha-icon icon="mdi:stop"></ha-icon></button>`;
+      el.querySelector('.play').addEventListener('click', () => this._playCamera());
+      el.querySelector('.stop').addEventListener('click', () => this._stopCamera());
+      el.querySelector('img').addEventListener('click', () => moreInfo(this, this._cameraId));
+    }
+
+    get _cameraId() {
+      const conf = this._config.camera;
+      return conf && (typeof conf === 'object' ? conf.entity : conf);
+    }
+
+    _playCamera() {
+      const el = this.shadowRoot.querySelector('.cam');
+      if (!el || this._camStop) return;
+      const img = el.querySelector('img');
+      const label = el.querySelector('.live');
+      label.textContent = 'Łączę…';
+      el.classList.add('on');
+      let live = false;
+      const shown = () => { label.textContent = live ? 'Na żywo' : 'Co 2 sekundy'; };
+      const stop = playCamera(img, () => this._hass.states[this._cameraId], (on) => { live = on; if (!on) shown(); });
+      // Safari does not always say when a stream has started: after a while the label tells what is being played.
+      img.addEventListener('load', shown, { once: true });
+      const late = setTimeout(shown, 4000);
+      const away = new IntersectionObserver(([e]) => { if (!e.isIntersecting) this._stopCamera(); });
+      away.observe(el);
+      const hidden = () => { if (document.hidden) this._stopCamera(); };
+      document.addEventListener('visibilitychange', hidden);
+      this._camStop = () => {
+        clearTimeout(late);
+        away.disconnect();
+        document.removeEventListener('visibilitychange', hidden);
+        img.removeEventListener('load', shown);
+        stop();
+        el.classList.remove('on');
+      };
+    }
+
+    _stopCamera() {
+      if (this._camStop) this._camStop();
+      this._camStop = null;
+    }
+
+    // How tight the tiles are (0 … MAX_FIT): a room that is a screen of its own takes the first step that fits.
+    set fit(level) {
+      if ((this.getAttribute('fit') || '0') === String(level)) return;
+      for (const el of [this, this._lights, this._climate]) {
+        if (!el) continue;
+        if (level) el.setAttribute('fit', level); else el.removeAttribute('fit');
+      }
+    }
+
+    // What decides how much room the contents need.
+    get fitKey() {
+      const c = this._config || {};
+      const err = this.shadowRoot.querySelector('.err');
+      return `${ids(c.lights).length}|${ids(c.climate).length}|${this._chipsKey}|${err && !err.hidden}|${!!this._camStop}|${document.fonts ? document.fonts.status : ''}`;
     }
 
     async _loadHistory() {
@@ -250,6 +335,13 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-room-card'))
       const info = roomInfo(hass, { ...c, devices: [...(c.devices || []), ...(c.climate || [])] });
             root.querySelector('.sum').textContent = info.summary;
       root.querySelector('.temp').textContent = info.temp;
+      const play = root.querySelector('.cam .play');
+      if (play) {
+        const cam = hass.states[this._cameraId];
+        const ok = cam && cam.state !== 'unavailable' && (snapshotUrl(cam) || streamUrl(cam));
+        play.disabled = !ok;
+        play.querySelector('small').textContent = ok ? 'Pokaż podgląd' : 'Kamera niedostępna';
+      }
       // Humidity only when it is outside the comfortable range.
       const humEl = root.querySelector('.hum');
       humEl.textContent = info.humNote ? info.humNote.text : '';
@@ -280,7 +372,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-room-card'))
         this._chipsKey = chipsKey;
         const host = root.querySelector('.chips');
         this._chips = chips;
-        paint(host, chips.map((ch, i) => `<div class="chip ${ch.confirm ? 'confirm' : ''} ${ch.on ? 'on' : ''}" data-i="${i}" role="button" tabindex="0">
+        paint(host, chips.map((ch, i) => `<div class="chip ${ch.vacuum ? 'vac' : ''} ${ch.confirm ? 'confirm' : ''} ${ch.on ? 'on' : ''}" data-i="${i}" role="button" tabindex="0">
           <span class="dot ${ch.on ? 'on' : ''} ${ch.wait ? 'wait' : ''}"><ha-icon icon="${escapeHtml(ch.icon)}"></ha-icon></span><b>${escapeHtml(ch.name)}</b><small>${escapeHtml(ch.state)}</small></div>`).join(''));
         host.hidden = !chips.length;
         host.querySelectorAll('.chip').forEach((el) => {
