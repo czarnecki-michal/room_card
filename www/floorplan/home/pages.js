@@ -84,7 +84,7 @@ export function startPages(paused = () => false) {
 
   const clear = () => {
     for (const el of rooms) { el.removeAttribute('page'); el.fit = 0; el._fitted = null; el.style.removeProperty('margin-top'); }
-    leads.forEach((el) => el.removeAttribute('fit'));
+    leads.forEach((el) => { el.removeAttribute('fit'); el.removeAttribute('page'); });
     fitLeads.last = null;
     if (layer) layer.remove();
     if (dots) dots.remove();
@@ -130,8 +130,9 @@ export function startPages(paused = () => false) {
     const vh = view();
     list.forEach((el) => fitRoom(el, vh));
     const first = list[0].getBoundingClientRect().top;
-    fitLeads([...leads].filter((el) => el.isConnected && el.getClientRects().length && el.getBoundingClientRect().top < first),
-      layer.getBoundingClientRect().top, vh - 84 - bottomInset(list[0]));
+    const before = [...leads].filter((el) => el.isConnected && el.getClientRects().length && el.getBoundingClientRect().top < first);
+    before.forEach((el) => el.setAttribute('page', ''));
+    fitLeads(before, layer.getBoundingClientRect().top, vh - 84 - bottomInset(list[0]));
     // The notch: the same inset the cards use for their height.
     const probe = list[0];
     const inset = parseFloat(getComputedStyle(probe).scrollMarginTop) || 0;
@@ -152,7 +153,9 @@ export function startPages(paused = () => false) {
       const height = next != null ? next - starts[i] : Math.max(vh, list[i - 1].offsetHeight + lead + TAIL + bottomInset(list[i - 1]));
       m.style.cssText = `position:absolute; left:0; width:1px; top:${starts[i]}px; height:${height}px; scroll-snap-align:start; scroll-snap-stop:always;`;
     });
-    snapEl().style.scrollSnapType = 'y mandatory';
+    // Something opened by hand (the radar) makes the first screen longer than the phone: then it scrolls freely.
+    const free = before.some((el) => el.fitPause) && starts[1] > vh + 12;
+    snapEl().style.scrollSnapType = free ? 'none' : 'y mandatory';
     mark();
   };
   const bottomInset = (el) => parseFloat(getComputedStyle(el).scrollMarginBottom) || 0;
@@ -181,7 +184,9 @@ export function startPages(paused = () => false) {
     let i = 0;
     starts.forEach((s, n) => { if (s <= y + 2) i = n; });
     const end = (starts[i + 1] != null ? starts[i + 1] : Infinity) - view();
-    from = { y, i, top: y <= starts[i] + 60, bottom: y >= end - 60 }; // a tall room scrolls inside first; almost at its end counts
+    // A tall screen scrolls inside first; almost at its end counts, but never what is still wholly out of sight.
+    const near = Math.min(60, Math.max(12, (end - starts[i]) / 2));
+    from = { y, i, top: y <= starts[i] + near, bottom: y >= end - near };
   };
   const onLift = () => {
     from = null;
@@ -312,4 +317,16 @@ export const LEAD_MEDIA = since(1, `
   @ .art { width:54px; height:54px; }
   @ .controls .play { height:40px; }
   @ .controls { margin-top:-2px; }
-  @ .pane { min-height:0; }`);
+  @ .pane { min-height:0; }`) + `
+  :host([data-keep]) ha-card { height:var(--keep); display:flex; flex-direction:column; }
+  :host([data-keep]) .hero { flex:none; }
+  :host([data-keep][data-speakers]) .deck, :host([data-keep][data-speakers]) .browse { display:none !important; }
+  :host([data-keep][data-speakers]) .speakers { flex:1 1 0; min-height:0; overflow-y:auto; overscroll-behavior:contain; display:flex; flex-direction:column; padding:4px 6px; margin:6px 10px 10px; }
+  :host([data-keep]) .speakers .how { order:1; }
+  :host([data-keep]) .sp { flex:none; padding:3px 6px; }
+  :host([data-keep]) .sp .nm { min-height:26px; }
+  :host([data-keep]) .sp .vol, :host([data-keep]) .sp .vol input { height:25px; }
+  :host([data-keep]) .browse { flex:1 1 0; min-height:0; overflow-y:auto; overscroll-behavior:contain; }
+  :host([data-keep]) .results { max-height:none; overflow:visible; }
+  :host([data-keep]) ha-card:has(.search input:not(:placeholder-shown)) .deck { display:none; }
+`;

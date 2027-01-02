@@ -406,7 +406,7 @@ var init_registry = __esm({
 var CARD_VERSION;
 var init_version = __esm({
   "www/floorplan/version.js"() {
-    CARD_VERSION = "0.46.2";
+    CARD_VERSION = "0.46.3";
   }
 });
 
@@ -4261,7 +4261,10 @@ function startPages(paused = () => false) {
       el._fitted = null;
       el.style.removeProperty("margin-top");
     }
-    leads.forEach((el) => el.removeAttribute("fit"));
+    leads.forEach((el) => {
+      el.removeAttribute("fit");
+      el.removeAttribute("page");
+    });
     fitLeads.last = null;
     if (layer) layer.remove();
     if (dots) dots.remove();
@@ -4312,11 +4315,9 @@ function startPages(paused = () => false) {
     const vh = view();
     list.forEach((el) => fitRoom(el, vh));
     const first = list[0].getBoundingClientRect().top;
-    fitLeads(
-      [...leads].filter((el) => el.isConnected && el.getClientRects().length && el.getBoundingClientRect().top < first),
-      layer.getBoundingClientRect().top,
-      vh - 84 - bottomInset(list[0])
-    );
+    const before = [...leads].filter((el) => el.isConnected && el.getClientRects().length && el.getBoundingClientRect().top < first);
+    before.forEach((el) => el.setAttribute("page", ""));
+    fitLeads(before, layer.getBoundingClientRect().top, vh - 84 - bottomInset(list[0]));
     const probe = list[0];
     const inset = parseFloat(getComputedStyle(probe).scrollMarginTop) || 0;
     const lead = 12 + inset;
@@ -4335,7 +4336,8 @@ function startPages(paused = () => false) {
       const height = next != null ? next - starts[i] : Math.max(vh, list[i - 1].offsetHeight + lead + TAIL + bottomInset(list[i - 1]));
       m.style.cssText = `position:absolute; left:0; width:1px; top:${starts[i]}px; height:${height}px; scroll-snap-align:start; scroll-snap-stop:always;`;
     });
-    snapEl().style.scrollSnapType = "y mandatory";
+    const free = before.some((el) => el.fitPause) && starts[1] > vh + 12;
+    snapEl().style.scrollSnapType = free ? "none" : "y mandatory";
     mark();
   };
   const bottomInset = (el) => parseFloat(getComputedStyle(el).scrollMarginBottom) || 0;
@@ -4368,7 +4370,8 @@ function startPages(paused = () => false) {
       if (s <= y + 2) i = n3;
     });
     const end = (starts[i + 1] != null ? starts[i + 1] : Infinity) - view();
-    from = { y, i, top: y <= starts[i] + 60, bottom: y >= end - 60 };
+    const near = Math.min(60, Math.max(12, (end - starts[i]) / 2));
+    from = { y, i, top: y <= starts[i] + near, bottom: y >= end - near };
   };
   const onLift = () => {
     from = null;
@@ -4494,7 +4497,19 @@ var LEAD_MEDIA = since(1, `
   @ .art { width:54px; height:54px; }
   @ .controls .play { height:40px; }
   @ .controls { margin-top:-2px; }
-  @ .pane { min-height:0; }`);
+  @ .pane { min-height:0; }`) + `
+  :host([data-keep]) ha-card { height:var(--keep); display:flex; flex-direction:column; }
+  :host([data-keep]) .hero { flex:none; }
+  :host([data-keep][data-speakers]) .deck, :host([data-keep][data-speakers]) .browse { display:none !important; }
+  :host([data-keep][data-speakers]) .speakers { flex:1 1 0; min-height:0; overflow-y:auto; overscroll-behavior:contain; display:flex; flex-direction:column; padding:4px 6px; margin:6px 10px 10px; }
+  :host([data-keep]) .speakers .how { order:1; }
+  :host([data-keep]) .sp { flex:none; padding:3px 6px; }
+  :host([data-keep]) .sp .nm { min-height:26px; }
+  :host([data-keep]) .sp .vol, :host([data-keep]) .sp .vol input { height:25px; }
+  :host([data-keep]) .browse { flex:1 1 0; min-height:0; overflow-y:auto; overscroll-behavior:contain; }
+  :host([data-keep]) .results { max-height:none; overflow:visible; }
+  :host([data-keep]) ha-card:has(.search input:not(:placeholder-shown)) .deck { display:none; }
+`;
 
 // www/floorplan/media-card.js
 init_plan_render();
@@ -5063,9 +5078,17 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
     getGridOptions() {
       return { columns: 12, min_columns: 6, rows: "auto" };
     }
-    // The list of speakers or search results, opened by hand.
-    get fitPause() {
-      return this.hasAttribute("data-speakers") || !!this.shadowRoot.querySelector(".search");
+    // On a phone that shows the home screen by screen the card keeps its height: speakers and search results open
+    // inside it, in place of the controls, and scroll there.
+    _keepHeight(open) {
+      const card = this.shadowRoot.querySelector("ha-card");
+      if (!open) {
+        this.removeAttribute("data-keep");
+        card.style.removeProperty("--keep");
+      } else if (this.hasAttribute("page") && !this.hasAttribute("data-keep")) {
+        card.style.setProperty("--keep", `${card.offsetHeight}px`);
+        this.setAttribute("data-keep", "");
+      }
     }
     connectedCallback() {
       addLead(this);
@@ -5211,6 +5234,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
       const $ = (s) => this.shadowRoot.querySelector(s);
       $(".speaker-btn").addEventListener("click", () => {
         const open = !this.hasAttribute("data-speakers");
+        this._keepHeight(open || this._tab === "search");
         this.toggleAttribute("data-speakers", open);
         $(".speaker-btn").setAttribute("aria-expanded", String(open));
         $(".speaker-btn").classList.toggle("open", open);
@@ -5580,6 +5604,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("media-hub-card"))
       bar.querySelector(".tab-end").innerHTML = tabs.includes("search") ? btn("search") : "";
       bar.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => {
         this._tab = b.dataset.tab;
+        this._keepHeight(this._tab === "search" || this.hasAttribute("data-speakers"));
         bar.querySelectorAll(".tab").forEach((x) => {
           x.classList.toggle("on", x === b);
           x.setAttribute("aria-pressed", String(x === b));
@@ -7789,7 +7814,7 @@ var STYLE12 = `
   :host { display:block; }
   /* room at the end of the view so the bar never covers the last card */
   .spacer { height: calc(84px + env(safe-area-inset-bottom, 0px)); }
-  nav { ${TILE} position:fixed; z-index:5; left:50%; transform:translateX(-50%); bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  nav { ${TILE} position:fixed; z-index:5; left:50%; transform:translateX(-50%); bottom: calc(14px + env(safe-area-inset-bottom, 0px) + var(--lift, 0px));
         display:flex; gap:4px; padding:6px; border-radius:24px; max-width: calc(100vw - 24px); box-sizing:border-box;
         background: var(--home-dock-background, color-mix(in srgb, var(--card-background-color, #1c2030) 96%, transparent)); }
   button { font:inherit; color: var(--secondary-text-color, #8b93ad); background:none; border:0; cursor:pointer;
@@ -7800,7 +7825,16 @@ var STYLE12 = `
   ha-icon { --mdc-icon-size:22px; display:inline-flex; }
   span { font-size:11px; font-weight:600; letter-spacing:.01em; white-space:nowrap; }
   /* phone: the buttons share the width, however many there are */
-  @media (max-width: 480px) { nav { width: calc(100vw - 24px); gap:2px; } nav button { flex:1 1 0; min-width:0; padding:0 2px; } nav span { max-width:100%; overflow:hidden; text-overflow:ellipsis; } }
+  @media (max-width: 480px) { nav { left:12px; right:12px; max-width:none; transform:none; gap:2px; } nav button { flex:1 1 0; min-width:0; padding:0 2px; } nav span { max-width:100%; overflow:hidden; text-overflow:ellipsis; } }
+  /* a phone on its side: icons only, so the low screen is left to the cards */
+  @media (orientation: landscape) and (max-height: 480px) {
+    .spacer { height:60px; }
+    nav { bottom: calc(8px + env(safe-area-inset-bottom, 0px) / 2 + var(--lift, 0px)); padding:4px; border-radius:20px; }
+    nav button { height:40px; min-width:54px; border-radius:16px; }
+    nav button span { display:none; }
+    .menu { bottom: calc(62px + env(safe-area-inset-bottom, 0px) / 2) !important; max-height: calc(100vh - 80px); overflow-y:auto; }
+    .menu button { flex:none; }
+  }
   .menu { ${TILE} position:fixed; z-index:6; right: max(12px, calc(50vw - 260px)); bottom: calc(86px + env(safe-area-inset-bottom, 0px));
           min-width:200px; padding:6px; border-radius:18px; display:none; flex-direction:column; gap:2px;
           background: var(--home-dock-background, color-mix(in srgb, var(--card-background-color, #1c2030) 94%, transparent)); }
@@ -7818,12 +7852,33 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-dock-card"))
       super();
       this.attachShadow({ mode: "open" });
       this._onLocation = () => this._mark();
+      this._onTurn = () => {
+        (this._turns || []).forEach(clearTimeout);
+        this._turns = [0, 350, 1e3].map((ms) => setTimeout(() => this._settle(), ms));
+      };
     }
     setConfig(config) {
       if (!config || !Array.isArray(config.items) || !config.items.length) throw new Error("Podaj pozycje docka w `items`");
       this._config = config;
       this._render();
       if (this.isConnected) this._pages();
+    }
+    // After a phone is turned, Safari may keep a fixed bar where the old screen ended: it is laid out anew and, if its
+    // end is still out of sight, lifted by as much. (A keyboard hides far more than a dock; that is left alone.)
+    _settle() {
+      const nav = this.shadowRoot.querySelector("nav");
+      if (!nav || !this.isConnected) return;
+      nav.style.display = "none";
+      void nav.offsetHeight;
+      nav.style.display = "";
+      const page = document.scrollingElement;
+      if (page && page.scrollLeft) page.scrollLeft = 0;
+      const vv = window.visualViewport;
+      if (!vv || Math.abs(vv.scale - 1) > 0.01) return;
+      const lift = parseFloat(nav.style.getPropertyValue("--lift")) || 0;
+      const over = Math.round(nav.getBoundingClientRect().bottom + lift - (vv.offsetTop + vv.height) + 8);
+      if (over > 8 && over < 150) nav.style.setProperty("--lift", `${over}px`);
+      else nav.style.removeProperty("--lift");
     }
     // `room_pages: true`: on a phone every room is a screen of its own.
     _pages() {
@@ -7846,6 +7901,8 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-dock-card"))
     connectedCallback() {
       window.addEventListener("location-changed", this._onLocation);
       window.addEventListener("popstate", this._onLocation);
+      window.addEventListener("resize", this._onTurn);
+      window.addEventListener("orientationchange", this._onTurn);
       if (this._onOutside) document.addEventListener("click", this._onOutside);
       this._mark();
       docksOnScreen += 1;
@@ -7860,6 +7917,9 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-dock-card"))
     disconnectedCallback() {
       window.removeEventListener("location-changed", this._onLocation);
       window.removeEventListener("popstate", this._onLocation);
+      window.removeEventListener("resize", this._onTurn);
+      window.removeEventListener("orientationchange", this._onTurn);
+      (this._turns || []).forEach(clearTimeout);
       if (this._onOutside) document.removeEventListener("click", this._onOutside);
       clearInterval(this._hideTimer);
       if (this._stopPages) this._stopPages();
@@ -9860,7 +9920,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-shortcuts-ca
     }
     update() {
       this._rooms = roomList();
-      const hide = !this._rooms.length || window.innerWidth >= 768 && !this._config.always;
+      const hide = !this._rooms.length || window.innerWidth >= 768 && window.innerHeight > 480 && !this._config.always;
       if (this.hidden !== hide) {
         this.hidden = hide;
         this.dispatchEvent(new CustomEvent("card-visibility-changed", { detail: { value: !hide }, bubbles: true, composed: true }));

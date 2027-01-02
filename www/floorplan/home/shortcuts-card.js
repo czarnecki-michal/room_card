@@ -53,7 +53,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-shortcuts-ca
     update() {
       this._rooms = roomList();
       // A computer shows all the rooms anyway (`always: true` keeps the buttons there).
-      const hide = !this._rooms.length || (window.innerWidth >= 768 && !this._config.always);
+      const hide = !this._rooms.length || (window.innerWidth >= 768 && window.innerHeight > 480 && !this._config.always);
       if (this.hidden !== hide) {
         this.hidden = hide;
         this.dispatchEvent(new CustomEvent('card-visibility-changed', { detail: { value: !hide }, bubbles: true, composed: true }));
