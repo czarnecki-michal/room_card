@@ -303,6 +303,35 @@ const CHECKS = {
     await row.locator('.dot').tap();
     assert.equal((await calls(pg)).at(-1)[1], 'turn_off', 'the icon still switches it off');
   },
+  'phone: the first screen tightens when more comes onto it, and not when the speakers are opened': async () => {
+    const pg = await open('home.html?theme=pigment&dock=1&pages=1');
+    await pg.setViewportSize({ width: 390, height: 755 });
+    await pg.waitForTimeout(1300);
+    const state = () => pg.evaluate(() => {
+      const hub = document.querySelector('media-hub-card');
+      const dock = document.querySelector('home-dock-card').shadowRoot.querySelector('nav').getBoundingClientRect().top;
+      return { over: Math.round(hub.getBoundingClientRect().bottom - dock), fit: Number(hub.getAttribute('fit') || 0) };
+    });
+    const calm = await state();
+    assert.ok(calm.over < 0, JSON.stringify(calm));
+    const extra = (on) => pg.evaluate((add) => {
+      if (!add) return document.getElementById('extra').remove();
+      const el = Object.assign(document.createElement('div'), { id: 'extra' });
+      el.style.height = '50px';
+      return document.getElementById('page').prepend(el);
+    }, on);
+    await extra(true);
+    await pg.waitForTimeout(1300);
+    const busy = await state();
+    assert.ok(busy.over < 0 && busy.fit > calm.fit, JSON.stringify(busy));
+    await pg.locator('media-hub-card .speaker-btn').tap();
+    await pg.waitForTimeout(1300);
+    assert.equal((await state()).fit, busy.fit, 'nothing else moves');
+    await pg.locator('media-hub-card .speaker-btn').tap();
+    await extra(false);
+    await pg.waitForTimeout(1300);
+    assert.deepEqual(await state(), calm, 'roomy again');
+  },
   'phone: the small buttons lead to the rooms': async () => {
     const pg = await open('home.html?dock=1&pages=1');
     await pg.waitForTimeout(1500);

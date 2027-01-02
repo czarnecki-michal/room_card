@@ -1,6 +1,7 @@
 // Weather: now (big), the next hours in a strip and the next days as temperature bars.
 import { BASE, HomeCard, escapeHtml, moreInfo } from './common.js';
 import { WEATHER_PIGMENT } from '../pigment.js';
+import { LEAD_WEATHER, addLead, dropLead } from './pages.js';
 
 export const CONDITIONS = {
   'clear-night': ['Bezchmurnie', 'mdi:weather-night', '#7c86d8'],
@@ -108,7 +109,7 @@ const STYLE = BASE + `
   .card.today .hour .p { min-height:0; }
   @container (max-width: 560px) { .card { grid-template-columns: 1fr; } }
   :host { container-type: inline-size; }
-` + WEATHER_PIGMENT;
+` + WEATHER_PIGMENT + LEAD_WEATHER;
 
 if (typeof HTMLElement !== 'undefined' && !customElements.get('home-weather-card')) {
   class HomeWeatherCard extends HomeCard {
@@ -134,10 +135,12 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-weather-card
     }
 
     connectedCallback() {
+      addLead(this);
       if (this._hass) this._subscribe();
     }
 
     disconnectedCallback() {
+      dropLead(this);
       this._unsubscribe();
     }
 
