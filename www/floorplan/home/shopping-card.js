@@ -2,11 +2,13 @@
 // while typing, and the list itself sorted into shelves. Works on any `todo` list of Home Assistant.
 import { BASE, TILE, HomeCard, escapeHtml, plural, roomColor } from './common.js';
 import { paint } from '../paint.js';
+import { keepPlace } from './stay.js';
 import { CARD_VERSION } from '../version.js';
 import { pigmentOf, SHOPPING_PIGMENT } from '../pigment.js';
 import { SHELVES, PRODUCTS, SHEET, SHEET_COLS, RECENT_ICON, shelfOf, norm, recognise, parseItem, formatItem, parseInput, suggest, recent } from './products.js';
 
 const STORE = 'home_shopping';
+const LIST = 'home_shopping_list:'; // + the entity: the list as last seen, shown until Home Assistant answers
 const DONE = 'completed';
 const OPEN = 'needs_action';
 
@@ -176,7 +178,12 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-shopping-car
       this._text = '';
       this._view = 'shop';
       this._queue = Promise.resolve();
-      this._flushNow = () => { if (document.hidden) this._flushAll(); };
+      this._flushNow = () => {
+        if (!document.hidden) return;
+        this._flushAll();
+        const at = (s) => (this.shadowRoot.querySelector(s) || {}).scrollTop || 0;
+        this._scrolled = { '.goods': at('.goods'), '.rail': at('.rail') };
+      };
     }
 
     validate(config) {
@@ -201,7 +208,23 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-shopping-car
       if (view !== this._view) { this._view = view; if (this._config && this._hass) this.update(); }
     }
 
+    // The view is kept in the address, so it is still there when Home Assistant puts the card back or loads the page anew.
+    _show(view) {
+      this._view = view;
+      const { pathname, search } = location;
+      history.replaceState(history.state, '', `${pathname}${search}${view === 'list' ? '#lista' : ''}`);
+      this.update();
+    }
+
     connectedCallback() {
+      keepPlace();
+      // Taken out of the page and put back, the two columns forget how far they were scrolled.
+      const scrolled = this._scrolled;
+      if (scrolled) {
+        requestAnimationFrame(() => {
+          for (const [s, top] of Object.entries(scrolled)) { const el = this.shadowRoot.querySelector(s); if (el && !el.scrollTop) el.scrollTop = top; }
+        });
+      }
       this._onWay ||= () => this._follow();
       window.addEventListener('location-changed', this._onWay);
       window.addEventListener('popstate', this._onWay);
@@ -224,6 +247,12 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-shopping-car
       loadSheet();
       if (!this._bound) this._bind();
       this._loadMemory();
+      if (!this._loaded) {
+        try {
+          const kept = JSON.parse(localStorage.getItem(LIST + this._config.entity));
+          if (Array.isArray(kept)) { this._server = kept; this._loaded = true; }
+        } catch { /* nothing kept */ }
+      }
       this.update();
       if (this.isConnected) this._subscribe();
     }
@@ -242,6 +271,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-shopping-car
         this._server = (msg && msg.items) || [];
         this._loaded = true;
         this._error = null;
+        try { localStorage.setItem(LIST + id, JSON.stringify(this._server)); } catch { /* private window */ }
         settle(this._server, this._pending).forEach((uid) => this._flush(uid));
         this.update();
       };
@@ -510,8 +540,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-shopping-car
           if (i && i.qty > 1) this._change(i.uid, { summary: formatItem(i.name, i.qty - 1) });
           else if (i) this._change(i.uid, {}, { removed: true });
         } else if (d.view) {
-          this._view = d.view;
-          this.update();
+          this._show(d.view);
           this.scrollIntoView({ block: 'start' });
           window.scrollTo({ top: 0 });
         } else if (d.tab) {
