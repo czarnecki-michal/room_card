@@ -2,6 +2,7 @@
 // while typing, and the list itself sorted into shelves. Works on any `todo` list of Home Assistant.
 import { BASE, TILE, HomeCard, escapeHtml, plural, roomColor } from './common.js';
 import { paint } from '../paint.js';
+import { CARD_VERSION } from '../version.js';
 import { pigmentOf, SHOPPING_PIGMENT } from '../pigment.js';
 import { SHELVES, PRODUCTS, SHEET, SHEET_COLS, RECENT_ICON, shelfOf, norm, recognise, parseItem, formatItem, parseInput, suggest, recent } from './products.js';
 
@@ -141,8 +142,13 @@ function loadSheet() {
   sheet = false;
   const base = /\/www\/floorplan\//.test(import.meta.url) ? '../../../dist/' : './';
   const img = new Image();
-  const src = new URL(`${base}shop-icons.webp`, import.meta.url).href;
-  img.onload = () => { sheet = src; waitingForSheet.forEach((el) => el._hass && el.update()); };
+  // The version in the address: phones keep the file for weeks, and an old sheet has its pictures in other places.
+  const src = new URL(`${base}shop-icons.webp?v=${CARD_VERSION}`, import.meta.url).href;
+  img.onload = () => {
+    if (img.naturalWidth * rows !== img.naturalHeight * SHEET_COLS) return; // not the sheet this card was made for
+    sheet = src;
+    waitingForSheet.forEach((el) => el._hass && el.update());
+  };
   img.src = src;
 }
 const rows = Math.ceil(SHEET.length / SHEET_COLS);
