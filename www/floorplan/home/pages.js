@@ -11,7 +11,7 @@ export function nextStart({ prev, prevHeight = 0, top, view, lead, tail }) {
 }
 
 // Phones held upright; anywhere else the whole dashboard is in view anyway.
-export const pagesFit = (width, height) => width < 768 && height >= 560;
+export const pagesFit = (width, height) => width < 768 && height >= 480;
 
 const parentOf = (el) => el.assignedSlot || el.parentElement || (el.getRootNode() && el.getRootNode().host) || null;
 function scrollerOf(el) {
@@ -25,17 +25,19 @@ export function addRoom(el) { rooms.add(el); if (pager) pager.queue(); }
 export function dropRoom(el) { rooms.delete(el); if (pager) pager.queue(); }
 
 const LAYER_CSS = 'position:absolute; left:0; top:0; width:1px; height:0; pointer-events:none; visibility:hidden;';
-export const MAX_FIT = 3;
+export const MAX_FIT = 4;
 // Tiles as large as the screen allows: from the roomiest step to the tightest, until the card is no taller than its screen.
 export function fitRoom(el, view) {
   const min = parseFloat(getComputedStyle(el).minHeight) || 0;
   const key = `${el.offsetWidth}|${view}|${min}|${el.fitKey}`;
-  if (el._fitted === key) return;
+  // The height too: what arrives late (the temperature graph, icons, a typeface) makes a fitted card grow.
+  if (el._fitted === key && el._fittedHeight === el.offsetHeight) return;
   for (let level = 0; level <= MAX_FIT; level++) {
     el.fit = level;
     if (el.offsetHeight <= min + 1) break;
   }
   el._fitted = key;
+  el._fittedHeight = el.offsetHeight;
 }
 
 const TAIL = 92; // the dock with its margins
@@ -207,10 +209,13 @@ export const PAGE_STYLE = `
   :host([page][fit]) .cam .play i { width:38px; height:38px; }
   :host([page][fit]) .cam .play i ha-icon { --mdc-icon-size:22px; }
   :host([page][fit]) .cam .play small { margin:0 0 0 auto; }
-  :host([page][fit="2"]) .chip:not(.confirm):not(.vac) small, :host([page][fit="3"]) .chip:not(.confirm):not(.vac.on) small { display:none; }
-  :host([page][fit="2"]) .chip, :host([page][fit="3"]) .chip { height:40px; }
-  :host([page][fit="3"]) .card { gap:6px; padding-bottom:10px; }
-  :host([page][fit="3"]) .chip { padding:0 10px 0 8px; }
+  :host([page][fit="2"]) .chip:not(.confirm):not(.vac) small, :host([page][fit="3"]) .chip:not(.confirm):not(.vac.on) small,
+  :host([page][fit="4"]) .chip:not(.confirm):not(.vac.on) small { display:none; }
+  :host([page][fit="2"]) .chip, :host([page][fit="3"]) .chip, :host([page][fit="4"]) .chip { height:40px; }
+  :host([page][fit="3"]) .card, :host([page][fit="4"]) .card { gap:6px; padding-bottom:10px; }
+  :host([page][fit="3"]) .chip, :host([page][fit="4"]) .chip { padding:0 10px 0 8px; }
+  :host([page][fit="4"]) .head { padding-top:12px; }
+  :host([page][fit="4"]) .head .dot, :host([page][fit="4"]) .graph { display:none; }
 `;
 // … and the same steps for the cards inside it.
 export const FIT_LIGHTS = `
@@ -221,12 +226,12 @@ export const FIT_LIGHTS = `
   :host([compact][fit]) .pct { grid-area:1 / 3; }
   :host([compact][fit]) .bar { grid-area:2 / 1 / 3 / 4; margin-top:9px; }
   :host([compact][fit]) .sub { display:none; }
-  :host([compact][fit="3"]) .tile { padding:8px 10px 9px; min-height:46px; }
-  :host([compact][fit="3"]) .bar { margin-top:6px; }
-  :host([compact][fit="3"]) .grid { gap:6px; }
+  :host([compact][fit="3"]) .tile, :host([compact][fit="4"]) .tile { padding:8px 10px 9px; min-height:46px; }
+  :host([compact][fit="3"]) .bar, :host([compact][fit="4"]) .bar { margin-top:6px; }
+  :host([compact][fit="3"]) .grid, :host([compact][fit="4"]) .grid { gap:6px; }
 `;
 export const FIT_CLIMATE = `
-  :host([fit="2"]) .in, :host([fit="3"]) .in { padding-top:8px; padding-bottom:8px; row-gap:5px; }
-  :host([fit="3"]) .bar { display:none; }
-  :host([fit="3"]) .grid { gap:6px; }
+  :host([fit="2"]) .in, :host([fit="3"]) .in, :host([fit="4"]) .in { padding-top:8px; padding-bottom:8px; row-gap:5px; }
+  :host([fit="3"]) .bar, :host([fit="4"]) .bar { display:none; }
+  :host([fit="3"]) .grid, :host([fit="4"]) .grid { gap:6px; }
 `;
