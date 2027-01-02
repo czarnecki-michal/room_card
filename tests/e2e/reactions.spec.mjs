@@ -253,7 +253,7 @@ const CHECKS = {
       await pg.waitForTimeout(1500);
       return pg.evaluate(() => {
         const el = document.querySelector('home-room-card');
-        return [Number(el.getAttribute('fit') || 0), el.offsetHeight - parseFloat(getComputedStyle(el).minHeight)];
+        return [el.fit, el.offsetHeight - parseFloat(getComputedStyle(el).minHeight)];
       });
     };
     const [roomy, mid, small] = [await look(900), await look(740), await look(600)];
@@ -277,6 +277,31 @@ const CHECKS = {
       return [!!el.shadowRoot.querySelector('.graph svg'), el.offsetHeight - parseFloat(getComputedStyle(el).minHeight)];
     });
     assert.ok(graph && over <= 1, `${graph}, ${over} px too tall`);
+  },
+  'phone: thermostats shrink first; a tap gives plus and minus, then the tile closes by itself': async () => {
+    const pg = await open('home.html?dock=1&pages=1');
+    await pg.setViewportSize({ width: 390, height: 755 });
+    await pg.waitForTimeout(1500);
+    const room = pg.locator('home-room-card').first();
+    assert.deepEqual(await room.evaluate((el) => [el._climate.hasAttribute('fit'), el._lights.hasAttribute('fit')]), [true, false], 'the lights stay large');
+    await room.evaluate((el) => scrollBy(0, el.getBoundingClientRect().top - 12));
+    await pg.waitForTimeout(500);
+    const row = room.locator('home-climate-card .row').first();
+    const height = (await row.boundingBox()).height;
+    assert.ok(height < 62);
+    assert.match(await row.locator('.short').innerText(), /→ 22°/);
+    assert.equal(await row.locator('.plus').isVisible(), false);
+    await row.locator('.nm').tap();
+    assert.equal((await calls(pg)).length, 0, 'opening changes nothing');
+    await row.locator('.plus').tap();
+    await row.locator('.plus').tap();
+    await pg.waitForTimeout(1200);
+    assert.equal((await calls(pg)).at(-1)[2].temperature, 23);
+    assert.equal((await row.boundingBox()).height, height, 'nothing jumps');
+    await pg.waitForTimeout(4700);
+    assert.equal(await row.locator('.plus').isVisible(), false);
+    await row.locator('.dot').tap();
+    assert.equal((await calls(pg)).at(-1)[1], 'turn_off', 'the icon still switches it off');
   },
   'room camera: nothing is loaded before the tap, and it stops by itself off the screen': async () => {
     const pg = await open('home.html');

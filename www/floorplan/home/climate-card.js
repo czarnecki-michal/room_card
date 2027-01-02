@@ -130,15 +130,23 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-climate-card
       this._rows = this._list.map((e) => climateRow(this._hass, e)).filter(Boolean);
       paint(this.shadowRoot, `<style>${STYLE}</style><div class="grid">${this._rows.map((r, i) => {
         const range = barRange(r);
-        return `<div class="row ${r.off ? 'off' : ''} ${r.gone ? 'gone' : ''} ${r.active && !r.gone ? 'active' : ''} ${this._drag === r.entity ? 'drag' : ''}" data-tone="${r.tone}" data-c="${i}"><div class="in">
+        return `<div class="row ${r.off ? 'off' : ''} ${r.gone ? 'gone' : ''} ${r.active && !r.gone ? 'active' : ''} ${this._drag === r.entity ? 'drag' : ''} ${this._open === r.entity ? 'open' : ''}" data-tone="${r.tone}" data-c="${i}"><div class="in">
           <button class="dot ${r.wait ? 'wait' : ''}" aria-pressed="${!r.off}" aria-label="${escapeHtml(r.name)}: ${r.off ? 'włącz' : 'wyłącz'}"><ha-icon icon="${escapeHtml(r.icon)}"></ha-icon></button>
-          <button class="nm"><b>${escapeHtml(r.name)}</b><small>${r.off && !r.wait ? `teraz ${fmt(r.current)}°` : `${fmt(r.current)}° · ${escapeHtml(r.action)}`}</small></button>
+          <button class="nm"><b>${escapeHtml(r.name)}</b><small><span class="full">${r.off && !r.wait ? `teraz ${fmt(r.current)}°` : `${fmt(r.current)}° · ${escapeHtml(r.action)}`}</span><span class="short">${r.off || r.gone || r.wait ? escapeHtml(r.action) : `${fmt(r.current)}° → ${fmt(r.target)}°`}</span></small></button>
           <div class="step"><button class="minus" aria-label="Chłodniej"><ha-icon icon="mdi:minus"></ha-icon></button>
             <span>${r.off ? 'wył.' : `${fmt(r.target)}°`}</span>
             <button class="plus" aria-label="Cieplej"><ha-icon icon="mdi:plus"></ha-icon></button></div>
           <div class="bar"><div class="fill" style="width:${r.off ? 0 : barPct(r.target, range)}%"></div>${r.current == null ? '' : `<div class="now" title="Teraz ${fmt(r.current)}°" style="left:${barPct(r.current, range)}%"></div>`}</div>
         </div></div>`;
       }).join('')}</div>`);
+    }
+
+    // A tile shrunk to fit (see pages.js) opens for a few seconds after the last touch.
+    _peek(id) {
+      clearTimeout(this._peekTimer);
+      this._open = id;
+      this._peekTimer = setTimeout(() => { this._open = null; this.update(); }, 5000);
+      this.update();
     }
 
     _set(r, value) {
@@ -156,6 +164,13 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-climate-card
       root.addEventListener('click', (e) => {
         const r = rowOf(e);
         if (!r) return;
+        const el = e.target.closest('.row');
+        if (!r.gone && this.hasAttribute('fit') && el.offsetWidth < 250) {
+          const was = this._open === r.entity;
+          if (was || !e.target.closest('.dot')) this._peek(r.entity);
+          if (!was && !e.target.closest('.dot')) return undefined;
+          if (e.target.closest('.step span')) return moreInfo(this, r.entity);
+        }
         if (r.gone || e.target.closest('.nm')) return moreInfo(this, r.entity);
         const b = e.target.closest('.dot, .step button');
         if (!b) return;

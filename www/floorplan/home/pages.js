@@ -25,7 +25,7 @@ export function addRoom(el) { rooms.add(el); if (pager) pager.queue(); }
 export function dropRoom(el) { rooms.delete(el); if (pager) pager.queue(); }
 
 const LAYER_CSS = 'position:absolute; left:0; top:0; width:1px; height:0; pointer-events:none; visibility:hidden;';
-export const MAX_FIT = 4;
+export const MAX_FIT = 5;
 // Tiles as large as the screen allows: from the roomiest step to the tightest, until the card is no taller than its screen.
 export function fitRoom(el, view) {
   const min = parseFloat(getComputedStyle(el).minHeight) || 0;
@@ -230,8 +230,20 @@ export const FIT_LIGHTS = `
   :host([compact][fit="3"]) .bar, :host([compact][fit="4"]) .bar { margin-top:6px; }
   :host([compact][fit="3"]) .grid, :host([compact][fit="4"]) .grid { gap:6px; }
 `;
+// Thermostats are the first to shrink (step 1). Two side by side keep the name with „now → set"; a tap turns
+// the tile into minus and plus for a while. One that has the whole width only loses its bar.
 export const FIT_CLIMATE = `
-  :host([fit="2"]) .in, :host([fit="3"]) .in, :host([fit="4"]) .in { padding-top:8px; padding-bottom:8px; row-gap:5px; }
-  :host([fit="3"]) .bar, :host([fit="4"]) .bar { display:none; }
-  :host([fit="3"]) .grid, :host([fit="4"]) .grid { gap:6px; }
+  .short { display:none; }
+  :host([compact][fit]) .bar { display:none; }
+  :host([compact][fit]) .in { box-sizing:border-box; height:58px; padding:0 12px; align-content:center; }
+  :host([compact][fit]) .dot::after { inset:-12px -6px; }
+  :host([compact][fit="4"]) .in, :host([compact][fit="5"]) .in { height:48px; }
+  :host([compact][fit="4"]) .grid, :host([compact][fit="5"]) .grid { gap:6px; }
+  @container (max-width: 249px) {
+    :host([compact][fit]) .in { padding:0 10px; }
+    :host([compact][fit]) .row:not(.open) .step, :host([compact][fit]) .row.open .dot, :host([compact][fit]) .row.open .nm { display:none; }
+    :host([compact][fit]) .full { display:none; }
+    :host([compact][fit]) .short { display:inline; }
+    :host([compact][fit]) .nm { align-self:stretch; }
+  }
 `;

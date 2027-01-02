@@ -406,7 +406,7 @@ var init_registry = __esm({
 var CARD_VERSION;
 var init_version = __esm({
   "www/floorplan/version.js"() {
-    CARD_VERSION = "0.44.1";
+    CARD_VERSION = "0.45.0";
   }
 });
 
@@ -6384,7 +6384,7 @@ function dropRoom(el) {
   if (pager) pager.queue();
 }
 var LAYER_CSS = "position:absolute; left:0; top:0; width:1px; height:0; pointer-events:none; visibility:hidden;";
-var MAX_FIT = 4;
+var MAX_FIT = 5;
 function fitRoom(el, view) {
   const min = parseFloat(getComputedStyle(el).minHeight) || 0;
   const key = `${el.offsetWidth}|${view}|${min}|${el.fitKey}`;
@@ -6595,9 +6595,19 @@ var FIT_LIGHTS = `
   :host([compact][fit="3"]) .grid, :host([compact][fit="4"]) .grid { gap:6px; }
 `;
 var FIT_CLIMATE = `
-  :host([fit="2"]) .in, :host([fit="3"]) .in, :host([fit="4"]) .in { padding-top:8px; padding-bottom:8px; row-gap:5px; }
-  :host([fit="3"]) .bar, :host([fit="4"]) .bar { display:none; }
-  :host([fit="3"]) .grid, :host([fit="4"]) .grid { gap:6px; }
+  .short { display:none; }
+  :host([compact][fit]) .bar { display:none; }
+  :host([compact][fit]) .in { box-sizing:border-box; height:58px; padding:0 12px; align-content:center; }
+  :host([compact][fit]) .dot::after { inset:-12px -6px; }
+  :host([compact][fit="4"]) .in, :host([compact][fit="5"]) .in { height:48px; }
+  :host([compact][fit="4"]) .grid, :host([compact][fit="5"]) .grid { gap:6px; }
+  @container (max-width: 249px) {
+    :host([compact][fit]) .in { padding:0 10px; }
+    :host([compact][fit]) .row:not(.open) .step, :host([compact][fit]) .row.open .dot, :host([compact][fit]) .row.open .nm { display:none; }
+    :host([compact][fit]) .full { display:none; }
+    :host([compact][fit]) .short { display:inline; }
+    :host([compact][fit]) .nm { align-self:stretch; }
+  }
 `;
 
 // www/floorplan/home/lights-card.js
@@ -6959,15 +6969,25 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-climate-card
       this._rows = this._list.map((e) => climateRow(this._hass, e)).filter(Boolean);
       paint(this.shadowRoot, `<style>${STYLE9}</style><div class="grid">${this._rows.map((r, i) => {
         const range = barRange(r);
-        return `<div class="row ${r.off ? "off" : ""} ${r.gone ? "gone" : ""} ${r.active && !r.gone ? "active" : ""} ${this._drag === r.entity ? "drag" : ""}" data-tone="${r.tone}" data-c="${i}"><div class="in">
+        return `<div class="row ${r.off ? "off" : ""} ${r.gone ? "gone" : ""} ${r.active && !r.gone ? "active" : ""} ${this._drag === r.entity ? "drag" : ""} ${this._open === r.entity ? "open" : ""}" data-tone="${r.tone}" data-c="${i}"><div class="in">
           <button class="dot ${r.wait ? "wait" : ""}" aria-pressed="${!r.off}" aria-label="${escapeHtml(r.name)}: ${r.off ? "w\u0142\u0105cz" : "wy\u0142\u0105cz"}"><ha-icon icon="${escapeHtml(r.icon)}"></ha-icon></button>
-          <button class="nm"><b>${escapeHtml(r.name)}</b><small>${r.off && !r.wait ? `teraz ${fmt(r.current)}\xB0` : `${fmt(r.current)}\xB0 \xB7 ${escapeHtml(r.action)}`}</small></button>
+          <button class="nm"><b>${escapeHtml(r.name)}</b><small><span class="full">${r.off && !r.wait ? `teraz ${fmt(r.current)}\xB0` : `${fmt(r.current)}\xB0 \xB7 ${escapeHtml(r.action)}`}</span><span class="short">${r.off || r.gone || r.wait ? escapeHtml(r.action) : `${fmt(r.current)}\xB0 \u2192 ${fmt(r.target)}\xB0`}</span></small></button>
           <div class="step"><button class="minus" aria-label="Ch\u0142odniej"><ha-icon icon="mdi:minus"></ha-icon></button>
             <span>${r.off ? "wy\u0142." : `${fmt(r.target)}\xB0`}</span>
             <button class="plus" aria-label="Cieplej"><ha-icon icon="mdi:plus"></ha-icon></button></div>
           <div class="bar"><div class="fill" style="width:${r.off ? 0 : barPct(r.target, range)}%"></div>${r.current == null ? "" : `<div class="now" title="Teraz ${fmt(r.current)}\xB0" style="left:${barPct(r.current, range)}%"></div>`}</div>
         </div></div>`;
       }).join("")}</div>`);
+    }
+    // A tile shrunk to fit (see pages.js) opens for a few seconds after the last touch.
+    _peek(id) {
+      clearTimeout(this._peekTimer);
+      this._open = id;
+      this._peekTimer = setTimeout(() => {
+        this._open = null;
+        this.update();
+      }, 5e3);
+      this.update();
     }
     _set(r, value) {
       setSoon(
@@ -6989,6 +7009,13 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-climate-card
       root.addEventListener("click", (e) => {
         const r = rowOf(e);
         if (!r) return;
+        const el = e.target.closest(".row");
+        if (!r.gone && this.hasAttribute("fit") && el.offsetWidth < 250) {
+          const was = this._open === r.entity;
+          if (was || !e.target.closest(".dot")) this._peek(r.entity);
+          if (!was && !e.target.closest(".dot")) return void 0;
+          if (e.target.closest(".step span")) return moreInfo(this, r.entity);
+        }
         if (r.gone || e.target.closest(".nm")) return moreInfo(this, r.entity);
         const b = e.target.closest(".dot, .step button");
         if (!b) return;
@@ -7427,12 +7454,16 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-room-card"))
     }
     // How tight the tiles are (0 … MAX_FIT): a room that is a screen of its own takes the first step that fits.
     set fit(level2) {
-      if ((this.getAttribute("fit") || "0") === String(level2)) return;
-      for (const el of [this, this._lights, this._climate]) {
-        if (!el) continue;
-        if (level2) el.setAttribute("fit", level2);
+      this._fit = level2;
+      const first = this._climate ? 1 : 0;
+      for (const [el, n3] of [[this, Math.min(4, level2 - first)], [this._lights, Math.min(4, level2 - first)], [this._climate, level2]]) {
+        if (!el || (el.getAttribute("fit") || "0") === String(Math.max(0, n3))) continue;
+        if (n3 > 0) el.setAttribute("fit", n3);
         else el.removeAttribute("fit");
       }
+    }
+    get fit() {
+      return this._fit || 0;
     }
     // What decides how much room the contents need.
     get fitKey() {
