@@ -279,11 +279,17 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-room-card'))
 
     // How tight the tiles are (0 … MAX_FIT): a room that is a screen of its own takes the first step that fits.
     set fit(level) {
-      if ((this.getAttribute('fit') || '0') === String(level)) return;
-      for (const el of [this, this._lights, this._climate]) {
-        if (!el) continue;
-        if (level) el.setAttribute('fit', level); else el.removeAttribute('fit');
+      this._fit = level;
+      // The thermostats shrink first, everything else one step later.
+      const first = this._climate ? 1 : 0;
+      for (const [el, n] of [[this, Math.min(4, level - first)], [this._lights, Math.min(4, level - first)], [this._climate, level]]) {
+        if (!el || (el.getAttribute('fit') || '0') === String(Math.max(0, n))) continue;
+        if (n > 0) el.setAttribute('fit', n); else el.removeAttribute('fit');
       }
+    }
+
+    get fit() {
+      return this._fit || 0;
     }
 
     // What decides how much room the contents need.

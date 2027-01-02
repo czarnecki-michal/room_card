@@ -12,3 +12,5 @@ import './printer-card.js';
 import './proxmox-card.js';
 import './commute-card.js';
 import './climate-card.js';
+import './shortcuts-card.js';
+import './shopping-card.js';

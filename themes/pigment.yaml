@@ -8,7 +8,7 @@
 #          themes: !include_dir_merge_named themes
 #   3. Restart HA (albo akcja frontend.reload_themes), potem `theme: Pigment` w widokach dashboardu.
 #      Okna Home Assistanta biorą motyw z profilu: Profil → Motyw → „Pigment”.
-# Obrazy tła nie są potrzebne. Krój pisma przychodzi z wtyczką.
+# Tło jest wpisane poniżej, osobny plik nie jest potrzebny. Krój pisma przychodzi z wtyczką.
 Pigment:
   home-look: "pigment"
   ha-card-border-radius: "30px"
@@ -34,7 +34,8 @@ Pigment:
   # tło
   primary-background-color: "#0d1211"
   secondary-background-color: "#18201e"
-  lovelace-background: "#0d1211"
+  # płaskie fale w kolorach pokoi, jak wykres temperatury; sam kolor: "#0d1211"
+  lovelace-background: "#0d1211 url('data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 1600 1200%22 preserveAspectRatio=%22xMidYMid slice%22%3E%3Cpath fill=%22%230d1211%22 d=%22M0 0h1600v1200H0z%22/%3E%3Cpath fill=%22%2311201c%22 d=%22M0 1200V365C100 365 100 417 200 417C300 417 300 403 400 403C500 403 500 334 600 334C700 334 700 262 800 262C900 262 900 242 1000 242C1100 242 1100 288 1200 288C1300 288 1300 366 1400 366C1500 366 1500 417 1600 417V1200z%22/%3E%3Cpath fill=%22%23132a2c%22 d=%22M0 1200V585C100 585 100 531 200 531C300 531 300 471 400 471C500 471 500 441 600 441C700 441 700 458 800 458C900 458 900 513 1000 513C1100 513 1100 573 1200 573C1300 573 1300 600 1400 600C1500 600 1500 579 1600 579V1200z%22/%3E%3Cpath fill=%22%23172540%22 d=%22M0 1200V620C100 620 100 607 200 607C300 607 300 651 400 651C500 651 500 720 600 720C700 720 700 770 800 770C900 770 900 765 1000 765C1100 765 1100 709 1200 709C1300 709 1300 640 1400 640C1500 640 1500 605 1600 605V1200z%22/%3E%3Cpath fill=%22%23211f3c%22 d=%22M0 1200V905C100 905 100 917 200 917C300 917 300 873 400 873C500 873 500 810 600 810C700 810 700 780 800 780C900 780 900 809 1000 809C1100 809 1100 872 1200 872C1300 872 1300 917 1400 917C1500 917 1500 906 1600 906V1200z%22/%3E%3Cpath fill=%22%23301c2e%22 d=%22M0 1200V1008C100 1008 100 963 200 963C300 963 300 940 400 940C500 940 500 954 600 954C700 954 700 995 800 995C900 995 900 1039 1000 1039C1100 1039 1100 1060 1200 1060C1300 1060 1300 1044 1400 1044C1500 1044 1500 1001 1600 1001V1200z%22/%3E%3C/svg%3E') center / cover no-repeat fixed"
   # tekst
   primary-text-color: "#f1f5f2"
   secondary-text-color: "#a3afa9"

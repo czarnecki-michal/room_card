@@ -286,6 +286,10 @@ export function createTwin(host, { url, buffer: given, level = 'medium', shadows
     grabbed = null; // from here on the camera moves by itself
     if (introTween) shown = true;
     introTween = null;
+    // What is left of a swing of the finger must not push the camera on.
+    controls.enableDamping = false;
+    controls.update();
+    controls.enableDamping = true;
     camTween = { fromPos: camera.position.clone(), fromTarget: controls.target.clone(), toPos: pos, toTarget: target, start: performance.now() };
     request();
   }

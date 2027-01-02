@@ -212,7 +212,7 @@ const CHECKS = {
     await pg.waitForTimeout(1500);
     const cdp = await pg.context().newCDPSession(pg);
     const swipe = async (dy) => {
-      const y = dy > 0 ? 300 : 560;
+      const y = dy > 0 ? 300 : 720; // not on the volume slider: it keeps the finger to itself
       const send = (type, to) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: 200, y: to }] });
       await send('touchStart', y);
       for (let i = 1; i <= 8; i++) { await send('touchMove', y + (dy * i) / 8); await pg.waitForTimeout(25); }
@@ -253,7 +253,7 @@ const CHECKS = {
       await pg.waitForTimeout(1500);
       return pg.evaluate(() => {
         const el = document.querySelector('home-room-card');
-        return [Number(el.getAttribute('fit') || 0), el.offsetHeight - parseFloat(getComputedStyle(el).minHeight)];
+        return [el.fit, el.offsetHeight - parseFloat(getComputedStyle(el).minHeight)];
       });
     };
     const [roomy, mid, small] = [await look(900), await look(740), await look(600)];
@@ -277,6 +277,110 @@ const CHECKS = {
       return [!!el.shadowRoot.querySelector('.graph svg'), el.offsetHeight - parseFloat(getComputedStyle(el).minHeight)];
     });
     assert.ok(graph && over <= 1, `${graph}, ${over} px too tall`);
+  },
+  'phone: thermostats shrink first; a tap gives plus and minus, then the tile closes by itself': async () => {
+    const pg = await open('home.html?dock=1&pages=1');
+    await pg.setViewportSize({ width: 390, height: 755 });
+    await pg.waitForTimeout(1500);
+    const room = pg.locator('home-room-card').first();
+    assert.deepEqual(await room.evaluate((el) => [el._climate.hasAttribute('fit'), el._lights.hasAttribute('fit')]), [true, false], 'the lights stay large');
+    await room.evaluate((el) => scrollBy(0, el.getBoundingClientRect().top - 12));
+    await pg.waitForTimeout(500);
+    const row = room.locator('home-climate-card .row').first();
+    const height = (await row.boundingBox()).height;
+    assert.ok(height < 62);
+    assert.match(await row.locator('.short').innerText(), /→ 22°/);
+    assert.equal(await row.locator('.plus').isVisible(), false);
+    await row.locator('.nm').tap();
+    assert.equal((await calls(pg)).length, 0, 'opening changes nothing');
+    await row.locator('.plus').tap();
+    await row.locator('.plus').tap();
+    await pg.waitForTimeout(1200);
+    assert.equal((await calls(pg)).at(-1)[2].temperature, 23);
+    assert.equal((await row.boundingBox()).height, height, 'nothing jumps');
+    await pg.waitForTimeout(4700);
+    assert.equal(await row.locator('.plus').isVisible(), false);
+    await row.locator('.dot').tap();
+    assert.equal((await calls(pg)).at(-1)[1], 'turn_off', 'the icon still switches it off');
+  },
+  'phone: the small buttons lead to the rooms': async () => {
+    const pg = await open('home.html?dock=1&pages=1');
+    await pg.waitForTimeout(1500);
+    const nav = pg.locator('home-shortcuts-card button');
+    assert.deepEqual(await nav.locator('span').allInnerTexts(), ['Salon', 'Sypialnia', 'Łazienka']);
+    await nav.nth(1).tap();
+    await pg.waitForTimeout(1300);
+    const top = await pg.evaluate(() => document.querySelectorAll('home-room-card')[1].getBoundingClientRect().top);
+    assert.ok(Math.abs(top - 12) < 3, `${top}`);
+    const wide = await open('home.html?dock=1&pages=1', { wide: true });
+    await wide.waitForTimeout(1200);
+    assert.equal(await wide.locator('home-shortcuts-card').isVisible(), false);
+  },
+  'shopping: suggestions, quick taps, the basket, undo, own shelves, a lost connection': async () => {
+    const pg = await open('home.html?shop=1');
+    await pg.waitForTimeout(600);
+    const shop = pg.locator('home-shopping-card');
+    const list = () => pg.evaluate(() => window.__todo.map((i) => `${i.summary}|${i.status === 'completed' ? 'done' : 'open'}`));
+    const row = (name) => shop.locator('.item', { hasText: name });
+    const group = (name) => shop.locator('.group', { has: pg.locator('h2', { hasText: name }) });
+    assert.equal(await shop.locator('.good').first().evaluate((e) => e.classList.contains('in')), false, 'first what is not on the list');
+    // Half a word and Enter; a few things at once.
+    const input = shop.locator('.find input');
+    await input.fill('ogó');
+    await input.press('Enter');
+    await input.fill('2 czekolady, śrubki M4');
+    await input.press('Enter');
+    assert.equal(await group('Warzywa i owoce').locator('.item', { hasText: 'Ogórki' }).count(), 1);
+    await pg.waitForTimeout(1300);
+    for (const s of ['Ogórki|open', 'Czekolada ×2|open', 'Śrubki M4|open']) assert.ok((await list()).includes(s), `${s}: ${await list()}`);
+    // Three quick taps on a picture are one item.
+    await shop.locator('[data-tab="napoje"]').tap();
+    const juice = shop.locator('.good', { hasText: 'Sok' });
+    for (let i = 0; i < 3; i++) await juice.tap();
+    assert.equal(await juice.locator('.n').innerText(), '×3');
+    await pg.waitForTimeout(1000);
+    assert.equal((await list()).filter((s) => s.startsWith('Sok')).join(), 'Sok ×3|open');
+    // One more while the item is still on its way is not lost.
+    const wine = shop.locator('.good', { hasText: 'Wino' });
+    await wine.tap();
+    await pg.waitForTimeout(620);
+    await wine.tap();
+    await pg.waitForTimeout(1500);
+    assert.equal((await list()).filter((s) => s.startsWith('Wino')).join(), 'Wino ×2|open');
+    // Into the basket and back at once: the last tap counts.
+    await row('Chleb').locator('.tick').tap();
+    assert.equal(await group('W koszyku').locator('.item', { hasText: 'Chleb' }).count(), 1);
+    await row('Chleb').locator('.tick').tap();
+    await pg.waitForTimeout(600);
+    assert.ok((await list()).includes('Chleb|open'));
+    await row('Chleb').locator('.tick').tap();
+    // Removed, and back.
+    await row('Cebula').locator('[data-less]').tap();
+    assert.equal(await row('Cebula').count(), 0);
+    await shop.locator('[data-undo]').tap();
+    await pg.waitForTimeout(1500);
+    assert.equal((await list()).filter((s) => s === 'Cebula|open').length, 1);
+    // A product of our own gets its shelf, and keeps it.
+    await row('Zawiasy').locator('[data-where]').tap();
+    await shop.locator('[data-shelf="chemia"]').tap();
+    assert.equal(await group('Dom i chemia').locator('.item', { hasText: 'Zawiasy' }).count(), 1);
+    await pg.waitForTimeout(1000);
+    const saved = await pg.evaluate(() => window.__userData.home_shopping);
+    assert.equal(saved.shelves['zawiasy do szafki'], 'chemia');
+    assert.ok(saved.items.sok.n >= 1);
+    // The basket is emptied on the second tap only.
+    await shop.locator('[data-clear]').tap();
+    assert.ok((await list()).some((s) => s.endsWith('done')));
+    await shop.locator('[data-clear]').tap();
+    await pg.waitForTimeout(1300);
+    assert.ok(!(await list()).some((s) => s.endsWith('done')), `${await list()}`);
+    // Not saved: said so, and shown as it really is.
+    await pg.evaluate(() => { window.__todoBroken = true; });
+    await row('Jajka').locator('.tick').tap();
+    await pg.waitForTimeout(400);
+    assert.match(await shop.locator('.toast').innerText(), /Nie udało się/);
+    assert.equal(await group('Nabiał').locator('.item', { hasText: 'Jajka' }).count(), 1);
+    assert.ok(await pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   },
   'room camera: nothing is loaded before the tap, and it stops by itself off the screen': async () => {
     const pg = await open('home.html');

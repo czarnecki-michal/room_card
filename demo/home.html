@@ -75,6 +75,7 @@
       { entity: 'plant.monstera', state: 'problem', icon: 'mdi:flower-outline', text: '{name}: podlej', level: 'warn' },
       { entity: 'sensor.zamiokulkas_battery', below: 15, icon: 'mdi:battery-10', text: '{name}: bateria {state}%', level: 'bad' },
       { entity: 'sensor.zmywarka_operation_state', state: 'finished', icon: 'mdi:dishwasher', text: 'Zmywarka skończyła' }] }, 'span3');
+    if (new URLSearchParams(location.search).get('pages')) add('home-shortcuts-card', {}, 'span3');
     add('home-weather-card', { entity: 'weather.dom', days: 0 });
     add('media-hub-card', { entities: [{ entity: 'media_player.salon', name: 'Salon' }, { entity: 'media_player.satellite1', name: 'Sypialnia' }],
       stations: [{ name: 'Radio Szczecin', script: 'script.radio_szczecin', icon: 'mdi:radio-tower' }, { name: 'TOK FM', url: 'https://radiostream.pl/tuba10-1.mp3', icon: 'mdi:microphone-variant' }] }, 'span2');
@@ -135,6 +136,13 @@
       page.innerHTML = '';
       page.style.gridTemplateColumns = `minmax(0, ${q.get('w') || 420}px)`;
       add('home-climate-card', { entities: [{ entity: 'climate.salon', name: 'Salon' }, { entity: 'climate.sypialnia', name: 'Sypialnia' }, { entity: 'climate.klima', name: 'Klimatyzacja', icon: 'mdi:air-conditioner' }] });
+    }
+    // ?shop=1: the shopping list alone.
+    if (q.get('shop')) {
+      page.innerHTML = '';
+      page.style.gridTemplateColumns = 'minmax(0,1fr)';
+      add('home-shopping-card', { entity: 'todo.lista_zakupow' });
+      add('home-dock-card', { items: [{ name: 'Dom', icon: 'mdi:home-variant-outline', path: 'home' }, { name: 'Zakupy', icon: 'mdi:cart-outline', path: 'home.html' }, { name: 'Pilot', icon: 'mdi:remote-tv', path: 'pilot' }] });
     }
     // ?printer=running|pause|idle|done: the 3D printer card alone.
     if (new URLSearchParams(location.search).get('printer')) {
