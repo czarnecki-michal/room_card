@@ -227,10 +227,12 @@ const CHECKS = {
     assert.deepEqual((await swipe(110)).indexOf(12), 0, 'and back');
     await pg.setViewportSize({ width: 375, height: 600 });
     await pg.waitForTimeout(1500);
+    await pg.evaluate(() => scrollBy(0, document.querySelector('home-room-card').getBoundingClientRect().top - 12));
+    await pg.waitForTimeout(600);
     const tall = await swipe(-60);
     assert.ok(tall[0] < 0 && tall[0] > -130 && tall[1] > 300, `still in the tall room: ${tall}`);
     await swipe(-110);
-    assert.deepEqual((await swipe(-110)).indexOf(12) >= 1, true, 'then the next one');
+    assert.equal((await swipe(-110)).indexOf(12), 1, 'then the next one');
     await pg.setViewportSize({ width: 1400, height: 900 });
     await pg.waitForTimeout(1300);
     assert.deepEqual(await pg.evaluate(() => [document.documentElement.style.scrollSnapType, document.querySelectorAll('home-room-card[page]').length,

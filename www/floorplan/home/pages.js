@@ -133,7 +133,7 @@ export function startPages(paused = () => false) {
     let i = 0;
     starts.forEach((s, n) => { if (s <= y + 2) i = n; });
     const end = (starts[i + 1] != null ? starts[i + 1] : Infinity) - view();
-    from = { y, i, top: y <= starts[i] + 2, bottom: y >= end - 2 }; // a tall room scrolls inside first
+    from = { y, i, top: y <= starts[i] + 60, bottom: y >= end - 60 }; // a tall room scrolls inside first; almost at its end counts
   };
   const onLift = () => {
     from = null;

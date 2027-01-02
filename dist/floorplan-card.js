@@ -6929,7 +6929,7 @@ function startPages(paused = () => false) {
       if (s <= y + 2) i = n3;
     });
     const end = (starts[i + 1] != null ? starts[i + 1] : Infinity) - view();
-    from = { y, i, top: y <= starts[i] + 2, bottom: y >= end - 2 };
+    from = { y, i, top: y <= starts[i] + 60, bottom: y >= end - 60 };
   };
   const onLift = () => {
     from = null;
