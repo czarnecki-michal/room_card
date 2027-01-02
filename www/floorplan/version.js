@@ -1,1 +1,1 @@
-export const CARD_VERSION = '0.47.1';
+export const CARD_VERSION = '0.47.2';

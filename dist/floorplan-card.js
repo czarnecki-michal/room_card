@@ -406,7 +406,7 @@ var init_registry = __esm({
 var CARD_VERSION;
 var init_version = __esm({
   "www/floorplan/version.js"() {
-    CARD_VERSION = "0.47.1";
+    CARD_VERSION = "0.47.2";
   }
 });
 
@@ -1633,7 +1633,7 @@ function holdRange(input, free) {
   }
   const own = { free };
   input._range = own;
-  let timer2 = null;
+  let timer3 = null;
   let down = false;
   const hold = (v) => {
     input._held = v;
@@ -1641,8 +1641,8 @@ function holdRange(input, free) {
   };
   const letGo = (ms) => {
     down = false;
-    clearTimeout(timer2);
-    timer2 = setTimeout(() => {
+    clearTimeout(timer3);
+    timer3 = setTimeout(() => {
       if (input._held) {
         hold(false);
         own.free();
@@ -1651,7 +1651,7 @@ function holdRange(input, free) {
   };
   input.addEventListener("pointerdown", () => {
     down = true;
-    clearTimeout(timer2);
+    clearTimeout(timer3);
     hold(true);
   });
   input.addEventListener("input", () => {
@@ -1662,7 +1662,7 @@ function holdRange(input, free) {
   input.addEventListener("pointercancel", () => letGo(1500));
   input.addEventListener("change", () => {
     down = false;
-    clearTimeout(timer2);
+    clearTimeout(timer3);
     hold(false);
   });
 }
@@ -2006,9 +2006,9 @@ function segmentCleanCall(entity, segments, repeat = 1) {
   return ["vacuum", "send_command", { entity_id: entity, command: "app_segment_clean", params: [params] }];
 }
 async function fetchSegments(hass, entity, timeoutMs = 1e4) {
-  let timer2;
+  let timer3;
   const timeout = new Promise((_, reject) => {
-    timer2 = setTimeout(() => reject(new Error(`brak odpowiedzi po ${Math.round(timeoutMs / 1e3)} s`)), timeoutMs);
+    timer3 = setTimeout(() => reject(new Error(`brak odpowiedzi po ${Math.round(timeoutMs / 1e3)} s`)), timeoutMs);
   });
   let res;
   try {
@@ -2020,7 +2020,7 @@ async function fetchSegments(hass, entity, timeoutMs = 1e4) {
       return_response: true
     }), timeout]);
   } finally {
-    clearTimeout(timer2);
+    clearTimeout(timer3);
   }
   return parseMaps(res && res.response, entity);
 }
@@ -3019,12 +3019,12 @@ var init_floorplan_card_editor = __esm({
             badge.dataset.entity = conf.entity;
             badge.title = conf.name || conf.entity;
             badge.innerHTML = `<ha-icon icon="${escapeHtml(this._iconFor(conf))}"></ha-icon>`;
-            const place = (x, y) => {
+            const place2 = (x, y) => {
               const { left, top } = toPercent(vb, x, y);
               badge.style.left = `${left}%`;
               badge.style.top = `${top}%`;
             };
-            place(conf.x, conf.y);
+            place2(conf.x, conf.y);
             let pos = null;
             const toModel = (e) => {
               const pt = svg.createSVGPoint();
@@ -3054,7 +3054,7 @@ var init_floorplan_card_editor = __esm({
                 badge.classList.add("dragging");
               }
               pos = toModel(e);
-              place(pos.x, pos.y);
+              place2(pos.x, pos.y);
             });
             const end = (e) => {
               if (!start) return;
@@ -3912,8 +3912,8 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-speaker
               }
               return ok;
             });
-            this._startPlayback(run).then((started) => {
-              if (started === false && this._alert && ["conflict", "locked"].includes(this._alert.kind)) {
+            this._startPlayback(run).then((started2) => {
+              if (started2 === false && this._alert && ["conflict", "locked"].includes(this._alert.kind)) {
                 tile.classList.remove("starting");
                 this._starting = null;
               }
@@ -4390,7 +4390,7 @@ function startPages(paused = () => false) {
   window.addEventListener("touchcancel", onLift, { passive: true, capture: true });
   window.addEventListener("resize", queue);
   window.addEventListener("scroll", onScroll, { passive: true, capture: true });
-  const timer2 = setInterval(() => {
+  const timer3 = setInterval(() => {
     watch();
     queue();
   }, 1e3);
@@ -4405,7 +4405,7 @@ function startPages(paused = () => false) {
     },
     stop() {
       cancelAnimationFrame(frame);
-      clearInterval(timer2);
+      clearInterval(timer3);
       clearTimeout(back);
       window.removeEventListener("touchstart", onTouch, { capture: true });
       window.removeEventListener("touchend", onLift, { capture: true });
@@ -6067,17 +6067,17 @@ function navigate(path) {
   window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
 }
 function bindPress(el, onTap, onHold) {
-  let timer2 = null;
+  let timer3 = null;
   let held = false;
   el.addEventListener("pointerdown", (e) => {
     if (e.button) return;
     held = false;
-    timer2 = setTimeout(() => {
+    timer3 = setTimeout(() => {
       held = true;
       onHold && onHold();
     }, 500);
   });
-  const cancel = () => clearTimeout(timer2);
+  const cancel = () => clearTimeout(timer3);
   el.addEventListener("pointerup", cancel);
   el.addEventListener("pointerleave", cancel);
   el.addEventListener("pointercancel", cancel);
@@ -7211,14 +7211,14 @@ function playCamera(img, state, onLive = () => {
   const live2 = streamUrl(state());
   let mode = "snap";
   let triedLive = false;
-  let timer2 = null;
+  let timer3 = null;
   const snap2 = () => {
     const url = snapshotUrl(state());
     if (url) img.src = url;
   };
   const poll = () => {
     onLive(false);
-    if (!timer2) timer2 = setInterval(snap2, 2e3);
+    if (!timer3) timer3 = setInterval(snap2, 2e3);
   };
   const goLive = () => {
     triedLive = true;
@@ -7227,7 +7227,7 @@ function playCamera(img, state, onLive = () => {
     onLive(true);
   };
   const onLoad = () => {
-    if (mode === "snap" && !triedLive && live2 && !timer2) goLive();
+    if (mode === "snap" && !triedLive && live2 && !timer3) goLive();
   };
   const onError = () => {
     if (mode === "live") {
@@ -7242,7 +7242,7 @@ function playCamera(img, state, onLive = () => {
   else if (live2) goLive();
   if (!live2) poll();
   return () => {
-    clearInterval(timer2);
+    clearInterval(timer3);
     img.removeEventListener("load", onLoad);
     img.removeEventListener("error", onError);
     img.removeAttribute("src");
@@ -7758,6 +7758,63 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-room-card"))
   window.customCards.push({ type: "home-room-card", name: "Home \u2013 pok\xF3j", description: "Ca\u0142y pok\xF3j w jednej karcie: temperatura z wykresem, \u015Bwiat\u0142a, grzejnik, urz\u0105dzenia, odkurzacz" });
 }
 
+// www/floorplan/home/stay.js
+var KEY = "home_place";
+var FRESH = 30 * 6e4;
+var HELD = 800;
+var LIMIT = 5e3;
+var started = false;
+var place = null;
+var timer2 = 0;
+var samePlace = (p, path, now = Date.now(), age = Infinity) => !!p && p.path === path && p.y > 0 && now - p.t <= age;
+var give = () => {
+  clearInterval(timer2);
+  timer2 = 0;
+};
+function goBack() {
+  give();
+  if (!place) return;
+  const { y, path } = place;
+  const since2 = Date.now();
+  let held = since2;
+  timer2 = setInterval(() => {
+    const now = Date.now();
+    if (location.pathname !== path || now - since2 > LIMIT) {
+      give();
+      return;
+    }
+    const page = document.scrollingElement;
+    if (Math.abs(page.scrollTop - y) <= 2) {
+      if (now - held > HELD) give();
+      return;
+    }
+    held = now;
+    if (page.scrollHeight - page.clientHeight >= y - 2) page.scrollTo({ top: y, behavior: "instant" });
+  }, 60);
+}
+function leave() {
+  give();
+  place = { path: location.pathname, y: Math.round(document.scrollingElement.scrollTop), t: Date.now() };
+  try {
+    localStorage.setItem(KEY, JSON.stringify(place));
+  } catch {
+  }
+}
+function keepPlace() {
+  if (started) return;
+  started = true;
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) leave();
+    else if (samePlace(place, location.pathname)) goBack();
+  });
+  for (const e of ["touchstart", "wheel", "keydown", "mousedown"]) window.addEventListener(e, give, { passive: true, capture: true });
+  try {
+    place = JSON.parse(localStorage.getItem(KEY));
+  } catch {
+  }
+  if (samePlace(place, location.pathname, Date.now(), FRESH) && !document.scrollingElement.scrollTop) goBack();
+}
+
 // www/floorplan/home/dock-card.js
 function activeIndex(items, pathname) {
   const parts = String(pathname || "").replace(/\/+$/, "").split("/");
@@ -7901,6 +7958,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-dock-card"))
     connectedCallback() {
       window.addEventListener("location-changed", this._onLocation);
       window.addEventListener("popstate", this._onLocation);
+      keepPlace();
       window.addEventListener("resize", this._onTurn);
       window.addEventListener("orientationchange", this._onTurn);
       if (this._onOutside) document.addEventListener("click", this._onOutside);
@@ -10085,6 +10143,7 @@ function recent(history2 = {}, now = Date.now(), limit = 16) {
 
 // www/floorplan/home/shopping-card.js
 var STORE2 = "home_shopping";
+var LIST = "home_shopping_list:";
 var DONE = "completed";
 var OPEN = "needs_action";
 function merged(server, pending2) {
@@ -10243,7 +10302,10 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-shopping-car
       this._view = "shop";
       this._queue = Promise.resolve();
       this._flushNow = () => {
-        if (document.hidden) this._flushAll();
+        if (!document.hidden) return;
+        this._flushAll();
+        const at = (s) => (this.shadowRoot.querySelector(s) || {}).scrollTop || 0;
+        this._scrolled = { ".goods": at(".goods"), ".rail": at(".rail") };
       };
     }
     validate(config) {
@@ -10266,7 +10328,24 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-shopping-car
         if (this._config && this._hass) this.update();
       }
     }
+    // The view is kept in the address, so it is still there when Home Assistant puts the card back or loads the page anew.
+    _show(view) {
+      this._view = view;
+      const { pathname, search } = location;
+      history.replaceState(history.state, "", `${pathname}${search}${view === "list" ? "#lista" : ""}`);
+      this.update();
+    }
     connectedCallback() {
+      keepPlace();
+      const scrolled = this._scrolled;
+      if (scrolled) {
+        requestAnimationFrame(() => {
+          for (const [s, top] of Object.entries(scrolled)) {
+            const el = this.shadowRoot.querySelector(s);
+            if (el && !el.scrollTop) el.scrollTop = top;
+          }
+        });
+      }
       this._onWay || (this._onWay = () => this._follow());
       window.addEventListener("location-changed", this._onWay);
       window.addEventListener("popstate", this._onWay);
@@ -10287,6 +10366,16 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-shopping-car
       loadSheet();
       if (!this._bound) this._bind();
       this._loadMemory();
+      if (!this._loaded) {
+        try {
+          const kept = JSON.parse(localStorage.getItem(LIST + this._config.entity));
+          if (Array.isArray(kept)) {
+            this._server = kept;
+            this._loaded = true;
+          }
+        } catch {
+        }
+      }
       this.update();
       if (this.isConnected) this._subscribe();
     }
@@ -10303,6 +10392,10 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-shopping-car
         this._server = msg && msg.items || [];
         this._loaded = true;
         this._error = null;
+        try {
+          localStorage.setItem(LIST + id, JSON.stringify(this._server));
+        } catch {
+        }
         settle2(this._server, this._pending).forEach((uid) => this._flush(uid));
         this.update();
       };
@@ -10582,8 +10675,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-shopping-car
           if (i && i.qty > 1) this._change(i.uid, { summary: formatItem(i.name, i.qty - 1) });
           else if (i) this._change(i.uid, {}, { removed: true });
         } else if (d.view) {
-          this._view = d.view;
-          this.update();
+          this._show(d.view);
           this.scrollIntoView({ block: "start" });
           window.scrollTo({ top: 0 });
         } else if (d.tab) {
@@ -13129,9 +13221,9 @@ var FloorplanCard = class extends HTMLElement {
     }
   }
   _bindTap(btn, conf) {
-    let timer2 = null;
+    let timer3 = null;
     let held = false;
-    const cancel = () => clearTimeout(timer2);
+    const cancel = () => clearTimeout(timer3);
     let from = null;
     let dragged = false;
     btn.addEventListener("pointermove", (e) => {
@@ -13143,7 +13235,7 @@ var FloorplanCard = class extends HTMLElement {
       held = false;
       dragged = false;
       from = { x: e.clientX, y: e.clientY };
-      timer2 = setTimeout(() => {
+      timer3 = setTimeout(() => {
         held = true;
         if (navigator.vibrate) navigator.vibrate(15);
         const mod = moduleFor(conf);
@@ -13319,7 +13411,7 @@ var FloorplanCard = class extends HTMLElement {
       this._outsideAt = performance.now();
       swallowClick();
     };
-    const place = () => {
+    const place2 = () => {
       const sheet2 = window.innerWidth < 600 || !anchor;
       pop.classList.toggle("sheet", sheet2);
       if (sheet2) return;
@@ -13336,13 +13428,13 @@ var FloorplanCard = class extends HTMLElement {
     };
     document.addEventListener("keydown", onKey);
     document.addEventListener("pointerdown", onDown, true);
-    window.addEventListener("resize", place);
-    window.addEventListener("scroll", place, true);
-    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(place) : null;
+    window.addEventListener("resize", place2);
+    window.addEventListener("scroll", place2, true);
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(place2) : null;
     (this._fsDialog || document.body).appendChild(host);
-    place();
+    place2();
     if (ro) ro.observe(dialog);
-    this._popup = { host, content, anchor, onKey, onDown, place, ro };
+    this._popup = { host, content, anchor, onKey, onDown, place: place2, ro };
     return true;
   }
   // Rooms of the plan, for popups that work per room.

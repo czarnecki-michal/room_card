@@ -1,5 +1,6 @@
 // Dock: a floating bar at the bottom of the screen that switches between the dashboard's main views.
 import { TILE, escapeHtml, navigate } from './common.js';
+import { keepPlace } from './stay.js';
 import { DOCK_PIGMENT } from '../pigment.js';
 import { startPages } from './pages.js';
 import { followLook } from '../look.js';
@@ -166,6 +167,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-dock-card'))
     connectedCallback() {
       window.addEventListener('location-changed', this._onLocation);
       window.addEventListener('popstate', this._onLocation);
+      keepPlace();
       window.addEventListener('resize', this._onTurn);
       window.addEventListener('orientationchange', this._onTurn);
       if (this._onOutside) document.addEventListener('click', this._onOutside);

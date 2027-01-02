@@ -476,6 +476,56 @@ const CHECKS = {
     assert.ok(now.length && now.every((b) => !b), 'the plain emoji stand in');
     if (process.env.SHOT) await pg.screenshot({ path: process.env.SHOT });
   },
+  'the screen off and on: the same view, the same place, the list at once': async () => {
+    const pg = await open('home.html?shop=1');
+    const shop = pg.locator('home-shopping-card');
+    const hide = (on) => pg.evaluate((h) => { Object.defineProperty(document, 'hidden', { configurable: true, value: h }); document.dispatchEvent(new Event('visibilitychange')); }, on);
+    // What Home Assistant does after five minutes in the background.
+    const nap = async () => {
+      await hide(true);
+      await pg.evaluate(() => { window.__page = document.getElementById('page'); window.__home = window.__page.parentNode; window.__page.remove(); });
+      await pg.waitForTimeout(200);
+      await pg.evaluate(() => window.__home.prepend(window.__page));
+      await hide(false);
+      await pg.waitForTimeout(700);
+    };
+    await shop.locator('[data-tab="spizarnia"]').click();
+    await shop.locator('.goods').evaluate((e) => { e.scrollTop = 300; });
+    await nap();
+    assert.equal(await shop.locator('.goods').evaluate((e) => e.scrollTop), 300);
+    assert.equal(await shop.locator('[data-tab="spizarnia"]').getAttribute('aria-pressed'), 'true');
+    await shop.locator('.tolist').click();
+    await pg.evaluate(() => scrollTo(0, 260));
+    await nap();
+    assert.ok(await shop.locator('.listpage').isVisible(), 'still the list');
+    assert.equal(await pg.evaluate(() => scrollY), 260);
+    // The app loaded anew, and Home Assistant slow to answer.
+    const names = await shop.locator('.listpage .item').count();
+    await hide(true);
+    await pg.reload();
+    await shop.locator('.listpage .item').first().waitFor();
+    await pg.waitForTimeout(900);
+    assert.equal(await shop.locator('.listpage .item').count(), names);
+    assert.equal(await pg.evaluate(() => scrollY), 260);
+    // A finger on the screen wins.
+    await shop.locator('.back').evaluate((e) => e.click());
+    assert.equal(await pg.evaluate(() => location.hash), '');
+  },
+  'the screen off and on: the home view comes back to its room': async () => {
+    const pg = await open('home.html?theme=pigment&dock=1&pages=1');
+    await pg.locator('home-shortcuts-card button').nth(1).click();
+    await pg.waitForTimeout(1300);
+    const at = await pg.evaluate(() => scrollY);
+    assert.ok(at > 300);
+    const hide = (on) => pg.evaluate((h) => { Object.defineProperty(document, 'hidden', { configurable: true, value: h }); document.dispatchEvent(new Event('visibilitychange')); }, on);
+    await hide(true);
+    await pg.evaluate(() => { window.__page = document.getElementById('page'); window.__home = window.__page.parentNode; window.__page.remove(); });
+    await pg.waitForTimeout(200);
+    await pg.evaluate(() => window.__home.prepend(window.__page));
+    await hide(false);
+    await pg.waitForTimeout(1500);
+    assert.ok(Math.abs(await pg.evaluate(() => scrollY) - at) <= 2);
+  },
   'room camera: nothing is loaded before the tap, and it stops by itself off the screen': async () => {
     const pg = await open('home.html');
     const asked = [];
