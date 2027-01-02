@@ -70,7 +70,7 @@ const STYLE = `
   :host { display:block; }
   /* room at the end of the view so the bar never covers the last card */
   .spacer { height: calc(84px + env(safe-area-inset-bottom, 0px)); }
-  nav { ${TILE} position:fixed; z-index:5; left:50%; transform:translateX(-50%); bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  nav { ${TILE} position:fixed; z-index:5; left:50%; transform:translateX(-50%); bottom: calc(14px + env(safe-area-inset-bottom, 0px) + var(--lift, 0px));
         display:flex; gap:4px; padding:6px; border-radius:24px; max-width: calc(100vw - 24px); box-sizing:border-box;
         background: var(--home-dock-background, color-mix(in srgb, var(--card-background-color, #1c2030) 96%, transparent)); }
   button { font:inherit; color: var(--secondary-text-color, #8b93ad); background:none; border:0; cursor:pointer;
@@ -81,7 +81,16 @@ const STYLE = `
   ha-icon { --mdc-icon-size:22px; display:inline-flex; }
   span { font-size:11px; font-weight:600; letter-spacing:.01em; white-space:nowrap; }
   /* phone: the buttons share the width, however many there are */
-  @media (max-width: 480px) { nav { width: calc(100vw - 24px); gap:2px; } nav button { flex:1 1 0; min-width:0; padding:0 2px; } nav span { max-width:100%; overflow:hidden; text-overflow:ellipsis; } }
+  @media (max-width: 480px) { nav { left:12px; right:12px; max-width:none; transform:none; gap:2px; } nav button { flex:1 1 0; min-width:0; padding:0 2px; } nav span { max-width:100%; overflow:hidden; text-overflow:ellipsis; } }
+  /* a phone on its side: icons only, so the low screen is left to the cards */
+  @media (orientation: landscape) and (max-height: 480px) {
+    .spacer { height:60px; }
+    nav { bottom: calc(8px + env(safe-area-inset-bottom, 0px) / 2 + var(--lift, 0px)); padding:4px; border-radius:20px; }
+    nav button { height:40px; min-width:54px; border-radius:16px; }
+    nav button span { display:none; }
+    .menu { bottom: calc(62px + env(safe-area-inset-bottom, 0px) / 2) !important; max-height: calc(100vh - 80px); overflow-y:auto; }
+    .menu button { flex:none; }
+  }
   .menu { ${TILE} position:fixed; z-index:6; right: max(12px, calc(50vw - 260px)); bottom: calc(86px + env(safe-area-inset-bottom, 0px));
           min-width:200px; padding:6px; border-radius:18px; display:none; flex-direction:column; gap:2px;
           background: var(--home-dock-background, color-mix(in srgb, var(--card-background-color, #1c2030) 94%, transparent)); }
@@ -101,6 +110,10 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-dock-card'))
       super();
       this.attachShadow({ mode: 'open' });
       this._onLocation = () => this._mark();
+      this._onTurn = () => {
+        (this._turns || []).forEach(clearTimeout);
+        this._turns = [0, 350, 1000].map((ms) => setTimeout(() => this._settle(), ms));
+      };
     }
 
     setConfig(config) {
@@ -108,6 +121,24 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-dock-card'))
       this._config = config;
       this._render();
       if (this.isConnected) this._pages();
+    }
+
+    // After a phone is turned, Safari may keep a fixed bar where the old screen ended: it is laid out anew and, if its
+    // end is still out of sight, lifted by as much. (A keyboard hides far more than a dock; that is left alone.)
+    _settle() {
+      const nav = this.shadowRoot.querySelector('nav');
+      if (!nav || !this.isConnected) return;
+      nav.style.display = 'none';
+      void nav.offsetHeight;
+      nav.style.display = '';
+      const page = document.scrollingElement;
+      if (page && page.scrollLeft) page.scrollLeft = 0;
+      const vv = window.visualViewport;
+      if (!vv || Math.abs(vv.scale - 1) > 0.01) return;
+      const lift = parseFloat(nav.style.getPropertyValue('--lift')) || 0;
+      const over = Math.round(nav.getBoundingClientRect().bottom + lift - (vv.offsetTop + vv.height) + 8);
+      if (over > 8 && over < 150) nav.style.setProperty('--lift', `${over}px`);
+      else nav.style.removeProperty('--lift');
     }
 
     // `room_pages: true`: on a phone every room is a screen of its own.
@@ -135,6 +166,8 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-dock-card'))
     connectedCallback() {
       window.addEventListener('location-changed', this._onLocation);
       window.addEventListener('popstate', this._onLocation);
+      window.addEventListener('resize', this._onTurn);
+      window.addEventListener('orientationchange', this._onTurn);
       if (this._onOutside) document.addEventListener('click', this._onOutside);
       this._mark();
       docksOnScreen += 1;
@@ -152,6 +185,9 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-dock-card'))
     disconnectedCallback() {
       window.removeEventListener('location-changed', this._onLocation);
       window.removeEventListener('popstate', this._onLocation);
+      window.removeEventListener('resize', this._onTurn);
+      window.removeEventListener('orientationchange', this._onTurn);
+      (this._turns || []).forEach(clearTimeout);
       if (this._onOutside) document.removeEventListener('click', this._onOutside);
       clearInterval(this._hideTimer);
       if (this._stopPages) this._stopPages();

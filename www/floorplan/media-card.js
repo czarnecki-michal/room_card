@@ -631,9 +631,14 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
       return { columns: 12, min_columns: 6, rows: 'auto' };
     }
 
-    // The list of speakers or search results, opened by hand.
-    get fitPause() {
-      return this.hasAttribute('data-speakers') || !!this.shadowRoot.querySelector('.search');
+    // On a phone that shows the home screen by screen the card keeps its height: speakers and search results open
+    // inside it, in place of the controls, and scroll there.
+    _keepHeight(open) {
+      const card = this.shadowRoot.querySelector('ha-card');
+      if (!open) { this.removeAttribute('data-keep'); card.style.removeProperty('--keep'); } else if (this.hasAttribute('page') && !this.hasAttribute('data-keep')) {
+        card.style.setProperty('--keep', `${card.offsetHeight}px`);
+        this.setAttribute('data-keep', '');
+      }
     }
 
     connectedCallback() {
@@ -796,6 +801,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
       const $ = (s) => this.shadowRoot.querySelector(s);
       $('.speaker-btn').addEventListener('click', () => {
         const open = !this.hasAttribute('data-speakers');
+        this._keepHeight(open || this._tab === 'search');
         this.toggleAttribute('data-speakers', open);
         $('.speaker-btn').setAttribute('aria-expanded', String(open));
         $('.speaker-btn').classList.toggle('open', open);
@@ -1198,6 +1204,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
       bar.querySelector('.tab-end').innerHTML = tabs.includes('search') ? btn('search') : '';
       bar.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => {
         this._tab = b.dataset.tab;
+        this._keepHeight(this._tab === 'search' || this.hasAttribute('data-speakers'));
         bar.querySelectorAll('.tab').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); });
         this._renderPane();
         // Inside the tap, so that a phone opens its keyboard.

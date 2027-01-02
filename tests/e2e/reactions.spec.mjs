@@ -326,11 +326,47 @@ const CHECKS = {
     assert.ok(busy.over < 0 && busy.fit > calm.fit, JSON.stringify(busy));
     await pg.locator('media-hub-card .speaker-btn').tap();
     await pg.waitForTimeout(1300);
-    assert.equal((await state()).fit, busy.fit, 'nothing else moves');
+    assert.deepEqual(await state(), busy, 'the speakers open inside the card, nothing moves');
+    const box = pg.locator('media-hub-card .speakers');
+    assert.ok((await box.boundingBox()).height > 90);
+    await box.evaluate((e) => e.scrollTo(0, 999));
+    await pg.locator('media-hub-card .sp').last().locator('.nm').tap();
+    assert.equal(await pg.evaluate(() => scrollY), 0);
     await pg.locator('media-hub-card .speaker-btn').tap();
+    assert.ok(await pg.locator('media-hub-card .controls').isVisible());
+    await pg.locator('media-hub-card [data-tab="search"]').tap();
+    await pg.locator('media-hub-card .search input').fill('co');
+    await pg.waitForTimeout(1300);
+    assert.equal((await state()).over, busy.over, 'nor for the search');
+    await pg.locator('media-hub-card [data-tab="radio"]').tap();
     await extra(false);
     await pg.waitForTimeout(1300);
     assert.deepEqual(await state(), calm, 'roomy again');
+  },
+  'phone turned on its side and back: a small dock, then the whole one, also where Safari keeps old sizes': async () => {
+    const pg = await open('home.html?theme=pigment&dock=1&pages=1');
+    const dock = () => pg.evaluate(() => {
+      const r = document.querySelector('home-dock-card').shadowRoot.querySelector('nav').getBoundingClientRect();
+      return { left: r.left, right: innerWidth - r.right, bottom: innerHeight - r.bottom, height: r.height };
+    });
+    const before = await dock();
+    await pg.setViewportSize({ width: 844, height: 390 });
+    await pg.waitForTimeout(1300);
+    assert.ok((await dock()).height < 50);
+    assert.ok(await pg.locator('home-shortcuts-card').isVisible());
+    await pg.setViewportSize({ width: 390, height: 844 });
+    await pg.waitForTimeout(1300);
+    assert.deepEqual(await dock(), before);
+    // The visible part of the screen ends 60 px above the page's own idea of it.
+    await pg.evaluate(() => {
+      Object.defineProperty(window, 'visualViewport', { configurable: true, value: { width: 390, height: innerHeight - 60, offsetTop: 0, scale: 1, addEventListener() {} } });
+      dispatchEvent(new Event('orientationchange'));
+    });
+    await pg.waitForTimeout(1300);
+    assert.ok((await dock()).bottom >= 60, 'lifted into sight');
+    await pg.evaluate(() => { delete window.visualViewport; Object.defineProperty(window, 'visualViewport', { configurable: true, value: { width: 390, height: innerHeight, offsetTop: 0, scale: 1 } }); dispatchEvent(new Event('resize')); });
+    await pg.waitForTimeout(1300);
+    assert.deepEqual(await dock(), before, 'and back');
   },
   'phone: the small buttons lead to the rooms': async () => {
     const pg = await open('home.html?dock=1&pages=1');
