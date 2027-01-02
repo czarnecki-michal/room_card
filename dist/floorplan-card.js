@@ -406,7 +406,7 @@ var init_registry = __esm({
 var CARD_VERSION;
 var init_version = __esm({
   "www/floorplan/version.js"() {
-    CARD_VERSION = "0.47.0";
+    CARD_VERSION = "0.47.1";
   }
 });
 
@@ -9945,6 +9945,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-shortcuts-ca
 
 // www/floorplan/home/shopping-card.js
 init_paint();
+init_version();
 
 // www/floorplan/home/products.js
 var SHELVES = [
@@ -10211,8 +10212,9 @@ function loadSheet() {
   sheet = false;
   const base = /\/www\/floorplan\//.test(import.meta.url) ? "../../../dist/" : "./";
   const img = new Image();
-  const src = new URL(`${base}shop-icons.webp`, import.meta.url).href;
+  const src = new URL(`${base}shop-icons.webp?v=${CARD_VERSION}`, import.meta.url).href;
   img.onload = () => {
+    if (img.naturalWidth * rows !== img.naturalHeight * SHEET_COLS) return;
     sheet = src;
     waitingForSheet.forEach((el) => el._hass && el.update());
   };

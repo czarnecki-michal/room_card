@@ -462,6 +462,20 @@ const CHECKS = {
     const wide = await open('home.html?shop=1', { wide: true });
     assert.ok(await wide.locator('home-shopping-card .rail').isVisible() && await wide.locator('home-shopping-card .listpage').isVisible());
   },
+  'shopping: an old sheet of pictures kept by the phone is not cut up': async () => {
+    const pg = await open('home.html?shop=1');
+    const pictures = () => pg.evaluate(() => [...document.querySelector('home-shopping-card').shadowRoot.querySelectorAll('.good .pic')].map((e) => e.style.backgroundImage));
+    await pg.waitForTimeout(600);
+    assert.ok((await pictures()).every((b) => /shop-icons\.webp\?v=\d/.test(b)), 'asked for by version');
+    const old = Buffer.from((await pg.evaluate(() => Object.assign(document.createElement('canvas'), { width: 1344, height: 1232 }).toDataURL('image/png'))).split(',')[1], 'base64');
+    await pg.route('**/shop-icons.webp*', (r) => r.fulfill({ body: old, contentType: 'image/png' }));
+    await pg.reload();
+    await pg.locator('home-shopping-card .good').first().waitFor();
+    await pg.waitForTimeout(600);
+    const now = await pictures();
+    assert.ok(now.length && now.every((b) => !b), 'the plain emoji stand in');
+    if (process.env.SHOT) await pg.screenshot({ path: process.env.SHOT });
+  },
   'room camera: nothing is loaded before the tap, and it stops by itself off the screen': async () => {
     const pg = await open('home.html');
     const asked = [];
