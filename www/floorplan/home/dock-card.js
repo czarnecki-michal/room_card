@@ -1,6 +1,7 @@
 // Dock: a floating bar at the bottom of the screen that switches between the dashboard's main views.
 import { TILE, escapeHtml, navigate } from './common.js';
 import { DOCK_PIGMENT } from '../pigment.js';
+import { startPages } from './pages.js';
 import { followLook } from '../look.js';
 
 // The view an item points at is open when the last part of the address is its path.
@@ -106,6 +107,16 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-dock-card'))
       if (!config || !Array.isArray(config.items) || !config.items.length) throw new Error('Podaj pozycje docka w `items`');
       this._config = config;
       this._render();
+      if (this.isConnected) this._pages();
+    }
+
+    // `room_pages: true`: on a phone every room is a screen of its own.
+    _pages() {
+      if (this._stopPages) this._stopPages();
+      this._stopPages = this._config && this._config.room_pages ? startPages(() => {
+        const root = huiRoot();
+        return !!(root && root.lovelace && root.lovelace.editMode);
+      }) : null;
     }
 
     set hass(hass) {
@@ -127,6 +138,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-dock-card'))
       if (this._onOutside) document.addEventListener('click', this._onOutside);
       this._mark();
       docksOnScreen += 1;
+      this._pages();
       // Full-height cards (the 3D plan) leave this much for the dock.
       document.documentElement.style.setProperty('--home-dock-space', '84px');
       if (this._config && this._config.hide_header) {
@@ -142,6 +154,8 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-dock-card'))
       window.removeEventListener('popstate', this._onLocation);
       if (this._onOutside) document.removeEventListener('click', this._onOutside);
       clearInterval(this._hideTimer);
+      if (this._stopPages) this._stopPages();
+      this._stopPages = null;
       docksOnScreen = Math.max(0, docksOnScreen - 1);
       // Another view's dock usually takes over at once; with none left, the top bar comes back.
       setTimeout(() => { if (docksOnScreen) return; setHeaderHidden(false); document.documentElement.style.removeProperty('--home-dock-space'); }, 400);

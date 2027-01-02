@@ -9,6 +9,7 @@ import { roomInfo, roomSegment, unknownRoom } from './rooms-card.js';
 import { fetchSegments, segmentCleanCall, vacuumInfo } from '../modules/vacuum.js';
 import './lights-card.js';
 import './climate-card.js';
+import { PAGE_STYLE, addRoom, dropRoom } from './pages.js';
 import { ROOM_PIGMENT, pigmentOf } from '../pigment.js';
 
 // History API (minimal response) → [[ms, value], ...].
@@ -125,7 +126,7 @@ const STYLE = BASE + `
   .err { font-size:.72em; color:#dc2626; }
   .vac.on .dot ha-icon { animation: wiggle 1.6s ease-in-out infinite; }
   @keyframes wiggle { 0%,100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg); } }
-` + ROOM_PIGMENT;
+` + ROOM_PIGMENT + PAGE_STYLE;
 
 const TOGGLE = ['light', 'switch', 'fan', 'humidifier', 'input_boolean', 'climate', 'media_player', 'script', 'scene'];
 
@@ -153,12 +154,14 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-room-card'))
     }
 
     connectedCallback() {
+      addRoom(this);
       clearInterval(this._histTimer);
       this._histTimer = setInterval(() => this._loadHistory(), 10 * 60 * 1000);
       if (this._hass && this.shadowRoot.firstChild) this._loadHistory();
     }
 
     disconnectedCallback() {
+      dropRoom(this);
       clearInterval(this._histTimer);
     }
 

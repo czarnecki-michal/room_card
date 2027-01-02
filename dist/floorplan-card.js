@@ -321,7 +321,7 @@ function renderGlows(plan, glows) {
 }
 function renderPlanSvg(plan, { padding = 30, glows = [], furniture: showFurniture = true } = {}) {
   const vb = viewBox(plan, padding);
-  const rooms = plan.rooms.map((r) => `<path class="room" data-room-id="${escapeHtml(r.id)}" d="${roomPath(r)}"/>`).join("");
+  const rooms2 = plan.rooms.map((r) => `<path class="room" data-room-id="${escapeHtml(r.id)}" d="${roomPath(r)}"/>`).join("");
   const glow = renderGlows(plan, glows);
   const furniture = showFurniture ? furnitureSvg(plan) : "";
   const walls = (plan.walls || []).map((w) => `<path class="wall" d="${wallPath(w)}" stroke-width="${n2(w.thickness)}"/>`).join("");
@@ -333,7 +333,7 @@ function renderPlanSvg(plan, { padding = 30, glows = [], furniture: showFurnitur
     const text = l.lines.length === 1 ? escapeHtml(l.lines[0]) : l.lines.map((line, i) => `<tspan x="${n2(l.x)}" dy="${i ? 1.2 : first}em">${escapeHtml(line)}</tspan>`).join("");
     return `<text class="room-label" data-room-id="${escapeHtml(r.id)}" x="${n2(l.x)}" y="${n2(l.y)}" style="font-size:${l.size}px"${rot}>${text}</text>`;
   }).join("");
-  return `<svg class="plan" xmlns="http://www.w3.org/2000/svg" viewBox="${n2(vb.x)} ${n2(vb.y)} ${n2(vb.w)} ${n2(vb.h)}" preserveAspectRatio="xMidYMid meet">` + (glow.defs ? `<defs>${glow.defs}</defs>` : "") + `<g class="rooms">${rooms}</g><g class="glows">${glow.circles}</g><g class="furniture">${furniture}</g><g class="walls">${walls}</g><g class="openings">${openings}</g><g class="labels">${labels}</g></svg>`;
+  return `<svg class="plan" xmlns="http://www.w3.org/2000/svg" viewBox="${n2(vb.x)} ${n2(vb.y)} ${n2(vb.w)} ${n2(vb.h)}" preserveAspectRatio="xMidYMid meet">` + (glow.defs ? `<defs>${glow.defs}</defs>` : "") + `<g class="rooms">${rooms2}</g><g class="glows">${glow.circles}</g><g class="furniture">${furniture}</g><g class="walls">${walls}</g><g class="openings">${openings}</g><g class="labels">${labels}</g></svg>`;
 }
 var n2;
 var init_plan_render = __esm({
@@ -406,7 +406,7 @@ var init_registry = __esm({
 var CARD_VERSION;
 var init_version = __esm({
   "www/floorplan/version.js"() {
-    CARD_VERSION = "0.42.0";
+    CARD_VERSION = "0.43.0";
   }
 });
 
@@ -418,10 +418,10 @@ function segDist([px, py], [ax, ay], [bx, by]) {
   const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2));
   return Math.hypot(px - ax - t * dx, py - ay - t * dy);
 }
-function roomAt(rooms, x, y, tol = 60) {
+function roomAt(rooms2, x, y, tol = 60) {
   let best = null;
   let bestD = tol;
-  for (const r of rooms || []) {
+  for (const r of rooms2 || []) {
     if (!r.points || r.points.length < 3) continue;
     if (pointInPolygon([x, y], r.points)) return r.id;
     for (let i = 0; i < r.points.length; i++) {
@@ -1038,7 +1038,7 @@ function extractPlan(xml, names = {}) {
       furniture.push(furniturePiece(a, tag === "light"));
     }
   }
-  const rooms = [];
+  const rooms2 = [];
   rawRooms.forEach((rr, i) => {
     const index = i + 1;
     if (rr.pts.length < 3) return;
@@ -1048,7 +1048,7 @@ function extractPlan(xml, names = {}) {
       xs.push(x);
       ys.push(y);
     });
-    rooms.push({
+    rooms2.push({
       id,
       index,
       name: names[id] || names[String(index)] || rr.a.name || null,
@@ -1057,7 +1057,7 @@ function extractPlan(xml, names = {}) {
     });
   });
   const bounds = xs.length ? { minX: r1(Math.min(...xs)), minY: r1(Math.min(...ys)), maxX: r1(Math.max(...xs)), maxY: r1(Math.max(...ys)) } : { minX: 0, minY: 0, maxX: 0, maxY: 0 };
-  return { version: 1, unit: "cm", wallHeight, bounds, rooms, walls, openings, furniture };
+  return { version: 1, unit: "cm", wallHeight, bounds, rooms: rooms2, walls, openings, furniture };
 }
 function furnitureModels(xml) {
   const out = [];
@@ -2147,9 +2147,9 @@ var init_vacuum = __esm({
           Promise.resolve(this._hass.callService("vacuum", service, { entity_id: this.conf.entity, ...data })).catch((err) => console.warn("floorplan-card: vacuum call failed", err));
         }
         _roomsHtml() {
-          const rooms = this._rooms();
-          if (this._segments === null && !rooms.length) return '<div class="label">Sprz\u0105taj pokoje</div><div class="msg">\u0141adowanie pokoi\u2026</div>';
-          if (!rooms.length) {
+          const rooms2 = this._rooms();
+          if (this._segments === null && !rooms2.length) return '<div class="label">Sprz\u0105taj pokoje</div><div class="msg">\u0141adowanie pokoi\u2026</div>';
+          if (!rooms2.length) {
             const why = this._segError ? `Nie uda\u0142o si\u0119 pobra\u0107 pokoi z odkurzacza (roborock.get_maps: ${escapeHtml(this._segError)}).` : "Odkurzacz nie zwr\xF3ci\u0142 \u017Cadnych pokoi \u2013 czy mapa w aplikacji Roborock ma podzielone pokoje?";
             return `<div class="label">Sprz\u0105taj pokoje</div><div class="msg rooms-msg">${why}
           Mo\u017Cesz przypisa\u0107 pokoje r\u0119cznie w edytorze karty: wiersz odkurzacza \u2192 \u201EPokoje do sprz\u0105tania\u201D.</div>`;
@@ -2157,7 +2157,7 @@ var init_vacuum = __esm({
           const n3 = this._sel.size;
           return `<div class="label">Sprz\u0105taj pokoje</div>
         <div class="hint">Kliknij pokoje tutaj albo na planie.</div>
-        <div class="chips rooms">${rooms.map((r) => `<button data-seg="${r.segment}" class="${this._sel.has(r.segment) ? "on" : ""}">${escapeHtml(r.name)}</button>`).join("")}</div>
+        <div class="chips rooms">${rooms2.map((r) => `<button data-seg="${r.segment}" class="${this._sel.has(r.segment) ? "on" : ""}">${escapeHtml(r.name)}</button>`).join("")}</div>
         <div class="rooms-row">
           <div class="chips"><button class="rep ${this._repeat > 1 ? "on" : ""}" title="Dwa przej\u015Bcia">2\xD7</button></div>
           <button class="go" ${n3 && (this._hass.states[this.conf.entity] || {}).state !== "unavailable" ? "" : "disabled"}>${n3 ? `Sprz\u0105taj zaznaczone (${n3})` : "Zaznacz pokoje"}</button>
@@ -2174,9 +2174,9 @@ var init_vacuum = __esm({
           const time = pick(/cleaning_time$/);
           const key = JSON.stringify([info, wait, off, area && area.value, time && time.value]);
           if (key === this._key) return;
-          const rooms = this._rooms();
+          const rooms2 = this._rooms();
           if (this.card && this.card.highlightRooms) {
-            this.card.highlightRooms(rooms.filter((r) => this._sel.has(r.segment) && r.roomId).map((r) => r.roomId));
+            this.card.highlightRooms(rooms2.filter((r) => this._sel.has(r.segment) && r.roomId).map((r) => r.roomId));
           }
           this._key = key;
           const name = this.conf.name || st && st.attributes.friendly_name || this.conf.entity;
@@ -2231,7 +2231,7 @@ var init_vacuum = __esm({
           });
           const go = this.shadowRoot.querySelector(".go");
           if (go) on(go, "click", () => {
-            const segs = rooms.filter((r) => this._sel.has(r.segment)).map((r) => r.segment);
+            const segs = rooms2.filter((r) => this._sel.has(r.segment)).map((r) => r.segment);
             const [d, svc, data] = segmentCleanCall(this.conf.entity, segs, this._repeat);
             Promise.resolve(this._hass.callService(d, svc, data)).catch((err) => console.warn("floorplan-card: segment clean failed", err));
             this._sel.clear();
@@ -2422,10 +2422,10 @@ function moveEntity(config, index, x, y, bounds) {
   return next;
 }
 function setVacuumRoom(config, index, roomId, segment) {
-  const rooms = { ...config.entities[index].rooms || {} };
-  if (segment === "" || segment === null || segment === void 0) delete rooms[roomId];
-  else rooms[roomId] = Number(segment);
-  return updateEntity(config, index, { rooms: Object.keys(rooms).length ? rooms : null });
+  const rooms2 = { ...config.entities[index].rooms || {} };
+  if (segment === "" || segment === null || segment === void 0) delete rooms2[roomId];
+  else rooms2[roomId] = Number(segment);
+  return updateEntity(config, index, { rooms: Object.keys(rooms2).length ? rooms2 : null });
 }
 function updateEntity(config, index, patch) {
   const next = clone(config);
@@ -2683,9 +2683,9 @@ var init_floorplan_card_editor = __esm({
           const cfg = this._config;
           const plan = this._planView;
           this._plan = plan;
-          const rooms = plan ? plan.rooms : [];
+          const rooms2 = plan ? plan.rooms : [];
           const model = configModel(cfg);
-          const summary = plan ? `${plural2(rooms.length, ["pok\xF3j", "pokoje", "pokoi"])} \xB7 ${plural2((plan.furniture || []).length, ["mebel", "meble", "mebli"])}` + (model ? ` \xB7 plik ${modelUrl(model)}` : " \xB7 plan zapisany w karcie (podaj plik, \u017Ceby mie\u0107 3D)") : cfg.plan ? `Plan z pliku: ${cfg.plan}` : "";
+          const summary = plan ? `${plural2(rooms2.length, ["pok\xF3j", "pokoje", "pokoi"])} \xB7 ${plural2((plan.furniture || []).length, ["mebel", "meble", "mebli"])}` + (model ? ` \xB7 plik ${modelUrl(model)}` : " \xB7 plan zapisany w karcie (podaj plik, \u017Ceby mie\u0107 3D)") : cfg.plan ? `Plan z pliku: ${cfg.plan}` : "";
           const ok = !!plan && !this._error && !this._status;
           const objects = cfg.objects || [];
           this._secOpen = this._secOpen || {};
@@ -2719,7 +2719,7 @@ var init_floorplan_card_editor = __esm({
           <div class="legend"><span><i></i>urz\u0105dzenie</span>${objects.length ? '<span><i class="o"></i>obiekt 3D</span>' : ""}
             <span>klik w pok\xF3j \u2192 jego nazwa ni\u017Cej</span></div>`) : ""}
         ${plan ? sec("rooms", 3, "Pokoje", "nazwy i czujniki pod nazw\u0105", `
-          <table class="rooms"><thead><tr><th></th><th>Nazwa</th><th>\u{1F321} Temperatura</th><th>\u{1F4A7} Wilgotno\u015B\u0107</th></tr></thead><tbody>${rooms.map((r) => `<tr><td>${r.index}</td>
+          <table class="rooms"><thead><tr><th></th><th>Nazwa</th><th>\u{1F321} Temperatura</th><th>\u{1F4A7} Wilgotno\u015B\u0107</th></tr></thead><tbody>${rooms2.map((r) => `<tr><td>${r.index}</td>
               <td><input type="text" class="room-name" data-room-id="${escapeHtml(r.id)}" value="${escapeHtml(r.name || "")}" placeholder="Pok\xF3j ${r.index}"></td>
               <td><input type="text" class="room-temp" data-room-id="${escapeHtml(r.id)}" list="fp-temp-entities" title="Temperatura w pokoju"
                 value="${escapeHtml((cfg.room_temperatures || {})[r.id] || "")}" placeholder="sensor.\u2026 / climate.\u2026"></td>
@@ -6266,15 +6266,15 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-rooms-card")
     }
     update() {
       const hass = this._hass;
-      const rooms = this._config.rooms.map((r) => ({ r, info: roomInfo(hass, r) }));
-      const active = rooms.filter((x) => x.info.active).length;
+      const rooms2 = this._config.rooms.map((r) => ({ r, info: roomInfo(hass, r) }));
+      const active = rooms2.filter((x) => x.info.active).length;
       this.shadowRoot.querySelector(".n").textContent = active ? `${active} ${plural(active, "aktywny", "aktywne", "aktywnych")}` : "";
-      const key = JSON.stringify([rooms.map((x) => x.info), this._confirm, this._error]);
+      const key = JSON.stringify([rooms2.map((x) => x.info), this._confirm, this._error]);
       if (key === this._key) return;
       this._key = key;
       const list = this.shadowRoot.querySelector(".list");
-      this._rooms = rooms;
-      paint(list, rooms.map(({ r, info }, i) => {
+      this._rooms = rooms2;
+      paint(list, rooms2.map(({ r, info }, i) => {
         const v = info.vacuum;
         const confirm = this._confirm === i;
         return `
@@ -6290,7 +6290,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-rooms-card")
       }).join(""));
       list.querySelectorAll(".room").forEach((el) => {
         const i = Number(el.dataset.i);
-        const { r, info } = rooms[i];
+        const { r, info } = rooms2[i];
         on(el, "click", () => {
           if (r.navigation_path) navigate(r.navigation_path);
           else if (r.temperature) moreInfo(this, r.temperature);
@@ -6791,6 +6791,199 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-climate-card
   window.customCards.push({ type: "home-climate-card", name: "Home \u2013 termostat", description: "Ma\u0142y kafelek grzejnika lub klimatyzacji: plus i minus, pasek do przeci\u0105gania, w\u0142\u0105cznik", preview: true });
 }
 
+// www/floorplan/home/pages.js
+var rooms = /* @__PURE__ */ new Set();
+var pager = null;
+function nextStart({ prev, prevHeight = 0, top, view, lead, tail: tail2 }) {
+  return Math.max(top - lead, prev + Math.max(view, prevHeight ? prevHeight + lead + tail2 : 0));
+}
+var pagesFit = (width, height) => width < 768 && height >= 560;
+var parentOf = (el) => el.assignedSlot || el.parentElement || el.getRootNode() && el.getRootNode().host || null;
+function scrollerOf(el) {
+  for (let p = parentOf(el); p && p !== document.body && p !== document.documentElement; p = parentOf(p)) {
+    if (/(auto|scroll)/.test(getComputedStyle(p).overflowY) && p.scrollHeight > p.clientHeight + 1) return p;
+  }
+  return null;
+}
+function addRoom(el) {
+  rooms.add(el);
+  if (pager) pager.queue();
+}
+function dropRoom(el) {
+  rooms.delete(el);
+  if (pager) pager.queue();
+}
+var LAYER_CSS = "position:absolute; left:0; top:0; width:1px; height:0; pointer-events:none; visibility:hidden;";
+var TAIL = 92;
+function startPages(paused = () => false) {
+  if (pager) pager.stop();
+  let frame = 0;
+  let scroller = null;
+  let layer = null;
+  let dots = null;
+  let list = [];
+  let starts = [];
+  const snapEl = () => scroller || document.documentElement;
+  const view = () => scroller ? scroller.clientHeight : window.innerHeight;
+  const scrolled = () => scroller ? scroller.scrollTop : window.scrollY;
+  const clear = () => {
+    for (const el of rooms) {
+      el.removeAttribute("page");
+      el.style.removeProperty("margin-top");
+    }
+    if (layer) layer.remove();
+    if (dots) dots.remove();
+    if (list.length) snapEl().style.removeProperty("scroll-snap-type");
+    layer = null;
+    dots = null;
+    list = [];
+  };
+  const mark = () => {
+    if (!dots) return;
+    const at = scrolled() + view() / 2;
+    let on2 = 0;
+    starts.forEach((s, i) => {
+      if (s <= at) on2 = i;
+    });
+    [...dots.children].forEach((d, i) => {
+      d.style.opacity = i === on2 ? "1" : ".32";
+      d.style.height = i === on2 ? "16px" : "6px";
+    });
+  };
+  const layout = () => {
+    frame = 0;
+    if (from || release != null) return;
+    const shown2 = [...rooms].filter((el) => el.isConnected && el.getClientRects().length);
+    if (paused() || !shown2.length || !pagesFit(window.innerWidth, window.innerHeight)) {
+      clear();
+      return;
+    }
+    shown2.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
+    if (!layer || !layer.isConnected || shown2.length !== list.length || shown2.some((el, i) => el !== list[i])) {
+      clear();
+      list = shown2;
+      scroller = scrollerOf(list[0]);
+      if (scroller && getComputedStyle(scroller).position === "static") scroller.style.position = "relative";
+      layer = document.createElement("div");
+      layer.style.cssText = LAYER_CSS;
+      layer.innerHTML = "<i></i>".repeat(list.length + 1);
+      (scroller || document.body).appendChild(layer);
+      dots = document.createElement("div");
+      dots.style.cssText = "position:fixed; z-index:4; right:3px; top:50%; transform:translateY(-50%); display:flex; flex-direction:column; gap:6px; pointer-events:none;";
+      dots.setAttribute("aria-hidden", "true");
+      const color = getComputedStyle(list[0]).getPropertyValue("--primary-text-color").trim() || "#888";
+      dots.innerHTML = "<i></i>".repeat(list.length + 1);
+      for (const d of dots.children) d.style.cssText = `display:block; width:5px; border-radius:3px; background:${color}; transition: height .2s, opacity .2s;`;
+      document.body.appendChild(dots);
+      list.forEach((el) => el.setAttribute("page", ""));
+    }
+    const vh = view();
+    const probe = list[0];
+    const inset = parseFloat(getComputedStyle(probe).scrollMarginTop) || 0;
+    const lead = 12 + inset;
+    const zero = layer.getBoundingClientRect().top;
+    starts = [0];
+    list.forEach((el, i) => {
+      const r = el.getBoundingClientRect();
+      const margin = parseFloat(el.style.marginTop) || 0;
+      const own = r.top - zero - margin;
+      starts.push(nextStart({ prev: starts[i], prevHeight: i ? list[i - 1].offsetHeight : 0, top: own, view: vh, lead, tail: TAIL + bottomInset(el) }));
+      const want = Math.max(0, Math.round(starts[i + 1] + lead - own));
+      if (Math.abs(want - margin) > 1) el.style.marginTop = `${want}px`;
+    });
+    [...layer.children].forEach((m, i) => {
+      const next = starts[i + 1];
+      const height = next != null ? next - starts[i] : Math.max(vh, list[i - 1].offsetHeight + lead + TAIL + bottomInset(list[i - 1]));
+      m.style.cssText = `position:absolute; left:0; width:1px; top:${starts[i]}px; height:${height}px; scroll-snap-align:start; scroll-snap-stop:always;`;
+    });
+    snapEl().style.scrollSnapType = "y mandatory";
+    mark();
+  };
+  const bottomInset = (el) => parseFloat(getComputedStyle(el).scrollMarginBottom) || 0;
+  const queue = () => {
+    if (!frame) frame = requestAnimationFrame(layout);
+  };
+  const sizes = new ResizeObserver(queue);
+  sizes.observe(document.body);
+  const watch = () => rooms.forEach((el) => sizes.observe(el));
+  watch();
+  let from = null;
+  let release = null;
+  const hold = (i) => {
+    if (!layer || release === i) return;
+    if (release != null && layer.children[release]) layer.children[release].style.scrollSnapAlign = "start";
+    release = i;
+    if (i != null) layer.children[i].style.scrollSnapAlign = "none";
+  };
+  let back = 0;
+  const onTouch = (e) => {
+    clearTimeout(back);
+    hold(null);
+    if (!layer || e.touches.length !== 1) {
+      from = null;
+      return;
+    }
+    const y = scrolled();
+    let i = 0;
+    starts.forEach((s, n3) => {
+      if (s <= y + 2) i = n3;
+    });
+    const end = (starts[i + 1] != null ? starts[i + 1] : Infinity) - view();
+    from = { y, i, top: y <= starts[i] + 2, bottom: y >= end - 2 };
+  };
+  const onLift = () => {
+    from = null;
+    clearTimeout(back);
+    back = setTimeout(() => hold(null), 900);
+  };
+  const onScroll = () => {
+    if (from) {
+      const d = scrolled() - from.y;
+      hold(d > 36 && from.bottom || d < -36 && from.top && from.i > 0 ? from.i : null);
+    }
+    mark();
+  };
+  window.addEventListener("touchstart", onTouch, { passive: true, capture: true });
+  window.addEventListener("touchend", onLift, { passive: true, capture: true });
+  window.addEventListener("touchcancel", onLift, { passive: true, capture: true });
+  window.addEventListener("resize", queue);
+  window.addEventListener("scroll", onScroll, { passive: true, capture: true });
+  const timer2 = setInterval(() => {
+    watch();
+    queue();
+  }, 1e3);
+  queue();
+  const me = {
+    queue,
+    stop() {
+      cancelAnimationFrame(frame);
+      clearInterval(timer2);
+      clearTimeout(back);
+      window.removeEventListener("touchstart", onTouch, { capture: true });
+      window.removeEventListener("touchend", onLift, { capture: true });
+      window.removeEventListener("touchcancel", onLift, { capture: true });
+      sizes.disconnect();
+      window.removeEventListener("resize", queue);
+      window.removeEventListener("scroll", onScroll, { capture: true });
+      clear();
+      if (pager === me) pager = null;
+    }
+  };
+  pager = me;
+  return me.stop;
+}
+var PAGE_STYLE = `
+  :host([page]) { display:flex; flex-direction:column; box-sizing:border-box;
+    scroll-margin-top: env(safe-area-inset-top, 0px); scroll-margin-bottom: env(safe-area-inset-bottom, 0px);
+    min-height: calc(100vh - 104px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    min-height: calc(100svh - 104px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); }
+  :host([page]) .card { flex:1; }
+  /* the temperature takes the room that is left, the switches sit low, near the thumb */
+  :host([page]) .graph:not(:empty) { flex:1 1 46px; min-height:46px; max-height:none; }
+  :host([page]) .graph:empty { display:block; flex:1 1 0; }
+  :host([page]) .graph svg { position:absolute; inset:auto 0 0; height:min(100%, 170px); }
+`;
+
 // www/floorplan/home/room-card.js
 function historyPoints(list) {
   return (list || []).map((p) => [Math.round((p.lu || p.last_updated_ts || Date.parse(p.last_updated) / 1e3) * 1e3), Number(p.s ?? p.state)]).filter(([t, v]) => Number.isFinite(t) && Number.isFinite(v));
@@ -6910,7 +7103,7 @@ var STYLE10 = BASE + `
   .err { font-size:.72em; color:#dc2626; }
   .vac.on .dot ha-icon { animation: wiggle 1.6s ease-in-out infinite; }
   @keyframes wiggle { 0%,100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg); } }
-` + ROOM_PIGMENT;
+` + ROOM_PIGMENT + PAGE_STYLE;
 var TOGGLE = ["light", "switch", "fan", "humidifier", "input_boolean", "climate", "media_player", "script", "scene"];
 if (typeof HTMLElement !== "undefined" && !customElements.get("home-room-card")) {
   class HomeRoomCard extends HomeCard {
@@ -6931,11 +7124,13 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-room-card"))
       return [...ids(c.lights), ...ids(c.media), ...ids(c.devices), ...ids(c.climate), c.temperature, c.humidity, c.vacuum].filter(Boolean);
     }
     connectedCallback() {
+      addRoom(this);
       clearInterval(this._histTimer);
       this._histTimer = setInterval(() => this._loadHistory(), 10 * 60 * 1e3);
       if (this._hass && this.shadowRoot.firstChild) this._loadHistory();
     }
     disconnectedCallback() {
+      dropRoom(this);
       clearInterval(this._histTimer);
     }
     render() {
@@ -7233,6 +7428,15 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-dock-card"))
       if (!config || !Array.isArray(config.items) || !config.items.length) throw new Error("Podaj pozycje docka w `items`");
       this._config = config;
       this._render();
+      if (this.isConnected) this._pages();
+    }
+    // `room_pages: true`: on a phone every room is a screen of its own.
+    _pages() {
+      if (this._stopPages) this._stopPages();
+      this._stopPages = this._config && this._config.room_pages ? startPages(() => {
+        const root = huiRoot();
+        return !!(root && root.lovelace && root.lovelace.editMode);
+      }) : null;
     }
     set hass(hass) {
       followLook(this, hass);
@@ -7250,6 +7454,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-dock-card"))
       if (this._onOutside) document.addEventListener("click", this._onOutside);
       this._mark();
       docksOnScreen += 1;
+      this._pages();
       document.documentElement.style.setProperty("--home-dock-space", "84px");
       if (this._config && this._config.hide_header) {
         setHeaderHidden(true);
@@ -7262,6 +7467,8 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-dock-card"))
       window.removeEventListener("popstate", this._onLocation);
       if (this._onOutside) document.removeEventListener("click", this._onOutside);
       clearInterval(this._hideTimer);
+      if (this._stopPages) this._stopPages();
+      this._stopPages = null;
       docksOnScreen = Math.max(0, docksOnScreen - 1);
       setTimeout(() => {
         if (docksOnScreen) return;

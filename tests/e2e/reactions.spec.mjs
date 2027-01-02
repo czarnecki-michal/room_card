@@ -207,6 +207,35 @@ const CHECKS = {
     assert.match(await m.locator('.sn').innerText(), /Oliwki/);
     assert.match(await m.locator('.title').innerText(), /Strawberry/);
   },
+  'phone: one light swipe, one room; a tall room scrolls inside first; a computer keeps its layout': async () => {
+    const pg = await open('home.html?dock=1&pages=1');
+    await pg.waitForTimeout(1500);
+    const cdp = await pg.context().newCDPSession(pg);
+    const swipe = async (dy) => {
+      const y = dy > 0 ? 300 : 560;
+      const send = (type, to) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: 200, y: to }] });
+      await send('touchStart', y);
+      for (let i = 1; i <= 8; i++) { await send('touchMove', y + (dy * i) / 8); await pg.waitForTimeout(25); }
+      await pg.waitForTimeout(100);
+      await send('touchEnd');
+      await pg.waitForTimeout(1500);
+      return pg.evaluate(() => [...document.querySelectorAll('home-room-card')].map((e) => Math.round(e.getBoundingClientRect().top)));
+    };
+    assert.deepEqual((await swipe(-110)).indexOf(12), 0, 'the first room is at the top');
+    assert.deepEqual((await swipe(-110)).indexOf(12), 1, 'the second room');
+    assert.deepEqual((await swipe(-30)).indexOf(12), 1, 'a slip of the finger changes nothing');
+    assert.deepEqual((await swipe(110)).indexOf(12), 0, 'and back');
+    await pg.setViewportSize({ width: 375, height: 600 });
+    await pg.waitForTimeout(1500);
+    const tall = await swipe(-60);
+    assert.ok(tall[0] < 0 && tall[0] > -130 && tall[1] > 300, `still in the tall room: ${tall}`);
+    await swipe(-110);
+    assert.deepEqual((await swipe(-110)).indexOf(12) >= 1, true, 'then the next one');
+    await pg.setViewportSize({ width: 1400, height: 900 });
+    await pg.waitForTimeout(1300);
+    assert.deepEqual(await pg.evaluate(() => [document.documentElement.style.scrollSnapType, document.querySelectorAll('home-room-card[page]').length,
+      [...document.querySelectorAll('home-room-card')].map((e) => e.style.marginTop).join('')]), ['', 0, '']);
+  },
 };
 
 const only = process.argv[2];
