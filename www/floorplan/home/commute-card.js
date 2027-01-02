@@ -4,6 +4,7 @@ import { condition } from './weather-card.js';
 import { DEFAULTS, minutesOf, mergeHours, mm, verdict } from './commute.js';
 import { RADAR_STYLE, startRadar } from './radar.js';
 import { COMMUTE_PIGMENT } from '../pigment.js';
+import { LEAD_COMMUTE, addLead, dropLead } from './pages.js';
 
 const ICON = { go: 'mdi:bike', care: 'mdi:bike', no: 'mdi:bus', unknown: 'mdi:bike' };
 
@@ -40,7 +41,7 @@ const STYLE = BASE + RADAR_STYLE + `
   .ride .r::before { content:''; display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:7px; background:var(--c); }
   @container (max-width: 620px) { .mini { display:none; } }
   @container (min-width: 760px) { .more.map { grid-template-columns:minmax(0,1fr) minmax(0,2fr); } .map .rides { grid-template-columns:minmax(0,1fr); align-content:stretch; } }
-` + COMMUTE_PIGMENT;
+` + COMMUTE_PIGMENT + LEAD_COMMUTE;
 
 if (typeof HTMLElement !== 'undefined' && !customElements.get('home-commute-card')) {
   class HomeCommuteCard extends HomeCard {
@@ -69,12 +70,18 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-commute-card
       return [this._config.entity];
     }
 
+    get fitPause() {
+      return !!(this._config && this._config.compact && this._open && !this.hidden);
+    }
+
     connectedCallback() {
+      addLead(this);
       this._tick = setInterval(() => this._hass && this._config && this.update(), 60000);
       if (this._hass && this.shadowRoot.firstChild) { this._subscribe(); this.update(); }
     }
 
     disconnectedCallback() {
+      dropLead(this);
       clearInterval(this._tick);
       this._unsubscribe();
       this._stopRadar();

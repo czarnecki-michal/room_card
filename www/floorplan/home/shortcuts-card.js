@@ -2,7 +2,7 @@
 import { BASE, TILE, HomeCard, escapeHtml, roomColor, isActive, ids } from './common.js';
 import { paint } from '../paint.js';
 import { pigmentOf, SHORTCUTS_PIGMENT } from '../pigment.js';
-import { roomList, goToRoom } from './pages.js';
+import { roomList, goToRoom, LEAD_SHORTCUTS, addLead, dropLead } from './pages.js';
 
 const STYLE = `${BASE}
   :host([hidden]) { display:none; }
@@ -12,7 +12,7 @@ const STYLE = `${BASE}
   button ha-icon { --mdc-icon-size:21px; color: var(--c); }
   button span { max-width:100%; font-size:.68em; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   button i { position:absolute; top:7px; left:calc(50% + 13px); width:6px; height:6px; border-radius:50%; background: var(--h-accent); }
-` + SHORTCUTS_PIGMENT;
+` + SHORTCUTS_PIGMENT + LEAD_SHORTCUTS;
 
 if (typeof HTMLElement !== 'undefined' && !customElements.get('home-shortcuts-card')) {
   class HomeShortcutsCard extends HomeCard {
@@ -29,6 +29,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-shortcuts-ca
     }
 
     connectedCallback() {
+      addLead(this);
       // Home Assistant puts the room cards in one by one, some after this one.
       this._timer = setInterval(() => this._config && this._hass && this.update(), 1000);
       this._resize = () => this._config && this._hass && this.update();
@@ -36,6 +37,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-shortcuts-ca
     }
 
     disconnectedCallback() {
+      dropLead(this);
       clearInterval(this._timer);
       window.removeEventListener('resize', this._resize);
     }

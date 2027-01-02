@@ -2,6 +2,7 @@
 // Turned on by the dock (`room_pages: true`). The cards stay where the dashboard has them: each room card is
 // made as tall as the screen, pushed to the start of its own screen, and the page's scrolling snaps to it.
 const rooms = new Set();
+const leads = new Set(); // cards of the first screen that can take less room
 let pager = null;
 
 // Where a screen starts: at its card (less the `lead` above it), but not before the previous screen has ended:
@@ -32,6 +33,9 @@ export function goToRoom(el) {
 export function addRoom(el) { rooms.add(el); if (pager) pager.queue(); }
 export function dropRoom(el) { rooms.delete(el); if (pager) pager.queue(); }
 
+export function addLead(el) { leads.add(el); if (pager) pager.queue(); }
+export function dropLead(el) { leads.delete(el); if (pager) pager.queue(); }
+
 const LAYER_CSS = 'position:absolute; left:0; top:0; width:1px; height:0; pointer-events:none; visibility:hidden;';
 export const MAX_FIT = 5;
 // Tiles as large as the screen allows: from the roomiest step to the tightest, until the card is no taller than its screen.
@@ -46,6 +50,21 @@ export function fitRoom(el, view) {
   }
   el._fitted = key;
   el._fittedHeight = el.offsetHeight;
+}
+
+// The first screen: its cards tighten together until the last one ends above the dock (`limit`, from the page's start).
+// Something opened by hand (speakers, the radar) is let to grow past it.
+export const LEAD_FIT = 4;
+export function fitLeads(list, zero, limit) {
+  if (!list.length || list.some((el) => el.fitPause)) return;
+  const end = () => Math.round(Math.max(...list.map((el) => el.getBoundingClientRect().bottom)) - zero);
+  const key = () => `${limit}|${list.length}|${list[0].offsetWidth}|${end()}|${list.map((el) => el.offsetHeight)}`;
+  if (fitLeads.last === key()) return;
+  for (let level = 0; level <= LEAD_FIT; level++) {
+    list.forEach((el) => { if (level) el.setAttribute('fit', level); else el.removeAttribute('fit'); });
+    if (end() <= limit) break;
+  }
+  fitLeads.last = key();
 }
 
 const TAIL = 92; // the dock with its margins
@@ -65,6 +84,8 @@ export function startPages(paused = () => false) {
 
   const clear = () => {
     for (const el of rooms) { el.removeAttribute('page'); el.fit = 0; el._fitted = null; el.style.removeProperty('margin-top'); }
+    leads.forEach((el) => el.removeAttribute('fit'));
+    fitLeads.last = null;
     if (layer) layer.remove();
     if (dots) dots.remove();
     if (list.length) snapEl().style.removeProperty('scroll-snap-type');
@@ -108,6 +129,9 @@ export function startPages(paused = () => false) {
     }
     const vh = view();
     list.forEach((el) => fitRoom(el, vh));
+    const first = list[0].getBoundingClientRect().top;
+    fitLeads([...leads].filter((el) => el.isConnected && el.getClientRects().length && el.getBoundingClientRect().top < first),
+      layer.getBoundingClientRect().top, vh - 84 - bottomInset(list[0]));
     // The notch: the same inset the cards use for their height.
     const probe = list[0];
     const inset = parseFloat(getComputedStyle(probe).scrollMarginTop) || 0;
@@ -136,7 +160,7 @@ export function startPages(paused = () => false) {
   const queue = () => { if (!frame) frame = requestAnimationFrame(layout); };
   const sizes = new ResizeObserver(queue);
   sizes.observe(document.body);
-  const watch = () => rooms.forEach((el) => sizes.observe(el));
+  const watch = () => [...rooms, ...leads].forEach((el) => sizes.observe(el));
   watch();
   // Left alone, snapping goes to the nearest screen, so a light pull would fall back. Once the finger has moved
   // the page a little, the screen it is leaving stops holding it and the next one takes over.
@@ -261,3 +285,31 @@ export const FIT_CLIMATE = `
     :host([compact][fit]) .nm { align-self:stretch; }
   }
 `;
+
+// The cards of the first screen, step by step (see fitLeads): first what nobody misses, the weather's hours last.
+const since = (n, css) => [1, 2, 3, 4].slice(n - 1).map((i) => css.replaceAll('@', `:host([fit="${i}"])`)).join('\n');
+export const LEAD_WEATHER = since(1, `
+  @ .card.today { padding:10px 14px 9px; }
+  @ .card.today .hours { margin-top:4px; padding:5px 0 0; }`) + since(2, `
+  @ .card.today .hour .p { display:none; }`) + since(3, `
+  @ .card.today .temp { font-size:2.1em; }`) + since(4, `
+  @ .card.today .hours { display:none; }`);
+export const LEAD_SHORTCUTS = since(2, `
+  @ button { height:46px; gap:1px; border-radius:15px; }
+  @ button ha-icon { --mdc-icon-size:18px; }`);
+export const LEAD_COMMUTE = since(1, `
+  @ .box:not(.open) .say b, @ .box:not(.open) .say span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  @ .box:not(.open) .say b { font-size:.88em; }
+  @ .box:not(.open) .say span { font-size:.78em; }
+  @ .box:not(.open) .top { padding-top:5px; padding-bottom:5px; }`);
+export const LEAD_MEDIA = since(1, `
+  @ .title { -webkit-line-clamp:1; font-size:1.1em; }
+  @ .progress { margin-top:6px; }`) + since(2, `
+  @ .hero { padding-top:8px; padding-bottom:0; }
+  @ .browse { padding-bottom:8px; }
+  @ .tabbar { margin-bottom:2px; }
+  @ .meta { min-height:0; gap:1px; }`) + since(3, `
+  @ .art { width:54px; height:54px; }
+  @ .controls .play { height:40px; }
+  @ .controls { margin-top:-2px; }
+  @ .pane { min-height:0; }`);

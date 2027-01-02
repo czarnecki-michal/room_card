@@ -5,6 +5,7 @@ import { live, actual, expect } from './live.js';
 import { on, paint, holdRange } from './paint.js';
 import { followLook } from './look.js';
 import { MEDIA_PIGMENT } from './pigment.js';
+import { LEAD_MEDIA, addLead, dropLead } from './home/pages.js';
 import './press.js';
 import { escapeHtml } from './plan-render.js';
 import { safeImageUrl } from './image-url.js';
@@ -564,7 +565,7 @@ const STYLE = `
   }
 
   @media (prefers-reduced-motion: reduce) { * { animation:none !important; transition:none !important; } }
-` + MEDIA_PIGMENT;
+` + MEDIA_PIGMENT + LEAD_MEDIA;
 
 const css = (v) => String(v).replace(/["\\]/g, '\\$&');
 // For element.style.cssText …
@@ -630,12 +631,19 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('media-hub-card'))
       return { columns: 12, min_columns: 6, rows: 'auto' };
     }
 
+    // The list of speakers or search results, opened by hand.
+    get fitPause() {
+      return this.hasAttribute('data-speakers') || !!this.shadowRoot.querySelector('.search');
+    }
+
     connectedCallback() {
+      addLead(this);
       clearInterval(this._timer);
       this._timer = setInterval(() => this._tick(), 1000);
     }
 
     disconnectedCallback() {
+      dropLead(this);
       clearInterval(this._timer);
     }
 
