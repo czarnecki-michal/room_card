@@ -3,7 +3,7 @@
 import { BASE, TILE, HomeCard, escapeHtml, plural, roomColor } from './common.js';
 import { paint } from '../paint.js';
 import { pigmentOf, SHOPPING_PIGMENT } from '../pigment.js';
-import { SHELVES, PRODUCTS, SHEET, SHEET_COLS, shelfOf, norm, recognise, parseItem, formatItem, parseInput, suggest, recent } from './products.js';
+import { SHELVES, PRODUCTS, SHEET, SHEET_COLS, RECENT_ICON, shelfOf, norm, recognise, parseItem, formatItem, parseInput, suggest, recent } from './products.js';
 
 const STORE = 'home_shopping';
 const DONE = 'completed';
@@ -40,36 +40,65 @@ export function settle(server, pending) {
 
 const STYLE = `${BASE}
   input, button { font-family:inherit; }
-  .top { display:flex; align-items:flex-end; justify-content:space-between; gap:12px; padding:4px 6px 14px; }
-  h1 { margin:0; font-size:1.9em; line-height:1.05; letter-spacing:-.03em; font-weight:700; }
-  .top small { display:block; margin-top:5px; font-size:.82em; color: var(--h-muted); }
-  .ring { flex:none; width:52px; height:52px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:.76em; font-weight:700;
-    background: radial-gradient(closest-side, var(--ring-in, var(--card-background-color, #fff)) 79%, transparent 80%), conic-gradient(var(--h-accent) calc(var(--p) * 1%), rgba(127,127,127,.22) 0); }
-  .shop { ${TILE} padding:12px 0 14px; }
-  .find { position:relative; margin:0 12px; display:flex; align-items:center; gap:10px; height:52px; padding:0 8px 0 16px; border-radius:18px; background: var(--home-tile, rgba(127,127,127,.1)); }
+  .wrap { container: shopping / inline-size; }
+  .wrap[data-view="shop"] .listpage, .wrap[data-view="list"] .shop { display:none; }
+  /* the shop: as tall as the screen, the shelves and the goods scroll on their own */
+  .shop { display:flex; flex-direction:column; gap:10px; min-height:420px; height: calc(100vh - 104px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    height: calc(100svh - 104px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); }
+  .bar { flex:none; display:flex; gap:8px; }
+  .find { ${TILE} flex:1; min-width:0; display:flex; align-items:center; gap:10px; height:54px; box-sizing:border-box; padding:0 8px 0 16px; border-radius:18px; }
   .find:focus-within { box-shadow:inset 0 0 0 2px var(--h-accent); }
-  .find input { flex:1; min-width:0; height:100%; border:0; outline:0; background:none; color:inherit; font-size:max(16px, 1em); font-weight:500; }
+  .find input { flex:1; min-width:0; height:100%; border:0; outline:0; background:none; color:inherit; font-size:max(16px, 1em); font-weight:500; text-overflow:ellipsis; }
   .find input::placeholder { color: var(--h-muted); opacity:1; font-weight:400; }
   .find input::-webkit-search-cancel-button { display:none; }
   .find button { height:38px; border-radius:12px; padding:0 14px; font-size:.84em; font-weight:700; background: var(--h-accent); color: var(--h-on-accent); }
-  .row { display:flex; overflow-x:auto; scrollbar-width:none; overscroll-behavior-x:contain; }
-  .row::-webkit-scrollbar { display:none; }
-  .tabs { gap:6px; padding:12px 12px 10px; }
-  .tabs button { flex:none; height:36px; display:flex; align-items:center; gap:6px; padding:0 13px 0 8px; border-radius:12px; font-size:.8em; font-weight:600; white-space:nowrap; color: var(--h-muted); }
-  .tabs button:first-child { padding-left:13px; }
-  .tabs button[aria-pressed="true"] { background: var(--tint); color:#101715; }
-  .tabs .pic { --s:22px; }
-  .goods { gap:8px; padding:0 12px; }
-  .good { position:relative; flex:none; width:88px; height:104px; border-radius:18px; display:flex; flex-direction:column; align-items:center; gap:5px; padding:12px 6px 6px; box-sizing:border-box; background: var(--home-tile, rgba(127,127,127,.1)); transition: background-color .15s, transform .12s; }
-  .good:active { transform:scale(.95); }
-  .good .pic { --s:46px; }
-  .good b { max-width:100%; font-size:.72em; line-height:1.15; font-weight:600; text-align:center; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; }
-  .good .n { position:absolute; top:6px; right:6px; min-width:20px; height:20px; box-sizing:border-box; padding:0 5px; border-radius:10px; font-size:.68em; line-height:20px; font-weight:700; text-align:center; }
-  .good .n { color: var(--h-muted); background: rgba(127,127,127,.18); }
+  .tolist { flex:none; display:flex; align-items:center; gap:8px; height:54px; padding:0 8px 0 14px; border-radius:18px; font-size:.9em; font-weight:700; background: var(--h-accent); color: var(--h-on-accent); transition: transform .12s; }
+  .tolist:active { transform:scale(.96); }
+  .tolist ha-icon { --mdc-icon-size:21px; }
+  .tolist span { min-width:30px; height:38px; box-sizing:border-box; padding:0 8px; border-radius:12px; line-height:38px; text-align:center; background: rgba(0,0,0,.16); }
+  .body { flex:1; min-height:0; display:flex; gap:10px; }
+  .rail, .goods { overflow-y:auto; overscroll-behavior:contain; scrollbar-width:none; }
+  .rail::-webkit-scrollbar, .goods::-webkit-scrollbar { display:none; }
+  .rail { ${TILE} flex:none; width:84px; box-sizing:border-box; display:flex; flex-direction:column; gap:2px; padding:6px; border-radius:22px; }
+  .rail button { position:relative; flex:none; min-height:66px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; padding:6px 2px; border-radius:16px; font-size:.64em; line-height:1.1; font-weight:600; text-align:center; color: var(--h-muted); }
+  .rail button > span:not(.pic) { max-width:100%; overflow-wrap:anywhere; }
+  .rail .pic { --s:32px; }
+  .rail button[aria-pressed="true"] { background: var(--tint); color:#101715; }
+  .rail i { position:absolute; top:4px; right:8px; min-width:18px; height:18px; box-sizing:border-box; padding:0 4px; border-radius:9px; font-style:normal; font-size:1em; line-height:18px; font-weight:700; background: var(--h-accent); color: var(--h-on-accent); }
+  .side { ${TILE} flex:1; min-width:0; box-sizing:border-box; display:flex; flex-direction:column; border-radius:22px; overflow:hidden; }
+  .side h2 { flex:none; display:flex; align-items:baseline; justify-content:space-between; gap:8px; margin:0; padding:14px 16px 10px; font-size:1.1em; font-weight:650; letter-spacing:-.015em; }
+  .side h2 span { flex:none; font-size:.68em; font-weight:500; letter-spacing:0; color: var(--h-muted); }
+  .goods { flex:1; min-height:0; display:grid; grid-template-columns:repeat(auto-fill, minmax(78px, 1fr)); grid-auto-rows:max-content; gap:8px; padding:0 10px 12px; }
+  .good { position:relative; height:112px; border-radius:18px; background: var(--home-tile, rgba(127,127,127,.1)); transition: background-color .15s, transform .12s; }
+  .good:has(.add:active) { transform:scale(.95); }
+  .good .add { width:100%; height:100%; box-sizing:border-box; display:flex; flex-direction:column; align-items:center; gap:5px; padding:14px 5px 6px; border-radius:18px; }
+  .good .pic { --s:48px; }
+  .good b { max-width:100%; font-size:.72em; line-height:1.15; font-weight:600; text-align:center; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:break-word; hyphens:auto; }
+  .good .n { position:absolute; top:5px; right:5px; min-width:22px; height:22px; box-sizing:border-box; padding:0 5px; border-radius:11px; font-size:.7em; line-height:22px; font-weight:700; text-align:center; color: var(--h-muted); background: rgba(127,127,127,.18); }
   .good.in { background: var(--tint); color:#101715; }
   .good.in .n { background:#101715; color:#fff; }
   .good.first { box-shadow:inset 0 0 0 2px var(--h-accent); }
-  .pic { flex:none; display:block; width:var(--s); height:var(--s); font-size:calc(var(--s) * .8); line-height:var(--s); text-align:center; background-repeat:no-repeat; background-size:calc(var(--s) * ${SHEET_COLS}) auto; }
+  .good .sub { position:absolute; top:0; left:0; width:38px; height:38px; display:flex; align-items:flex-start; justify-content:flex-start; padding:5px; }
+  .good .sub ha-icon { --mdc-icon-size:14px; width:22px; height:22px; align-items:center; justify-content:center; border-radius:11px; background: rgba(16,23,21,.14); }
+  /* the list: a page of its own */
+  .top { display:flex; align-items:center; gap:12px; padding:2px 4px 0; }
+  .top > div:not(.ring) { flex:1; min-width:0; }
+  .back { flex:none; width:46px; height:46px; border-radius:16px; display:flex; align-items:center; justify-content:center; background: var(--ha-card-background, var(--card-background-color, rgba(127,127,127,.12))); }
+  h1 { margin:0; font-size:1.6em; line-height:1.05; letter-spacing:-.03em; font-weight:700; }
+  .top small { display:block; margin-top:4px; font-size:.82em; color: var(--h-muted); }
+  .ring { flex:none; width:52px; height:52px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:.76em; font-weight:700;
+    background: radial-gradient(closest-side, var(--ring-in, var(--card-background-color, #fff)) 79%, transparent 80%), conic-gradient(var(--h-accent) calc(var(--p) * 1%), rgba(127,127,127,.22) 0); }
+  .more { display:flex; align-items:center; justify-content:center; gap:8px; width:100%; height:52px; margin-top:0; border-radius:18px; font-size:.9em; font-weight:600; background: var(--home-tile, rgba(127,127,127,.12)); }
+  /* a wide screen shows both */
+  @container shopping (min-width: 860px) {
+    .both { display:grid; grid-template-columns:minmax(0,1fr) 400px; gap:22px; align-items:start; }
+    .both > .shop.shop { display:flex; } .both > .listpage.listpage { display:block; }
+    .tolist, .back, .more { display:none !important; }
+    .rail { width:104px; } .rail button { font-size:.7em; }
+    .goods { grid-template-columns:repeat(auto-fill, minmax(96px, 1fr)); }
+  }
+  .pic { flex:none; display:block; width:var(--s); height:var(--s); font-size:calc(var(--s) * .8); line-height:var(--s); text-align:center; background-repeat:no-repeat; background-size:calc(var(--s) * ${SHEET_COLS}) auto; position:relative; }
+  .pic .corner { width:54%; height:54%; font-size:.54em; line-height:1.3; background-size:${SHEET_COLS * 100}% auto; position:absolute; right:-10%; bottom:-6%; filter: drop-shadow(0 1px 1px rgba(0,0,0,.35)); }
   .list { columns:310px; column-gap:14px; margin-top:14px; }
   .group { ${TILE} break-inside:avoid; margin:0 0 14px; padding:14px 8px 8px; overflow:hidden; }
   .group h2 { display:flex; align-items:center; justify-content:space-between; margin:0; padding:0 8px 8px; font-size:.86em; font-weight:600; color: color-mix(in srgb, var(--c, currentColor) 45%, var(--h-text)); }
@@ -118,9 +147,12 @@ function loadSheet() {
 }
 const rows = Math.ceil(SHEET.length / SHEET_COLS);
 function picture(icon) {
-  const i = SHEET.indexOf(icon);
-  if (!sheet || i < 0) return `<span class="pic" aria-hidden="true">${icon}</span>`;
-  return `<span class="pic" aria-hidden="true" style="background-image:url('${escapeHtml(sheet)}');background-position:${((i % SHEET_COLS) / (SHEET_COLS - 1)) * 100}% ${rows > 1 ? (Math.floor(i / SHEET_COLS) / (rows - 1)) * 100 : 0}%"></span>`;
+  const [main, extra] = icon.split('+');
+  const i = SHEET.indexOf(main);
+  // The corner picture measures itself by the big one.
+  const corner = extra ? picture(extra).replace('class="pic"', 'class="pic corner"') : '';
+  if (!sheet || i < 0) return `<span class="pic" aria-hidden="true">${main}${corner}</span>`;
+  return `<span class="pic" aria-hidden="true" style="background-image:url('${escapeHtml(sheet)}');background-position:${((i % SHEET_COLS) / (SHEET_COLS - 1)) * 100}% ${rows > 1 ? (Math.floor(i / SHEET_COLS) / (rows - 1)) * 100 : 0}%">${corner}</span>`;
 }
 
 if (typeof HTMLElement !== 'undefined' && !customElements.get('home-shopping-card')) {
@@ -136,6 +168,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-shopping-car
       this._memory = { items: {}, shelves: {} };
       this._tab = 'recent';
       this._text = '';
+      this._view = 'shop';
       this._queue = Promise.resolve();
       this._flushNow = () => { if (document.hidden) this._flushAll(); };
     }
@@ -156,13 +189,25 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-shopping-car
       return [this._config.entity];
     }
 
+    // „zakupki#lista” opens the list at once (the alert about the shopping leads there); the plain address the shop.
+    _follow() {
+      const view = location.hash === '#lista' ? 'list' : 'shop';
+      if (view !== this._view) { this._view = view; if (this._config && this._hass) this.update(); }
+    }
+
     connectedCallback() {
+      this._onWay ||= () => this._follow();
+      window.addEventListener('location-changed', this._onWay);
+      window.addEventListener('popstate', this._onWay);
+      this._follow();
       waitingForSheet.add(this);
       document.addEventListener('visibilitychange', this._flushNow);
       if (this._hass && this._config) this._subscribe();
     }
 
     disconnectedCallback() {
+      window.removeEventListener('location-changed', this._onWay);
+      window.removeEventListener('popstate', this._onWay);
       waitingForSheet.delete(this);
       document.removeEventListener('visibilitychange', this._flushNow);
       this._flushAll();
@@ -348,8 +393,9 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-shopping-car
         const p = recognise(n);
         const qty = on.get(norm(n));
         const [, tint] = pigmentOf(shelfOf(shelf).color);
-        return `<button class="good ${qty ? 'in' : ''} ${typed && !i ? 'first' : ''}" data-add="${i}" style="--tint:${tint}" aria-label="${escapeHtml(qty ? `${n}, na liście: ${qty}. Dodaj jeszcze` : `Dodaj: ${n}`)}">
-          ${picture(p ? p.icon : shelfOf(shelf).icon)}<b>${escapeHtml(n)}</b><span class="n">${qty ? (qty > 1 ? `×${qty}` : '✓') : '+'}</span></button>`;
+        const label = escapeHtml(n);
+        return `<div class="good ${qty ? 'in' : ''} ${typed && !i ? 'first' : ''}" style="--tint:${tint}"><button class="add" data-add="${i}" aria-label="${qty ? `${label}, na liście: ${qty}. Dodaj jeszcze` : `Dodaj: ${label}`}">
+          ${picture(p ? p.icon : shelfOf(shelf).icon)}<b lang="pl">${label}</b><span class="n">${qty ? (qty > 1 ? qty : '✓') : '+'}</span></button>${qty ? `<button class="sub" data-sub="${i}" aria-label="${qty > 1 ? 'Mniej' : 'Zdejmij z listy'}: ${label}"><ha-icon icon="mdi:minus"></ha-icon></button>` : ''}</div>`;
       }).join('');
     }
 
@@ -383,25 +429,33 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-shopping-car
       const items = this._items();
       const todo = items.filter((i) => i.status !== DONE);
       const done = items.filter((i) => i.status === DONE);
-      const tabs = [{ id: 'recent', name: 'Ostatnie', color: 'grey' }, ...SHELVES.filter((s) => s.id !== 'inne')];
+      const tabs = [{ id: 'recent', name: 'Ostatnie', short: 'Ostatnie', color: 'grey', icon: RECENT_ICON }, ...SHELVES.filter((s) => s.id !== 'inne')];
+      const tab = tabs.find((t) => t.id === this._tab) || tabs[0];
       const groups = SHELVES.map((s) => ({ s, list: todo.filter((i) => i.shelf === s.id) })).filter((g) => g.list.length);
-      const many = (n) => `${n} ${plural(n, 'rzecz', 'rzeczy', 'rzeczy')}`;
+      const many = (n) => `${n} ${plural(n, 'produkt', 'produkty', 'produktów')}`;
       const sub = this._error || (!this._loaded ? 'Wczytuję…' : todo.length ? `${many(todo.length)} do kupienia` : done.length ? 'Wszystko w koszyku' : 'Lista jest pusta');
       const typed = this._text.trim();
       const goods = this._goods(items);
-      paint(this.shadowRoot, `<style>${STYLE}</style>
-        <div class="top"><div><h1>${escapeHtml(this._config.name || 'Zakupy')}</h1><small role="status">${escapeHtml(sub)}</small></div>${
-          items.length ? `<div class="ring" style="--p:${Math.round((done.length / items.length) * 100)}" aria-label="W koszyku ${done.length} z ${items.length}">${done.length}/${items.length}</div>` : ''}</div>
-        <div class="shop">
-          <form class="find"><ha-icon icon="mdi:magnify"></ha-icon><input type="search" placeholder="Dodaj, np. 2 mleka, chleb" aria-label="Dodaj do listy" autocomplete="off" autocorrect="off" enterkeyhint="done"><button type="submit" ${typed ? '' : 'hidden'}>Dodaj</button></form>
-          <div class="row tabs" ${typed ? 'hidden style="display:none"' : ''}>${tabs.map((s) => `<button data-tab="${s.id}" aria-pressed="${this._tab === s.id}" style="--tint:${pigmentOf(s.color)[1]}">${s.icon ? picture(s.icon) : ''}${escapeHtml(s.name)}</button>`).join('')}</div>
-          <div class="row goods" ${typed ? 'style="padding-top:12px"' : ''}>${goods}</div>
-        </div>
-        <div class="list">${groups.map(({ s, list }) => {
-          const [deep, tint] = pigmentOf(s.color);
-          return `<section class="group" style="--deep:${deep};--tint:${tint};--c:${roomColor(s.color)}"><h2>${escapeHtml(s.name)}<span>${list.length}</span></h2>${list.map((i) => this._item(i)).join('')}</section>`;
-        }).join('')}${done.length ? `<section class="group basket"><h2>W koszyku<button data-clear class="${this._sure ? 'sure' : ''}">${this._sure ? 'Na pewno wyczyścić?' : 'Wyczyść'}</button></h2>${done.map((i) => this._item(i)).join('')}</section>` : ''}</div>
-        ${this._loaded && !items.length ? `<div class="empty">${picture('🛒')}<b>Nic nie trzeba kupować</b><small>Dotknij produktu na półce albo wpisz własny.</small></div>` : '<div hidden></div>'}
+      paint(this.shadowRoot, `<style>${STYLE}</style><div class="wrap" data-view="${this._view}"><div class="both">
+        <section class="shop">
+          <div class="bar"><form class="find"><ha-icon icon="mdi:magnify"></ha-icon><input type="search" placeholder="Szukaj lub wpisz" aria-label="Dodaj do listy, np. 2 mleka, chleb" autocomplete="off" autocorrect="off" enterkeyhint="done"><button type="submit" ${typed ? '' : 'hidden style="display:none"'}>Dodaj</button></form>
+            <button class="tolist" data-view="list" aria-label="Lista: ${many(todo.length)}"><ha-icon icon="mdi:format-list-checks"></ha-icon>Lista<span>${todo.length}</span></button></div>
+          <div class="body"><nav class="rail" aria-label="Działy" ${typed ? 'style="display:none"' : ''}>${tabs.map((s) => {
+            const n = s.id === 'recent' ? 0 : todo.filter((i) => i.shelf === s.id).length;
+            return `<button data-tab="${s.id}" aria-pressed="${tab === s}" style="--tint:${pigmentOf(s.color)[1]}">${picture(s.icon)}<span>${escapeHtml(s.short)}</span>${n ? `<i aria-label="na liście: ${n}">${n}</i>` : ''}</button>`;
+          }).join('')}</nav>
+            <div class="side"><h2>${typed ? 'Wyniki' : escapeHtml(tab.name)}<span>${many(this._shown.length)}</span></h2><div class="goods">${goods}</div></div></div>
+        </section>
+        <section class="listpage">
+          <div class="top"><button class="back" data-view="shop" aria-label="Wróć do sklepu"><ha-icon icon="mdi:arrow-left"></ha-icon></button><div><h1>${escapeHtml(this._config.name || 'Lista zakupów')}</h1><small role="status">${escapeHtml(sub)}</small></div>${
+            items.length ? `<div class="ring" style="--p:${Math.round((done.length / items.length) * 100)}" aria-label="W koszyku ${done.length} z ${items.length}">${done.length}/${items.length}</div>` : ''}</div>
+          <div class="list">${groups.map(({ s, list }) => {
+            const [deep, tint] = pigmentOf(s.color);
+            return `<section class="group" style="--deep:${deep};--tint:${tint};--c:${roomColor(s.color)}"><h2>${escapeHtml(s.name)}<span>${list.length}</span></h2>${list.map((i) => this._item(i)).join('')}</section>`;
+          }).join('')}${done.length ? `<section class="group basket"><h2>W koszyku<button data-clear class="${this._sure ? 'sure' : ''}">${this._sure ? 'Na pewno wyczyścić?' : 'Wyczyść'}</button></h2>${done.map((i) => this._item(i)).join('')}</section>` : ''}</div>
+          ${this._loaded && !items.length ? `<div class="empty">${picture('🛒')}<b>Nic nie trzeba kupować</b><small>Wróć do sklepu i dotknij produktu.</small></div>` : '<div hidden></div>'}
+          <button class="more" data-view="shop"><ha-icon icon="mdi:plus"></ha-icon>Dodaj produkty</button>
+        </section></div></div>
         ${this._toast ? `<div class="toast" role="status"><span>${escapeHtml(this._toast.text)}</span>${this._toast.undo ? '<button data-undo>Cofnij</button>' : ''}</div>` : ''}`);
     }
 
@@ -427,7 +481,7 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-shopping-car
         if (!e.target.closest('.find')) return;
         this._text = e.target.value;
         this.update();
-        root.querySelector('.goods').scrollLeft = 0;
+        root.querySelector('.goods').scrollTop = 0;
       });
       root.addEventListener('submit', (e) => { e.preventDefault(); this._submit(); });
       root.addEventListener('keydown', (e) => {
@@ -444,10 +498,20 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-shopping-car
           const typed = this._text.trim();
           this.add(name, typed ? parseItem(typed).qty : 1);
           if (typed) { root.querySelector('.find input').value = ''; this._text = ''; }
+        } else if (d.sub) {
+          const key = norm(this._shown[Number(d.sub)]);
+          const i = this._items().find((x) => x.key === key && x.status !== DONE);
+          if (i && i.qty > 1) this._change(i.uid, { summary: formatItem(i.name, i.qty - 1) });
+          else if (i) this._change(i.uid, {}, { removed: true });
+        } else if (d.view) {
+          this._view = d.view;
+          this.update();
+          this.scrollIntoView({ block: 'start' });
+          window.scrollTo({ top: 0 });
         } else if (d.tab) {
           this._tab = d.tab;
           this._order = null;
-          root.querySelector('.goods').scrollLeft = 0;
+          root.querySelector('.goods').scrollTop = 0;
         } else if (d.tick) {
           const i = find(d.tick);
           if (i) this._change(i.uid, { status: i.status === DONE ? OPEN : DONE });

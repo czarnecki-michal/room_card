@@ -198,7 +198,7 @@ export const SHORTCUTS_PIGMENT = `
 
 export const SHOPPING_PIGMENT = `
   ${P} { --ring-in:#0d1211; }
-  ${P} .shop, ${P} .group, ${P} .empty { border:0; box-shadow:none; -webkit-backdrop-filter:none; backdrop-filter:none; }
+  ${P} .find, ${P} .rail, ${P} .side, ${P} .group, ${P} .empty { border:0; box-shadow:none; -webkit-backdrop-filter:none; backdrop-filter:none; }
   ${P} .group { background: var(--deep); color:#fff; --plate: rgba(255,255,255,.1); }
   ${P} .group h2 { color: var(--tint); font-weight:500; }
   ${P} .basket { background: var(--card-background-color); color: var(--h-text); }
