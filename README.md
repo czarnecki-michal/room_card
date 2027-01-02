@@ -205,7 +205,7 @@ półprzezroczyste kafelki i jeden akcent (kolor motywu) dla tego, co działa.
 | `custom:home-commute-card` | czy jechać rowerem do pracy: werdykt z prognozy godzinowej dla obu przejazdów, pogoda w tych godzinach oraz mapa z radarem i prognozą opadów (przykład niżej) |
 | `custom:home-alerts-card` | pasek „co wymaga uwagi”: chip dla każdego alertu, którego warunek jest spełniony; gdy żaden nie jest, karta znika (przykład niżej) |
 | `custom:home-shortcuts-card` | małe przyciski do pokoi na pierwszy ekran telefonu: same znajdują karty pokoi z widoku i przewijają do wybranej; kropka = świeci się światło. Na komputerze ukryte (`always: true` zostawia) |
-| `custom:home-shopping-card` | lista zakupów jak mały sklep (`entity: todo.*`): półki z obrazkami, ostatnio kupowane, podpowiedzi w trakcie pisania („2 mleka, chleb”), lista podzielona na działy, koszyk. Ilość jest częścią nazwy („Mleko ×2”), więc lista działa też w aplikacji i w Assist. Historia zapisuje się na koncie użytkownika HA |
+| `custom:home-shopping-card` | lista zakupów jak mały sklep (`entity: todo.*`): działy po lewej, po prawej produkty z obrazkami (prawie 500), ostatnio kupowane, podpowiedzi w trakcie pisania („2 mleka, chleb”). Lista, podzielona na działy, z koszykiem, to osobna strona pod przyciskiem „Lista” (adres widoku z `#lista` otwiera ją od razu); na szerokim ekranie widać oba naraz. Ilość jest częścią nazwy („Mleko ×2”), więc lista działa też w aplikacji i w Assist. Historia zapisuje się na koncie użytkownika HA |
 | `custom:home-tabs-card` | przełącznik na górze i wybrana karta pod nim, np. jeden pilot dla kilku TV: `tabs` z `name`, `icon`, `card` |
 
 Rowerem do pracy (`home-commute-card`):

@@ -395,23 +395,29 @@ const CHECKS = {
     await input.press('Enter');
     await input.fill('2 czekolady, śrubki M4');
     await input.press('Enter');
-    assert.equal(await group('Warzywa i owoce').locator('.item', { hasText: 'Ogórki' }).count(), 1);
+    assert.equal(await group('Warzywa').locator('.item', { hasText: 'Ogórki' }).count(), 1);
+    assert.equal(await shop.locator('.listpage').isVisible(), false, 'the list is a page of its own');
     await pg.waitForTimeout(1300);
     for (const s of ['Ogórki|open', 'Czekolada ×2|open', 'Śrubki M4|open']) assert.ok((await list()).includes(s), `${s}: ${await list()}`);
     // Three quick taps on a picture are one item.
     await shop.locator('[data-tab="napoje"]').tap();
-    const juice = shop.locator('.good', { hasText: 'Sok' });
-    for (let i = 0; i < 3; i++) await juice.tap();
-    assert.equal(await juice.locator('.n').innerText(), '×3');
+    const juice = shop.locator('.good', { hasText: 'Sok jabłkowy' });
+    for (let i = 0; i < 4; i++) await juice.locator('.add').tap();
+    await juice.locator('.sub').tap();
+    assert.equal(await juice.locator('.n').innerText(), '3');
     await pg.waitForTimeout(1000);
-    assert.equal((await list()).filter((s) => s.startsWith('Sok')).join(), 'Sok ×3|open');
+    assert.equal((await list()).filter((s) => s.startsWith('Sok')).join(), 'Sok jabłkowy ×3|open');
     // One more while the item is still on its way is not lost.
-    const wine = shop.locator('.good', { hasText: 'Wino' });
-    await wine.tap();
+    const wine = shop.locator('.good', { hasText: 'Kompot' });
+    await wine.locator('.add').tap();
     await pg.waitForTimeout(620);
-    await wine.tap();
+    await wine.locator('.add').tap();
     await pg.waitForTimeout(1500);
-    assert.equal((await list()).filter((s) => s.startsWith('Wino')).join(), 'Wino ×2|open');
+    assert.equal((await list()).filter((s) => s.startsWith('Kompot')).join(), 'Kompot ×2|open');
+    const left = (await list()).filter((s) => s.endsWith('open')).length;
+    assert.equal(await shop.locator('.tolist span').innerText(), String(left));
+    await shop.locator('.tolist').tap();
+    assert.equal(await shop.locator('.shop').isVisible(), false);
     // Into the basket and back at once: the last tap counts.
     await row('Chleb').locator('.tick').tap();
     assert.equal(await group('W koszyku').locator('.item', { hasText: 'Chleb' }).count(), 1);
@@ -432,7 +438,7 @@ const CHECKS = {
     await pg.waitForTimeout(1000);
     const saved = await pg.evaluate(() => window.__userData.home_shopping);
     assert.equal(saved.shelves['zawiasy do szafki'], 'chemia');
-    assert.ok(saved.items.sok.n >= 1);
+    assert.ok(saved.items['sok jablkowy'].n >= 1);
     // The basket is emptied on the second tap only.
     await shop.locator('[data-clear]').tap();
     assert.ok((await list()).some((s) => s.endsWith('done')));
@@ -446,6 +452,15 @@ const CHECKS = {
     assert.match(await shop.locator('.toast').innerText(), /Nie udało się/);
     assert.equal(await group('Nabiał').locator('.item', { hasText: 'Jajka' }).count(), 1);
     assert.ok(await pg.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await shop.locator('.back').tap();
+    assert.ok(await shop.locator('.rail').isVisible());
+    const fits = await shop.evaluate((e) => e.shadowRoot.querySelector('.shop').getBoundingClientRect().bottom - document.querySelector('home-dock-card').shadowRoot.querySelector('nav').getBoundingClientRect().top);
+    assert.ok(fits <= 0, `${fits} px under the dock`);
+    // The address with #lista leads to the list; a wide screen shows both.
+    await pg.evaluate(() => { location.hash = '#lista'; });
+    assert.ok(await shop.locator('.listpage').isVisible());
+    const wide = await open('home.html?shop=1', { wide: true });
+    assert.ok(await wide.locator('home-shopping-card .rail').isVisible() && await wide.locator('home-shopping-card .listpage').isVisible());
   },
   'room camera: nothing is loaded before the tap, and it stops by itself off the screen': async () => {
     const pg = await open('home.html');

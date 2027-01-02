@@ -6,7 +6,7 @@ import { merged, settle } from '../../www/floorplan/home/shopping-card.js';
 import { PIGMENTS } from '../../www/floorplan/pigment.js';
 
 test('products land on the right shelf', () => {
-  const where = { 'serek wiejski': 'nabial', 'ser': 'nabial', 'serwetki': 'chemia', 'mleka': 'nabial', 'masło orzechowe': 'spizarnia', 'sok pomarańczowy': 'napoje', 'sok jabłkowy': 'napoje',
+  const where = { 'serek wiejski': 'nabial', 'ser': 'nabial', 'serwetki': 'chemia', 'mleka': 'nabial', 'masło orzechowe': 'spizarnia', 'sok pomarańczowy': 'napoje', 'kiwi': 'owoce', 'karma dla kota': 'zwierzaki', 'mokra karma dla psa': 'zwierzaki', 'wódka': 'alkohol', 'woda': 'napoje', 'przyprawa do grilla': 'sosy', 'płyn do płukania ust': 'higiena', 'sok jabłkowy': 'napoje',
     'papier do pieczenia': 'chemia', 'pomidory w puszce': 'spizarnia', 'pomidory malinowe': 'warzywa', '10 dag szynki': 'mieso', 'kapsułki do zmywarki': 'chemia', 'cukierki': 'slodycze', 'cukier': 'spizarnia',
     'Żel pod prysznic': 'higiena', 'chusteczki nawilżane': 'dziecko', 'mrożone truskawki': 'mrozonki', 'czerwona papryka': 'warzywa', 'woda gazowana': 'napoje', 'lody waniliowe': 'mrozonki' };
   for (const [text, shelf] of Object.entries(where)) assert.equal((recognise(text) || {}).shelf, shelf, text);
@@ -23,6 +23,12 @@ test('how many', () => {
   assert.deepEqual(parseItem('Woda 1,5 l'), { name: 'Woda 1,5 l', qty: 1 });
   assert.deepEqual(parseInput('2 mleka, woda 1,5 l; chleb,2 ryby'), [{ name: 'Mleko', qty: 2 }, { name: 'Woda 1,5 l', qty: 1 }, { name: 'Chleb', qty: 1 }, { name: 'Ryby', qty: 2 }]);
   for (const q of [1, 2, 15]) assert.deepEqual(parseItem(formatItem('Ser żółty', q)), { name: 'Ser żółty', qty: q });
+});
+
+test('a big shop, with a picture of its own for nearly every product', () => {
+  assert.ok(PRODUCTS.length > 450);
+  assert.ok(new Set(PRODUCTS.map((p) => p.icon)).size > PRODUCTS.length * 0.95);
+  for (const p of PRODUCTS) for (const part of p.icon.split('+')) assert.ok(SHEET.includes(part));
 });
 
 test('suggestions: what this home buys comes first', () => {

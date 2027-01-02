@@ -406,7 +406,7 @@ var init_registry = __esm({
 var CARD_VERSION;
 var init_version = __esm({
   "www/floorplan/version.js"() {
-    CARD_VERSION = "0.46.3";
+    CARD_VERSION = "0.47.0";
   }
 });
 
@@ -4171,7 +4171,7 @@ var SHORTCUTS_PIGMENT = `
 `;
 var SHOPPING_PIGMENT = `
   ${P} { --ring-in:#0d1211; }
-  ${P} .shop, ${P} .group, ${P} .empty { border:0; box-shadow:none; -webkit-backdrop-filter:none; backdrop-filter:none; }
+  ${P} .find, ${P} .rail, ${P} .side, ${P} .group, ${P} .empty { border:0; box-shadow:none; -webkit-backdrop-filter:none; backdrop-filter:none; }
   ${P} .group { background: var(--deep); color:#fff; --plate: rgba(255,255,255,.1); }
   ${P} .group h2 { color: var(--tint); font-weight:500; }
   ${P} .basket { background: var(--card-background-color); color: var(--h-text); }
@@ -9948,48 +9948,79 @@ init_paint();
 
 // www/floorplan/home/products.js
 var SHELVES = [
-  { id: "warzywa", name: "Warzywa i owoce", short: "Warzywa i owoce", color: "green", icon: "\u{1F966}", items: `
-    Pomidory|\u{1F345}|pomidor;Pomidorki koktajlowe|\u{1F345}|pomidorki kokt,koktajlow;Og\xF3rki|\u{1F952}|ogork;Papryka|\u{1FAD1}|papryk;Cebula|\u{1F9C5}|cebul;Czosnek|\u{1F9C4}|czosn;Ziemniaki|\u{1F954}|ziemniak,kartofl;
-    Marchew|\u{1F955}|march;Sa\u0142ata|\u{1F96C}|salat,rukol,roszponk,szpinak;Kapusta|\u{1F96C}|kapust;Broku\u0142|\u{1F966}|brokul;Kalafior|\u{1F966}|kalafior;Cukinia|\u{1F952}|cukin;Bak\u0142a\u017Can|\u{1F346}|baklazan;Pieczarki|\u{1F344}|pieczar,grzyb,boczniak;
-    Kukurydza|\u{1F33D}|kukurydz;Awokado|\u{1F951}|awokad,avocad;Papryczka chili|\u{1F336}\uFE0F|papryczk,chili$,chilli$;Bataty|\u{1F360}|batat,burak;Dynia|\u{1F383}|dyni;Groszek|\u{1FADB}|grosz,fasolk;Natka pietruszki|\u{1F33F}|pietrusz,koperek,koper$,bazyli,kolendr,szczypior,mieta$,natk;
-    Jab\u0142ka|\u{1F34E}|jabl;Banany|\u{1F34C}|banan;Cytryny|\u{1F34B}|cytryn;Limonki|\u{1F34B}|limonk;Pomara\u0144cze|\u{1F34A}|pomarancz,mandaryn,grejpfrut;Gruszki|\u{1F350}|gruszk;Winogrona|\u{1F347}|winogron;Truskawki|\u{1F353}|truskawk,malin;Bor\xF3wki|\u{1FAD0}|borow,jagod;
-    Kiwi|\u{1F95D}|kiwi;Arbuz|\u{1F349}|arbuz;Melon|\u{1F348}|melon;Brzoskwinie|\u{1F351}|brzoskwin,nektaryn,morel,sliwk;Wi\u015Bnie|\u{1F352}|wisni,czeresni;Ananas|\u{1F34D}|ananas;Mango|\u{1F96D}|mango;Imbir|\u{1FADA}|imbir` },
-  { id: "pieczywo", name: "Pieczywo", color: "amber", icon: "\u{1F956}", items: `
-    Chleb|\u{1F35E}|chleb;Bu\u0142ki|\u{1F956}|bulk,bulecz,kajzer;Bagietka|\u{1F956}|bagiet;Chleb tostowy|\u{1F35E}|chleb tost,tostow;Rogale|\u{1F950}|rogal,croissant;Tortilla|\u{1FAD3}|tortill,pita$,wrap;Bajgle|\u{1F96F}|bajgl;Dro\u017Cd\u017C\xF3wki|\u{1F950}|drozdzow;Precle|\u{1F968}|precl,paluszk;P\u0105czki|\u{1F369}|pacz,donut` },
-  { id: "nabial", name: "Nabia\u0142 i jajka", color: "blue", icon: "\u{1F9C0}", items: `
-    Mleko|\u{1F95B}|mlek;Jajka|\u{1F95A}|jaj;Mas\u0142o|\u{1F9C8}|masl,margaryn;Ser \u017C\xF3\u0142ty|\u{1F9C0}|ser$,sera$,sery$,ser zolt,gouda,cheddar;Twar\xF3g|\u{1F9C0}|twarog,twarozek,ser bial;Mozzarella|\u{1F9C0}|mozzarel;Feta|\u{1F9C0}|feta$,fete$,ser feta;Parmezan|\u{1F9C0}|parmez,grana;
-    Serek|\u{1F963}|serek,serk;Jogurt naturalny|\u{1F963}|jogurt;Jogurt owocowy|\u{1F353}|jogurt owoc;\u015Amietana|\u{1F95B}|smietan;Kefir|\u{1F95B}|kefir,maslank;Mleko owsiane|\u{1F33E}|mleko ows,napoj ows,owsiane mleko;Hummus|\u{1F963}|humus,hummus;Tofu|\u{1F9CA}|tofu` },
-  { id: "mieso", name: "Mi\u0119so i ryby", color: "red", icon: "\u{1F969}", items: `
-    Kurczak|\u{1F357}|kurcz,indyk,udka,skrzydelk,filet z kurcz,filet z ind;Mi\u0119so mielone|\u{1F969}|mielon,mies;Wo\u0142owina|\u{1F969}|wolow,stek;Schab|\u{1F969}|schab,karkowk,wieprz,zeberk;Szynka|\u{1F953}|szynk,wedlin,poledwic,salami$;Boczek|\u{1F953}|bocz;Par\xF3wki|\u{1F32D}|parow;Kie\u0142basa|\u{1F32D}|kielbas,kabanos;
-    \u0141oso\u015B|\u{1F41F}|losos,ryb,dorsz,pstrag,sledz,makrel;Tu\u0144czyk|\u{1F41F}|tuncz;Krewetki|\u{1F990}|krewet;Pasztet|\u{1F96B}|pasztet` },
-  { id: "mrozonki", name: "Mro\u017Conki", color: "cyan", icon: "\u{1F9CA}", items: `
-    Lody|\u{1F368}|lody$,lodow,lodow;Pizza mro\u017Cona|\u{1F355}|pizz;Frytki|\u{1F35F}|frytk;Warzywa mro\u017Cone|\u{1F966}|mrozon,warzywa na pat;Pierogi|\u{1F95F}|pierog,pierozk,uszka$;Paluszki rybne|\u{1F41F}|paluszki ryb;L\xF3d|\u{1F9CA}|lod$,kostki lod` },
-  { id: "spizarnia", name: "Spi\u017Carnia", color: "orange", icon: "\u{1F35D}", items: `
-    Makaron|\u{1F35D}|makaron,spaghetti,penne$;Ry\u017C|\u{1F35A}|ryz;Kasza|\u{1F33E}|kasz;M\u0105ka|\u{1F33E}|maka$,maki$,make$;Cukier|\u{1F9C2}|cukier$,cukru,cukier puder;S\xF3l|\u{1F9C2}|sol$,soli$;Pieprz|\u{1F9C2}|pieprz,przypraw,oregano,cynamon,kurkum;Olej|\u{1FAD2}|olej;Oliwa|\u{1FAD2}|oliw;Ocet|\u{1FAD9}|ocet$,octu$;
-    P\u0142atki owsiane|\u{1F963}|platk,owsian,musli$,granol;Ketchup|\u{1F345}|keczup,ketchup;Musztarda|\u{1F32D}|musztard;Majonez|\u{1F95A}|majonez;Passata|\u{1F96B}|passat,przecier,koncentrat,pomidory w pusz,krojone pom;Ciecierzyca|\u{1FAD8}|ciecierz,soczewic,fasol;Kukurydza w puszce|\u{1F33D}|kukurydza w,kukurydza kons;
-    Og\xF3rki kiszone|\u{1F952}|ogorki kisz,ogorki kons,korniszon;Oliwki|\u{1FAD2}|oliwki;D\u017Cem|\u{1FAD9}|dzem,konfitur;Mi\xF3d|\u{1F36F}|miod$,miodu$;Mas\u0142o orzechowe|\u{1F95C}|maslo orz;Orzechy|\u{1F95C}|orzech,orzesz,migdal,nerkow;Bulion|\u{1F372}|bulion,kostk ros,rosol;Zupa|\u{1F372}|zup;Sos sojowy|\u{1F376}|sos$,sos soj,sosu;Mleko kokosowe|\u{1F965}|mleko kok,kokos;Dro\u017Cd\u017Ce|\u{1F35E}|drozdz$,drozdze;Proszek do pieczenia|\u{1F9C1}|proszek do piecz,cukier wanil` },
-  { id: "slodycze", name: "S\u0142odycze i przek\u0105ski", color: "pink", icon: "\u{1F36B}", items: `
-    Czekolada|\u{1F36B}|czekolad,nutell,krem czek;Ciastka|\u{1F36A}|ciastk,herbatnik,biszkopt;Ciasto|\u{1F370}|ciasto$,ciasta$,tort;Batoniki|\u{1F36B}|baton;Cukierki|\u{1F36C}|cukierk,zelk,guma$,gumy$;Lizaki|\u{1F36D}|lizak;Chipsy|\u{1F954}|chips,czips;Popcorn|\u{1F37F}|popcorn;Wafle ry\u017Cowe|\u{1F358}|wafl,wafle ryz;Krakersy|\u{1F358}|krakers;Budy\u0144|\u{1F36E}|budyn,kisiel,galaretk` },
-  { id: "napoje", name: "Napoje", color: "indigo", icon: "\u{1F9C3}", items: `
-    Woda|\u{1F4A7}|woda$,wody$,wode$,woda gaz,woda miner;Sok|\u{1F9C3}|sok$,soki$,soku$,nektar$;Kawa|\u2615|kawa$,kawy$,kawe$,kapsulk;Herbata|\u{1FAD6}|herbat;Cola|\u{1F964}|cola$,cole$,coca,pepsi,fant,sprite,napoj,lemoniad,ice tea;Piwo|\u{1F37A}|piw;Wino|\u{1F377}|wino$,wina$;Prosecco|\u{1F942}|prosecc,szampan;Kakao|\u{1F36B}|kakao` },
-  { id: "chemia", name: "Dom i chemia", color: "purple", icon: "\u{1F9FD}", items: `
-    Papier toaletowy|\u{1F9FB}|papier toal,papier$;R\u0119czniki papierowe|\u{1F9FB}|reczniki pap,recznik;P\u0142yn do naczy\u0144|\u{1F9F4}|plyn do nacz,plyn$,ludwik;Tabletki do zmywarki|\u{1F9FC}|tablet,do zmyw,kapsulki do zmyw,nablyszcz;P\u0142yn do prania|\u{1F9FA}|plyn do pran,proszek,kapsulki do pran,do pran;P\u0142yn do p\u0142ukania|\u{1F9FA}|plyn do pluk,plukan;
-    G\u0105bki|\u{1F9FD}|gabk,zmywak,sciereczk;Worki na \u015Bmieci|\u{1F5D1}\uFE0F|work;P\u0142yn do pod\u0142\xF3g|\u{1FAA3}|plyn do podl,domestos,plyn do wc,plyn do szyb,odkamien,kret$;Folia i papier do pieczenia|\u{1F4DC}|foli,papier do piecz,woreczk;Serwetki|\u{1F9FB}|serwet;Baterie|\u{1F50B}|bateri;\u017Bar\xF3wki|\u{1F4A1}|zarow;\u015Awieczki|\u{1F56F}\uFE0F|swiec,swiecz,zapalk;Kwiaty|\u{1F490}|kwiat,ziemia do,doniczk` },
-  { id: "higiena", name: "Higiena i apteka", color: "teal", icon: "\u{1F9F4}", items: `
-    Myd\u0142o|\u{1F9FC}|mydl;Szampon|\u{1F9F4}|szampon,odzywk;\u017Bel pod prysznic|\u{1F9F4}|zel$,zel pod;Pasta do z\u0119b\xF3w|\u{1FAA5}|pasta do zeb,nitka$;Szczoteczka|\u{1FAA5}|szczotecz;Dezodorant|\u{1F9F4}|dezodor,antyperspir;Krem|\u{1F9F4}|krem$,kremu$,balsam,krem do;Chusteczki|\u{1F927}|chustecz;Maszynki do golenia|\u{1FA92}|maszynk,pianka do gol,zyletk;
-    Waciki|\u2601\uFE0F|wacik,patycz,wata$;Podpaski|\u{1FA77}|podpas,tampon,wkladk;Plastry|\u{1FA79}|plast;Leki|\u{1F48A}|leki$,lek$,ibuprom,apap,paracet,nurofen,witamin,magnez` },
-  { id: "dziecko", name: "Dziecko i zwierzaki", color: "brown", icon: "\u{1F9F8}", items: `
-    Pieluchy|\u{1F476}|pieluch,pampers;Chusteczki nawil\u017Cane|\u{1F9FB}|chusteczki naw,nawilzan;Mleko modyfikowane|\u{1F37C}|mleko mod,bebilon,bebiko,nan$;Kaszka|\u{1F963}|kaszk;Mus owocowy|\u{1F34E}|mus$,musy$,mus ow,tubk;S\u0142oiczki|\u{1FAD9}|sloicz,obiadek;Karma dla kota|\u{1F408}|karma,karmy,karme,dla kota,saszetk;Karma dla psa|\u{1F415}|dla psa,karma dla p;\u017Bwirek|\u{1F43E}|zwir` },
-  { id: "inne", name: "Inne", color: "grey", icon: "\u{1F6D2}", items: "" }
+  { id: "warzywa", name: "Warzywa", short: "Warzywa", color: "green", icon: "\u{1F966}", items: `
+    Pomidory|\u{1F345}|pomidor;Pomidorki koktajlowe|\u{1F345}+\u{1F352}|pomidorki,pomidory kokt,koktajlow;Og\xF3rki|\u{1F952}|ogork;Papryka|\u{1FAD1}|papryk;Cebula|\u{1F9C5}|cebul;Cebula czerwona|\u{1F9C5}+\u{1F534}|cebula czerw,czerwona cebul;Czosnek|\u{1F9C4}|czosn;Ziemniaki|\u{1F954}|ziemniak,kartofl;
+    Marchew|\u{1F955}|march;Sa\u0142ata|\u{1F96C}|salat;Rukola|\u{1F957}|rukol,roszponk,mix salat;Szpinak|\u{1F96C}+\u{1F343}|szpinak;Kapusta|\u{1F96C}+\u26AA|kapust;Kapusta peki\u0144ska|\u{1F96C}+\u{1F962}|kapusta pek,pekinsk;Broku\u0142|\u{1F966}|brokul;Kalafior|\u{1F966}+\u26AA|kalafior;Cukinia|\u{1F952}+\u{1F7E2}|cukin;Bak\u0142a\u017Can|\u{1F346}|baklazan;
+    Pieczarki|\u{1F344}|pieczar,boczniak;Grzyby le\u015Bne|\u{1F344}+\u{1F332}|grzyb,kurki$,borowik;Kukurydza|\u{1F33D}|kukurydz;Awokado|\u{1F951}|awokad,avocad;Papryczka chili|\u{1F336}\uFE0F|papryczk,chili$,chilli$;Bataty|\u{1F360}|batat;Buraki|\u{1F360}+\u{1F534}|burak,buracz,botwin;Dynia|\u{1F383}|dyni;Groszek|\u{1FADB}|grosz;Fasolka szparagowa|\u{1FADB}+\u{1F7E2}|fasolka szpar,fasolk;
+    Por|\u{1F9C5}+\u{1F7E2}|por$,pory$,pora$;Seler|\u{1F96C}+\u{1F7E2}|seler;Pietruszka korze\u0144|\u{1F955}+\u26AA|pietruszk;Rzodkiewka|\u{1F331}+\u{1F534}|rzodkiew;Szparagi|\u{1F331}|szparag;Kalarepa|\u{1F96C}+\u{1F535}|kalarep;Brukselka|\u{1F96C}+\u{1F7E4}|bruksel;Jarmu\u017C|\u{1F33F}+\u{1F96C}|jarmuz;W\u0142oszczyzna|\u{1F955}+\u{1F96C}|wloszczyzn;Kie\u0142ki|\u{1F331}+\u{1F957}|kielk;
+    Natka pietruszki|\u{1F33F}|natk,pietruszka nat;Koperek|\u{1F33F}+\u{1F7E2}|koper;Bazylia|\u{1FAB4}|bazyli;Szczypiorek|\u{1F33E}+\u{1F7E2}|szczypior;Kolendra|\u{1F33F}+\u{1F336}\uFE0F|kolendr;Mi\u0119ta|\u{1F343}|miet;Rozmaryn|\u{1F33F}+\u{1F535}|rozmaryn,tymian;Imbir|\u{1FADA}|imbir` },
+  { id: "owoce", name: "Owoce", short: "Owoce", color: "pink", icon: "\u{1F353}", items: `
+    Jab\u0142ka|\u{1F34E}|jabl;Banany|\u{1F34C}|banan;Cytryny|\u{1F34B}|cytryn;Limonki|\u{1F34B}+\u{1F7E2}|limonk;Pomara\u0144cze|\u{1F34A}|pomarancz;Mandarynki|\u{1F34A}+\u{1F7E0}|mandaryn,klementyn;Grejpfrut|\u{1F34A}+\u{1F534}|grejpfrut,pomel;Gruszki|\u{1F350}|gruszk;
+    Winogrona|\u{1F347}|winogron;Truskawki|\u{1F353}|truskawk;Maliny|\u{1F353}+\u{1F534}|malin;Bor\xF3wki|\u{1FAD0}|borow,jagod;Je\u017Cyny|\u{1FAD0}+\u26AB|jezyn;Kiwi|\u{1F95D}|kiwi;Arbuz|\u{1F349}|arbuz;Melon|\u{1F348}|melon;Brzoskwinie|\u{1F351}|brzoskwin;Nektaryny|\u{1F351}+\u{1F534}|nektaryn;
+    Morele|\u{1F351}+\u{1F7E0}|morel;\u015Aliwki|\u{1F347}+\u{1F7E3}|sliwk;Wi\u015Bnie|\u{1F352}|wisni;Czere\u015Bnie|\u{1F352}+\u2764\uFE0F|czeresni;Ananas|\u{1F34D}|ananas;Mango|\u{1F96D}|mang;Granat|\u{1F34E}+\u2764\uFE0F|granat;Kokos|\u{1F965}|kokos$,kokosa$;Figi|\u{1F350}+\u{1F7E3}|figi$,figa$;Daktyle|\u{1F334}|daktyl;
+    Rodzynki|\u{1F347}+\u{1F7E4}|rodzyn;\u017Burawina|\u{1F352}+\u{1F534}|zurawin;Suszone owoce|\u{1F351}+\u2600\uFE0F|suszon;Rabarbar|\u{1F331}+\u{1F353}|rabarbar;Porzeczki|\u{1F352}+\u26AB|porzeczk,agrest;Owoce na koktajl|\u{1F353}+\u{1F964}|owoce na kok` },
+  { id: "pieczywo", name: "Pieczywo", short: "Pieczywo", color: "amber", icon: "\u{1F956}", items: `
+    Chleb|\u{1F35E}|chleb;Chleb razowy|\u{1F35E}+\u{1F33E}|chleb raz,chleb zytni,chleb peln,razow;Chleb tostowy|\u{1F35E}+\u{1F525}|chleb tost,tostow;Chleb bez glutenu|\u{1F35E}+\u{1F6AB}|chleb bez,bezglut;Bu\u0142ki|\u{1F956}|bulk,bulecz;Kajzerki|\u{1F96F}+\u26AA|kajzer;Bu\u0142ki do hamburger\xF3w|\u{1F354}|bulki do ham,bulka do ham;Bu\u0142ki do hot dog\xF3w|\u{1F32D}+\u{1F956}|bulki do hot,bulki hot;
+    Bagietka|\u{1F956}+\u{1F1EB}\u{1F1F7}|bagiet;Bagietka czosnkowa|\u{1F956}+\u{1F9C4}|bagietka czos;Grahamki|\u{1F956}+\u{1F33E}|graham;Rogale|\u{1F950}|rogal;Croissanty|\u{1F950}+\u{1F9C8}|croissant,krosant;Tortilla|\u{1FAD3}|tortill,wrap;Pita|\u{1F959}|pita$,pity$;Bajgle|\u{1F96F}|bajgl;Ciabatta|\u{1F956}+\u{1FAD2}|ciabat;Cha\u0142ka|\u{1F35E}+\u{1F36F}|chalk;
+    Dro\u017Cd\u017C\xF3wki|\u{1F950}+\u{1F353}|drozdzow;P\u0105czki|\u{1F369}|pacz,donut;Precle|\u{1F968}|precl;Pieczywo chrupkie|\u{1F358}+\u{1F33E}|chrupk,wasa$;Bu\u0142ka tarta|\u{1F35E}+\u{1F963}|bulka tart,tarta bul,panier;Grzanki|\u{1F35E}+\u{1F957}|grzank;Podp\u0142omyki|\u{1FAD3}+\u{1F525}|podplom;Muffiny|\u{1F9C1}|muffin,babeczk` },
+  { id: "nabial", name: "Nabia\u0142 i jajka", short: "Nabia\u0142", color: "blue", icon: "\u{1F9C0}", items: `
+    Mleko|\u{1F95B}|mlek;Mleko bez laktozy|\u{1F95B}+\u{1F6AB}|mleko bez,bez lakt;Mleko owsiane|\u{1F95B}+\u{1F33E}|mleko ows,napoj ows,owsiane mlek;Mleko migda\u0142owe|\u{1F95B}+\u{1F330}|mleko migd,napoj migd;Mleko sojowe|\u{1F95B}+\u{1FAD8}|mleko soj,napoj soj;Jajka|\u{1F95A}|jaj;Mas\u0142o|\u{1F9C8}|masl;Margaryna|\u{1F9C8}+\u{1F33B}|margaryn;Mas\u0142o klarowane|\u{1F9C8}+\u{1F373}|maslo klar,ghee;
+    Ser \u017C\xF3\u0142ty|\u{1F9C0}|ser$,sera$,sery$,ser zol,gouda,cheddar;Ser w plastrach|\u{1F9C0}+\u{1F35E}|ser w pl,ser topiony pl;Ser tarty|\u{1F9C0}+\u{1F355}|ser tart,tarty ser;Twar\xF3g|\u{1F9C0}+\u26AA|twarog,ser bial,bialy ser;Mozzarella|\u{1F9C0}+\u{1F345}|mozzarel;Feta|\u{1F9C0}+\u{1FAD2}|feta$,fete$,ser feta,salatkow;Parmezan|\u{1F9C0}+\u{1F35D}|parmez,grana;Camembert|\u{1F9C0}+\u{1F347}|camemb,brie$;Ser kozi|\u{1F9C0}+\u{1F410}|ser koz,kozi ser;Ser ple\u015Bniowy|\u{1F9C0}+\u{1F535}|ser ples,gorgonz,roquef;Halloumi|\u{1F9C0}+\u{1F525}|hallou;Oscypek|\u{1F9C0}+\u{1F411}|oscyp;Ser topiony|\u{1F9C0}+\u{1F4A7}|ser top,topion;Mascarpone|\u{1F963}+\u{1F370}|mascarp,ricott;
+    Serek|\u{1F963}+\u{1F9C0}|serek,serk;Serek wiejski|\u{1F963}+\u{1F404}|serek wiej,wiejsk;Serek \u015Bmietankowy|\u{1F963}+\u{1F96F}|serek smiet,serek kan,philadel,almette;Jogurt naturalny|\u{1F963}|jogurt;Jogurt grecki|\u{1F963}+\u{1FAD2}|jogurt gr,grecki jog,skyr;Jogurt owocowy|\u{1F963}+\u{1F353}|jogurt owoc,jogurt trus;Jogurt pitny|\u{1F964}+\u{1F353}|jogurt pit;\u015Amietana|\u{1F95B}+\u{1F944}|smietan;\u015Amietanka 30%|\u{1F95B}+\u{1F370}|smietank,kremowk;
+    Kefir|\u{1F95B}+\u{1F499}|kefir;Ma\u015Blanka|\u{1F95B}+\u{1F9C8}|maslank;\u015Amietanka do kawy|\u{1F95B}+\u2615|smietanka do,mleko do kaw;Hummus|\u{1F963}+\u{1FAD8}|humus,hummus;Tofu|\u{1F9CA}+\u{1FAD8}|tofu;Deser mleczny|\u{1F36E}+\u{1F95B}|deser,monte$,danio$;Dro\u017Cd\u017Ce \u015Bwie\u017Ce|\u{1F9C8}+\u{1F35E}|drozdze sw` },
+  { id: "mieso", name: "Mi\u0119so i ryby", short: "Mi\u0119so i ryby", color: "red", icon: "\u{1F969}", items: `
+    Kurczak|\u{1F357}|kurcz,udka,skrzydelk;Filet z kurczaka|\u{1F357}+\u{1F52A}|filet z kur,pier\u015B z kur,piersi z kur;Kurczak ca\u0142y|\u{1F414}|kurczak cal;Indyk|\u{1F983}|indyk,filet z ind;Mi\u0119so mielone|\u{1F969}+\u{1F35D}|mielon,mies;Wo\u0142owina|\u{1F969}|wolow;Stek|\u{1F969}+\u{1F525}|stek,antrykot;Schab|\u{1F356}|schab;Kark\xF3wka|\u{1F356}+\u{1F525}|karkow;\u017Beberka|\u{1F356}+\u{1F36F}|zeberk;\u0141opatka|\u{1F416}|lopatk,wieprz;Kaczka|\u{1F986}|kacz;W\u0105tr\xF3bka|\u{1F969}+\u{1F9C5}|watrob;
+    Szynka|\u{1F953}+\u{1F35E}|szynk,wedlin,pol\u0119dwic,poledwic;Boczek|\u{1F953}|bocz;Salami|\u{1F355}+\u{1F969}|salami;Szynka parme\u0144ska|\u{1F953}+\u{1F348}|szynka parm,prosciut;Par\xF3wki|\u{1F32D}|parow;Kie\u0142basa|\u{1F32D}+\u{1F525}|kielbas;Kabanosy|\u{1F32D}+\u{1F392}|kabanos;Kaszanka|\u{1F32D}+\u26AB|kaszank;Pasztet|\u{1F96B}+\u{1F35E}|pasztet;Hamburgery|\u{1F354}+\u{1F969}|hamburg,burger;
+    \u0141oso\u015B|\u{1F363}|losos;Ryby|\u{1F41F}|ryb,pstrag,mintaj;Dorsz|\u{1F41F}+\u26AA|dorsz;Tu\u0144czyk|\u{1F96B}+\u{1F41F}|tuncz;\u015Aledzie|\u{1F41F}+\u{1F9C5}|sledz;Makrela w\u0119dzona|\u{1F41F}+\u{1F525}|makrel,wedzon;Szprotki|\u{1F96B}+\u{1F420}|szprot,sardyn;Krewetki|\u{1F990}|krewet;Owoce morza|\u{1F991}|owoce mor,kalmar,malz;Paluszki krabowe|\u{1F980}|paluszki kr,surimi;\u0141oso\u015B w\u0119dzony|\u{1F363}+\u{1F525}|losos wedz;Kawior|\u{1F944}+\u{1F41F}|kawior` },
+  { id: "mrozonki", name: "Mro\u017Conki", short: "Mro\u017Conki", color: "cyan", icon: "\u{1F9CA}", items: `
+    Lody|\u{1F368}|lod;Lody na patyku|\u{1F366}|lody na,lody pat;Sorbet|\u{1F367}|sorbet;Pizza mro\u017Cona|\u{1F355}|pizz;Frytki|\u{1F35F}|frytk;Warzywa mro\u017Cone|\u{1F966}+\u{1F9CA}|mrozon,warzywa mroz,warzywa na pat;Szpinak mro\u017Cony|\u{1F96C}+\u{1F9CA}|szpinak mroz;Owoce mro\u017Cone|\u{1F353}+\u{1F9CA}|owoce mroz,mrozone ow,truskawki mroz,mrozone trus;Groszek mro\u017Cony|\u{1FADB}+\u{1F9CA}|groszek mroz;
+    Pierogi|\u{1F95F}|pierog,pierozk;Uszka|\u{1F95F}+\u{1F372}|uszka$;Pyzy|\u{1F95F}+\u{1F969}|pyzy,kluski,kopytk;Paluszki rybne|\u{1F41F}+\u{1F9CA}|paluszki ryb;Nuggetsy|\u{1F357}+\u{1F9CA}|nuggets,nagets;Krokiety|\u{1F95F}+\u{1F344}|krokiet;Zapiekanki|\u{1F956}+\u{1F344}|zapiekan;Knedle|\u{1F95F}+\u{1F353}|knedl;Kostki lodu|\u{1F9CA}|kostki lod,lod$;Ciasto francuskie|\u{1F950}+\u{1F9CA}|ciasto fran;Zupa mro\u017Cona|\u{1F372}+\u{1F9CA}|zupa mroz` },
+  { id: "spizarnia", name: "Spi\u017Carnia", short: "Spi\u017Carnia", color: "orange", icon: "\u{1F35D}", items: `
+    Makaron|\u{1F35D}|makaron;Spaghetti|\u{1F35D}+\u{1F345}|spaghet;Penne|\u{1F35D}+\u{1F7E1}|penne,swider,kokardk;Lasagne|\u{1F35D}+\u{1F9C0}|lasag,lazan;Makaron ry\u017Cowy|\u{1F35C}|makaron ryz,makaron chin,noodle;Zupka instant|\u{1F35C}+\u26A1|zupka,vifon;Ry\u017C|\u{1F35A}|ryz;Ry\u017C basmati|\u{1F35A}+\u{1F35B}|basmat,ryz jasm;Ry\u017C do sushi|\u{1F359}|ryz do sus;Kasza gryczana|\u{1F33E}+\u{1F7E4}|kasz;Kasza jaglana|\u{1F33E}+\u{1F7E1}|kasza jag,jaglan;Kasza j\u0119czmienna|\u{1F33E}|kasza jecz;Kuskus|\u{1F963}+\u{1F33E}|kuskus,bulgur;Komosa ry\u017Cowa|\u{1F33E}+\u{1F534}|komos,quinoa;
+    M\u0105ka|\u{1F33E}+\u26AA|maka$,maki$,make$,maka psz;M\u0105ka ziemniaczana|\u{1F954}+\u26AA|maka ziem,skrobi;Cukier|\u{1F9C2}+\u{1F36C}|cukier$,cukru;Cukier puder|\u{1F9C2}+\u2744\uFE0F|cukier pud;Cukier br\u0105zowy|\u{1F9C2}+\u{1F7E4}|cukier br,cukier trzc;Ksylitol|\u{1F9C2}+\u{1F33F}|ksylit,erytry,stewi,slodzik;P\u0142atki owsiane|\u{1F963}+\u{1F33E}|platki ows,owsian;P\u0142atki \u015Bniadaniowe|\u{1F963}+\u{1F33D}|platk,cheerio,nesqui;Musli|\u{1F963}+\u{1F330}|musli,granol;Otr\u0119by|\u{1F33E}+\u{1F944}|otreb;
+    Pomidory w puszce|\u{1F96B}+\u{1F345}|pomidory w pusz,krojone pom,pomidory kroj;Passata|\u{1FAD9}+\u{1F345}|passat,przecier;Koncentrat pomidorowy|\u{1F96B}+\u{1F534}|koncentrat;Ciecierzyca|\u{1FAD8}+\u{1F7E1}|ciecierz;Soczewica|\u{1FAD8}+\u{1F7E0}|soczewic;Fasola|\u{1FAD8}|fasol;Fasola w puszce|\u{1F96B}+\u{1FAD8}|fasola w,fasola kons,fasola czerw;Kukurydza w puszce|\u{1F96B}+\u{1F33D}|kukurydza w,kukurydza kons;Groszek w puszce|\u{1F96B}+\u{1FADB}|groszek w,groszek kons;Ananas w puszce|\u{1F96B}+\u{1F34D}|ananas w,ananas kons;Brzoskwinie w puszce|\u{1F96B}+\u{1F351}|brzoskwinie w;
+    Og\xF3rki kiszone|\u{1FAD9}+\u{1F952}|ogorki kisz,kiszone ogork;Og\xF3rki konserwowe|\u{1F96B}+\u{1F952}|ogorki kons,korniszon;Kapusta kiszona|\u{1FAD9}+\u{1F96C}|kapusta kisz,kiszona kap;Oliwki|\u{1FAD2}|oliwki;Suszone pomidory|\u{1FAD9}+\u2600\uFE0F|suszone pom;D\u017Cem|\u{1FAD9}+\u{1F353}|dzem,konfitur;Powid\u0142a|\u{1FAD9}+\u{1F347}|powidl;Mi\xF3d|\u{1F36F}|miod;Mas\u0142o orzechowe|\u{1F95C}+\u{1F9C8}|maslo orz;Krem czekoladowy|\u{1FAD9}+\u{1F36B}|nutell,krem czek,krem orz;
+    Mleko kokosowe|\u{1F965}+\u{1F95B}|mleko kok,wiorki kok;Bulion|\u{1F372}+\u{1F9CA}|bulion,kostk ros,rosol;Zupa|\u{1F372}|zup;\u017Burek|\u{1F372}+\u{1F95A}|zurek,barszcz;Dro\u017Cd\u017Ce|\u{1F35E}+\u{1FAE7}|drozdz;Proszek do pieczenia|\u{1F9C1}+\u26AA|proszek do piecz,soda oczy;Cukier wanilinowy|\u{1F9C1}+\u{1F33C}|cukier wan,wanili;Kakao do pieczenia|\u{1F9C1}+\u{1F36B}|kakao do pie;\u017Belatyna|\u{1F36E}+\u{1F9CA}|zelatyn;Siemi\u0119 lniane|\u{1F33E}+\u{1F331}|siemi;S\u0142onecznik|\u{1F33B}|slonecznik;Pestki dyni|\u{1F383}+\u{1F330}|pestk;Chia|\u{1F944}+\u26AB|chia` },
+  { id: "sosy", name: "Przyprawy i sosy", short: "Przyprawy", color: "brown", icon: "\u{1F9C2}", items: `
+    S\xF3l|\u{1F9C2}|sol$,soli$;Pieprz|\u{1F9C2}+\u26AB|pieprz;Papryka s\u0142odka|\u{1F9C2}+\u{1F336}\uFE0F|papryka slod,papryka miel,papryka wedz,papryka ostra;Oregano|\u{1F33F}+\u{1F355}|oregan,ziola;Cynamon|\u{1F365}|cynamon;Kurkuma|\u{1F9C2}+\u{1F7E1}|kurkum;Curry|\u{1F35B}|curry;Czosnek granulowany|\u{1F9C4}+\u{1F9C2}|czosnek gran;Li\u015B\u0107 laurowy|\u{1F343}+\u{1F372}|lisc,ziele ang;Kminek|\u{1F9C2}+\u{1F33E}|kmin;Przyprawa do kurczaka|\u{1F9C2}+\u{1F357}|przypraw;Bazylia suszona|\u{1F33F}+\u{1F9C2}|bazylia sus;Ga\u0142ka muszkato\u0142owa|\u{1F330}+\u{1F9C2}|galk;
+    Olej|\u{1F33B}+\u{1F4A7}|olej;Oliwa|\u{1FAD2}+\u{1F4A7}|oliw;Olej kokosowy|\u{1F965}+\u{1F4A7}|olej kok;Ocet|\u{1FAD9}+\u{1F4A7}|ocet,octu$;Ocet balsamiczny|\u{1F347}+\u{1F4A7}|balsamicz,ocet bal;Ketchup|\u{1F345}+\u{1F35F}|keczup,ketchup;Musztarda|\u{1F32D}+\u{1F7E1}|musztard;Majonez|\u{1F95A}+\u{1FAD9}|majonez;Sos sojowy|\u{1F376}|sos$,sosu$,sos soj;Sos pomidorowy|\u{1FAD9}+\u{1F35D}|sos pom,sos do spag;Pesto|\u{1FAD9}+\u{1F33F}|pesto;Sos BBQ|\u{1F356}+\u{1FAD9}|sos bar,sos bbq;Sos czosnkowy|\u{1F9C4}+\u{1F963}|sos czos;Sos ostry|\u{1F336}\uFE0F+\u{1F525}|sos ostr,tabasco,sriracha;Chrzan|\u{1FAD9}+\u26AA|chrzan;\u0106wik\u0142a|\u{1FAD9}+\u{1F360}|cwikl;Sos s\u0142odko-kwa\u015Bny|\u{1F34D}+\u{1F963}|sos slod;Syrop klonowy|\u{1F95E}+\u{1F341}|syrop klon;Tahini|\u{1FAD9}+\u{1F33E}|tahin` },
+  { id: "slodycze", name: "S\u0142odycze i przek\u0105ski", short: "S\u0142odycze", color: "purple", icon: "\u{1F36B}", items: `
+    Czekolada|\u{1F36B}|czekolad;Czekolada gorzka|\u{1F36B}+\u26AB|czekolada gor,gorzka cz;Ciastka|\u{1F36A}|ciastk;Herbatniki|\u{1F36A}+\u{1FAD6}|herbatnik;Biszkopty|\u{1F36A}+\u{1F7E1}|biszkopt;Pierniki|\u{1F36A}+\u{1F384}|piernik;Ciasto|\u{1F370}|ciasto$,ciasta$;Tort|\u{1F382}|tort;Szarlotka|\u{1F967}|szarlot;Babeczki|\u{1F9C1}+\u{1F353}|babeczk;Batoniki|\u{1F36B}+\u{1F95C}|baton;Cukierki|\u{1F36C}|cukierk;\u017Belki|\u{1F43B}+\u{1F36C}|zelk;Lizaki|\u{1F36D}|lizak;Guma do \u017Cucia|\u{1F36C}+\u{1F33F}|gum;Mi\u0119t\xF3wki|\u{1F36C}+\u2744\uFE0F|mietowk,tictac;
+    Chipsy|\u{1F954}+\u{1F953}|chips,czips;Nachos|\u{1F32E}|nachos;Popcorn|\u{1F37F}|popcorn;Paluszki|\u{1F968}+\u{1F9C2}|paluszk;Chrupki kukurydziane|\u{1F33D}+\u{1F968}|chrupki kuk,chrupki;Krakersy|\u{1F358}|krakers;Wafle ry\u017Cowe|\u{1F358}+\u{1F35A}|wafle ryz;Wafelki|\u{1F9C7}|wafel,wafl;Orzechy w\u0142oskie|\u{1F330}|orzech,orzesz;Orzeszki ziemne|\u{1F95C}|orzeszki,orzechy ziem,fistasz;Migda\u0142y|\u{1F330}+\u{1F7E4}|migdal;Nerkowce|\u{1F95C}+\u{1F7E1}|nerkow;Pistacje|\u{1F95C}+\u{1F7E2}|pistacj;Mieszanka studencka|\u{1F95C}+\u{1F347}|mieszank,bakal;
+    Budy\u0144|\u{1F36E}|budyn;Kisiel|\u{1F36E}+\u{1F353}|kisiel;Galaretka|\u{1F36E}+\u{1F534}|galaret;Pianki marshmallow|\u{1F361}|piank,marshmal;Cha\u0142wa|\u{1F36B}+\u{1F33E}|chalw;Baton proteinowy|\u{1F36B}+\u{1F4AA}|baton prot,proteinow;Bita \u015Bmietana|\u{1F366}+\u{1F353}|bita sm;Rurki do lod\xF3w|\u{1F366}+\u{1F9C7}|rurki,wafle do lod` },
+  { id: "napoje", name: "Napoje", short: "Napoje", color: "indigo", icon: "\u{1F9C3}", items: `
+    Woda niegazowana|\u{1F4A7}|wod;Woda gazowana|\u{1F4A7}+\u{1FAE7}|woda gaz;Woda smakowa|\u{1F4A7}+\u{1F34B}|woda smak;Sok pomara\u0144czowy|\u{1F9C3}+\u{1F34A}|sok$,soki$,soku$,sok pom;Sok jab\u0142kowy|\u{1F9C3}+\u{1F34E}|sok jab;Sok pomidorowy|\u{1F9C3}+\u{1F345}|sok pomid;Sok wieloowocowy|\u{1F9C3}|sok wiel,nektar,multiwit;Sok marchwiowy|\u{1F9C3}+\u{1F955}|sok march,kubus;Kompot|\u{1F379}|kompot;Smoothie|\u{1F964}+\u{1FAD0}|smooth;
+    Cola|\u{1F964}|cola$,cole$,coca,pepsi;Cola zero|\u{1F964}+\u26AB|cola zer,cola light,pepsi max;Fanta|\u{1F964}+\u{1F34A}|fant,oranzad;Sprite|\u{1F964}+\u{1F34B}|sprit,7up;Lemoniada|\u{1F34B}+\u{1F9CA}|lemoniad,napoj;Ice tea|\u{1F379}+\u{1F9CA}|ice tea,mrozona herb;Tonik|\u{1F964}+\u{1FAE7}|tonik;Energetyk|\u{1F964}+\u26A1|energet,red bull,monster;Izotonik|\u{1F964}+\u{1F4AA}|izoton;
+    Kawa ziarnista|\u2615+\u{1FAD8}|kawa$,kawy$,kawe$,kawa ziar;Kawa mielona|\u2615+\u{1F7E4}|kawa miel;Kawa rozpuszczalna|\u2615|kawa rozp,inka$;Kapsu\u0142ki do kawy|\u2615+\u{1F48A}|kapsulki do kaw,kapsulki kaw;Herbata czarna|\u{1FAD6}|herbat;Herbata zielona|\u{1F375}|herbata ziel,zielona herb,matcha;Herbata owocowa|\u{1FAD6}+\u{1F353}|herbata owoc;Herbata mi\u0119towa|\u{1FAD6}+\u{1F33F}|herbata miet,rumian,ziolowa;Kakao|\u{1F36B}+\u{1F95B}|kakao;Syrop owocowy|\u{1F379}+\u{1F353}|syrop,sok mal` },
+  { id: "alkohol", name: "Alkohol", short: "Alkohol", color: "red", icon: "\u{1F377}", items: `
+    Piwo|\u{1F37A}|piw;Piwo bezalkoholowe|\u{1F37A}+\u{1F6AB}|piwo bez,piwo 0;Wino czerwone|\u{1F377}|win;Wino bia\u0142e|\u{1F37E}+\u{1F347}|wino bial,biale win;Prosecco|\u{1F942}|prosec;Szampan|\u{1F37E}|szampan;W\xF3dka|\u{1F378}|wodka$,wodki$,wodke$;Whisky|\u{1F943}|whisk,bourbon,rum$;Gin|\u{1F378}+\u{1F34B}|gin$;Aperol|\u{1F379}+\u{1F34A}|aperol;Likier|\u{1F943}+\u{1F352}|likier,nalewk;Cydr|\u{1F37A}+\u{1F34E}|cydr` },
+  { id: "chemia", name: "Dom i chemia", short: "Dom", color: "teal", icon: "\u{1F9FD}", items: `
+    Papier toaletowy|\u{1F9FB}|papier toal,papier$;R\u0119czniki papierowe|\u{1F9FB}+\u{1F9FD}|reczniki pap,recznik;P\u0142yn do naczy\u0144|\u{1F9F4}+\u{1F37D}\uFE0F|plyn do nacz,plyn$,ludwik,fairy;Tabletki do zmywarki|\u{1F9FC}+\u{1F37D}\uFE0F|tabletki do zm,do zmyw,kapsulki do zmyw;S\xF3l do zmywarki|\u{1F9C2}+\u{1F37D}\uFE0F|sol do zmyw;Nab\u0142yszczacz|\u2728+\u{1F37D}\uFE0F|nablyszcz;G\u0105bki|\u{1F9FD}|gabk,zmywak;\u015Aciereczki|\u{1F9FD}+\u{1F535}|scierecz,mikrofibr;
+    P\u0142yn do prania|\u{1F9FA}+\u{1F4A7}|plyn do pran,zel do pran;Proszek do prania|\u{1F9FA}|proszek,do pran;Kapsu\u0142ki do prania|\u{1F9FA}+\u{1F48A}|kapsulki do pran;P\u0142yn do p\u0142ukania|\u{1F9FA}+\u{1F338}|plyn do pluk,plukan;Odplamiacz|\u{1F455}+\u2728|odplam,vanish;Wybielacz|\u{1F455}+\u26AA|wybiel;Chusteczki do prania|\u{1F455}+\u{1F9FB}|chusteczki do pran;
+    P\u0142yn do pod\u0142\xF3g|\u{1FAA3}|plyn do podl;P\u0142yn do WC|\u{1F6BD}|plyn do wc,domestos;Kostki do WC|\u{1F6BD}+\u{1F338}|kostki do wc,kostka do wc;P\u0142yn do szyb|\u{1FA9F}|plyn do szyb;P\u0142yn uniwersalny|\u{1F9F4}+\u2728|plyn uniw,ajax,cif$;Odkamieniacz|\u{1F4A7}+\u26AA|odkam;Udra\u017Cniacz|\u{1FAA0}|udrozn,udrazn,kret$;Worki na \u015Bmieci|\u{1F5D1}\uFE0F|work;Folia aluminiowa|\u{1F37D}\uFE0F+\u2728|foli;Papier do pieczenia|\u{1F4DC}|papier do piecz;Woreczki \u015Bniadaniowe|\u{1F6CD}\uFE0F+\u{1F96A}|woreczk,torebki sn;Folia spo\u017Cywcza|\u{1F37D}\uFE0F+\u{1F4A7}|folia spoz;
+    Serwetki|\u{1F9FB}+\u{1F338}|serwet;R\u0119kawiczki gumowe|\u{1F9E4}|rekawicz;Mop|\u{1F9F9}+\u{1F4A7}|mop;Miot\u0142a|\u{1F9F9}|miotl,szczotka do zam;Baterie|\u{1F50B}|bateri;\u017Bar\xF3wki|\u{1F4A1}|zarow;\u015Awieczki|\u{1F56F}\uFE0F|swiec;Zapa\u0142ki|\u{1F525}|zapalk,zapalnicz,rozpalk;Od\u015Bwie\u017Cacz powietrza|\u{1F338}+\u{1F4A8}|odswiez;\u015Arodek na owady|\u{1F99F}|srodek na,na koma,na mrowk;
+    Kwiaty|\u{1F490}|kwiat;Ziemia do kwiat\xF3w|\u{1FAB4}+\u{1F7E4}|ziemia;Naw\xF3z|\u{1FAB4}+\u{1F4A7}|nawoz,odzywka do kw;Doniczka|\u{1FAB4}+\u26AA|donic;Ta\u015Bma klej\u0105ca|\u{1F4E6}|tasm;Klej|\u{1F9F4}+\u{1F4E6}|klej;D\u0142ugopisy|\u{1F58A}\uFE0F|dlugop,zeszyt;Prezent|\u{1F381}|prezent,papier ozd;Kartka|\u{1F48C}|kartk;Torba na zakupy|\u{1F6CD}\uFE0F|torb,siatk;W\u0119giel do grilla|\u{1F525}+\u{1F356}|wegiel,brykiet` },
+  { id: "higiena", name: "Higiena i apteka", short: "Higiena", color: "cyan", icon: "\u{1F9F4}", items: `
+    Myd\u0142o|\u{1F9FC}|mydl;Myd\u0142o w p\u0142ynie|\u{1F9FC}+\u{1F4A7}|mydlo w;Szampon|\u{1F9F4}+\u{1FAE7}|szampon;Od\u017Cywka do w\u0142os\xF3w|\u{1F9F4}+\u{1F486}|odzywk,maska do wl;\u017Bel pod prysznic|\u{1F6BF}|zel$,zel pod;P\u0142yn do k\u0105pieli|\u{1F6C1}|plyn do kap,sol do kap;Dezodorant|\u{1F9F4}+\u{1F4A8}|dezodor,antyperspir;Krem do r\u0105k|\u{1F9F4}+\u{1F450}|krem do rak;Krem do twarzy|\u{1F9F4}+\u{1F338}|krem$,kremu$,krem do tw;Balsam do cia\u0142a|\u{1F9F4}+\u{1F33F}|balsam;Krem z filtrem|\u{1F9F4}+\u2600\uFE0F|krem z fil,krem do op,filtr uv;
+    Pasta do z\u0119b\xF3w|\u{1FAA5}+\u{1F9F4}|pasta do zeb;Szczoteczka|\u{1FAA5}|szczotecz;Ni\u0107 dentystyczna|\u{1F9B7}|nic dent,nitk;P\u0142yn do ust|\u{1F9B7}+\u{1F4A7}|plyn do ust,plyn do plukania u;Chusteczki|\u{1F927}|chustecz;Maszynki do golenia|\u{1FA92}|maszynk,zyletk;Pianka do golenia|\u{1FA92}+\u{1FAE7}|pianka do gol;Waciki|\u2601\uFE0F|wacik,platki kos,wata$;Patyczki do uszu|\u{1F442}|patycz;Podpaski|\u{1FA77}|podpas,wkladk;Tampony|\u{1FA77}+\u{1F4A7}|tampon;
+    Plastry|\u{1FA79}|plast;Tabletki przeciwb\xF3lowe|\u{1F48A}|leki$,lek$,ibuprom,apap,paracet,nurofen,przeciwbol;Witamina C|\u{1F48A}+\u{1F34A}|witamin;Witamina D|\u{1F48A}+\u2600\uFE0F|witamina d;Magnez|\u{1F48A}+\u{1F4AA}|magnez;Syrop na kaszel|\u{1F944}+\u{1F927}|syrop na;Tabletki na gard\u0142o|\u{1F48A}+\u2744\uFE0F|tabletki na g,na gardl;Krople do nosa|\u{1F443}|krople;\u017Bel do dezynfekcji|\u{1F9F4}+\u{1F6E1}\uFE0F|dezynf;Termometr|\u{1F321}\uFE0F|termometr;Lakier do w\u0142os\xF3w|\u{1F487}|lakier do wl;Farba do w\u0142os\xF3w|\u{1F487}+\u{1F3A8}|farba do wl;Zmywacz do paznokci|\u{1F485}|zmywacz,lakier do paz;P\u0142yn micelarny|\u{1F9F4}+\u{1F441}\uFE0F|micelar,demakij;Banda\u017C|\u{1FA79}+\u26AA|bandaz,gaza$` },
+  { id: "dziecko", name: "Dziecko", short: "Dziecko", color: "amber", icon: "\u{1F9F8}", items: `
+    Pieluchy|\u{1F476}|pieluch,pampers;Chusteczki nawil\u017Cane|\u{1F9FB}+\u{1F476}|chusteczki naw,nawilzan;Mleko modyfikowane|\u{1F37C}|mleko mod,bebilon,bebiko,nan$;Kaszka|\u{1F963}+\u{1F476}|kaszk;Mus owocowy|\u{1F34E}+\u{1F476}|mus$,musy$,mus ow,tubk;Obiadek w s\u0142oiczku|\u{1FAD9}+\u{1F476}|sloicz,obiadek;Chrupki dla dzieci|\u{1F33D}+\u{1F476}|chrupki dla;Soczek|\u{1F9C3}+\u{1F476}|soczk,soczek;Butelka|\u{1F37C}+\u{1F4A7}|butelk;Smoczek|\u{1F476}+\u2764\uFE0F|smocz;
+    Krem na odparzenia|\u{1F9F4}+\u{1F476}|sudocrem,odparz,krem na odp;P\u0142yn do k\u0105pieli dla dzieci|\u{1F6C1}+\u{1F476}|plyn do kapieli dla;Szampon dla dzieci|\u{1FAE7}+\u{1F476}|szampon dla;Kredki|\u{1F58D}\uFE0F|kredk,flamast;Plastelina|\u{1F3A8}|plastel,farbk;Zabawka|\u{1F9F8}|zabawk;Ba\u0144ki mydlane|\u{1FAE7}|bank;Balony|\u{1F388}|balon;Naklejki|\u2B50|naklej` },
+  { id: "zwierzaki", name: "Zwierzaki", short: "Zwierzaki", color: "brown", icon: "\u{1F43E}", items: `
+    Karma dla kota|\u{1F408}|karma,karmy$,karme$,dla kota,saszetk;Karma mokra dla kota|\u{1F96B}+\u{1F408}|mokra dla k;\u017Bwirek|\u{1F408}+\u26AA|zwir;Przysmaki dla kota|\u{1F408}+\u{1F41F}|przysmaki dla k;Karma dla psa|\u{1F415}|dla psa,karma dla p;Karma mokra dla psa|\u{1F96B}+\u{1F415}|mokra dla p;Przysmaki dla psa|\u{1F9B4}|przysmak;Woreczki na psie kupy|\u{1F415}+\u{1F5D1}\uFE0F|woreczki na p,worki dla p;
+    Karma dla ryb|\u{1F420}|dla ryb;Karma dla ptak\xF3w|\u{1F426}|dla ptak,slonina;Karma dla kr\xF3lika|\u{1F407}|dla krol,dla chom,sian;Zabawka dla kota|\u{1F9F6}|zabawka dla` },
+  { id: "inne", name: "Inne", short: "Inne", color: "grey", icon: "\u{1F6D2}", items: `` }
 ];
 var norm = (s) => String(s || "").toLowerCase().replace(/ł/g, "l").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9%]+/g, " ").trim();
 var PRODUCTS = SHELVES.flatMap((shelf) => shelf.items.split(";").map((s) => s.trim()).filter(Boolean).map((line) => {
   const [name, icon, stems] = line.split("|");
-  return { name, icon, shelf: shelf.id, key: norm(name), stems: stems.split(",") };
+  return { name, icon, shelf: shelf.id, key: norm(name), stems: (stems || norm(name)).split(",").map((s) => s.endsWith("$") ? `${norm(s)}$` : norm(s)) };
 }));
 var shelfOf = (id) => SHELVES.find((s) => s.id === id) || SHELVES[SHELVES.length - 1];
-var SHEET = [.../* @__PURE__ */ new Set([...SHELVES.map((s) => s.icon), ...PRODUCTS.map((p) => p.icon)])];
-var SHEET_COLS = 12;
+var RECENT_ICON = "\u{1F552}";
+var SHEET = [.../* @__PURE__ */ new Set([RECENT_ICON, ...SHELVES.map((s) => s.icon), ...PRODUCTS.flatMap((p) => p.icon.split("+"))])];
+var SHEET_COLS = 16;
 var BY_KEY = new Map(PRODUCTS.map((p) => [p.key, p]));
 function recognise(text) {
   const key = norm(text);
@@ -10043,11 +10074,12 @@ function suggest(text, history2 = {}, now = Date.now(), limit = 12) {
   }
   return out.sort((a, b) => b.score - a.score).slice(0, limit).map((c) => c.name);
 }
-var BASICS = ["Chleb", "Mleko", "Jajka", "Mas\u0142o", "Pomidory", "Banany", "Ser \u017C\xF3\u0142ty", "Kurczak", "Makaron", "Woda", "Papier toaletowy", "Kawa"];
+var BASICS = ["Chleb", "Mleko", "Jajka", "Mas\u0142o", "Pomidory", "Banany", "Ser \u017C\xF3\u0142ty", "Kurczak", "Makaron", "Woda niegazowana", "Papier toaletowy", "Kawa ziarnista"];
 function recent(history2 = {}, now = Date.now(), limit = 16) {
   const own = Object.values(history2).sort((a, b) => rank(b, now) - rank(a, now)).map((h) => h.name);
   const keys = new Set(own.map(norm));
-  return [...own, ...BASICS.filter((n3) => !keys.has(norm(n3)))].slice(0, Math.max(limit, 0));
+  const kinds = new Set(own.map(recognise));
+  return [...own, ...BASICS.filter((n3) => !keys.has(norm(n3)) && !kinds.has(recognise(n3)))].slice(0, Math.max(limit, 0));
 }
 
 // www/floorplan/home/shopping-card.js
@@ -10080,36 +10112,65 @@ function settle2(server, pending2) {
 }
 var STYLE19 = `${BASE}
   input, button { font-family:inherit; }
-  .top { display:flex; align-items:flex-end; justify-content:space-between; gap:12px; padding:4px 6px 14px; }
-  h1 { margin:0; font-size:1.9em; line-height:1.05; letter-spacing:-.03em; font-weight:700; }
-  .top small { display:block; margin-top:5px; font-size:.82em; color: var(--h-muted); }
-  .ring { flex:none; width:52px; height:52px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:.76em; font-weight:700;
-    background: radial-gradient(closest-side, var(--ring-in, var(--card-background-color, #fff)) 79%, transparent 80%), conic-gradient(var(--h-accent) calc(var(--p) * 1%), rgba(127,127,127,.22) 0); }
-  .shop { ${TILE} padding:12px 0 14px; }
-  .find { position:relative; margin:0 12px; display:flex; align-items:center; gap:10px; height:52px; padding:0 8px 0 16px; border-radius:18px; background: var(--home-tile, rgba(127,127,127,.1)); }
+  .wrap { container: shopping / inline-size; }
+  .wrap[data-view="shop"] .listpage, .wrap[data-view="list"] .shop { display:none; }
+  /* the shop: as tall as the screen, the shelves and the goods scroll on their own */
+  .shop { display:flex; flex-direction:column; gap:10px; min-height:420px; height: calc(100vh - 104px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    height: calc(100svh - 104px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); }
+  .bar { flex:none; display:flex; gap:8px; }
+  .find { ${TILE} flex:1; min-width:0; display:flex; align-items:center; gap:10px; height:54px; box-sizing:border-box; padding:0 8px 0 16px; border-radius:18px; }
   .find:focus-within { box-shadow:inset 0 0 0 2px var(--h-accent); }
-  .find input { flex:1; min-width:0; height:100%; border:0; outline:0; background:none; color:inherit; font-size:max(16px, 1em); font-weight:500; }
+  .find input { flex:1; min-width:0; height:100%; border:0; outline:0; background:none; color:inherit; font-size:max(16px, 1em); font-weight:500; text-overflow:ellipsis; }
   .find input::placeholder { color: var(--h-muted); opacity:1; font-weight:400; }
   .find input::-webkit-search-cancel-button { display:none; }
   .find button { height:38px; border-radius:12px; padding:0 14px; font-size:.84em; font-weight:700; background: var(--h-accent); color: var(--h-on-accent); }
-  .row { display:flex; overflow-x:auto; scrollbar-width:none; overscroll-behavior-x:contain; }
-  .row::-webkit-scrollbar { display:none; }
-  .tabs { gap:6px; padding:12px 12px 10px; }
-  .tabs button { flex:none; height:36px; display:flex; align-items:center; gap:6px; padding:0 13px 0 8px; border-radius:12px; font-size:.8em; font-weight:600; white-space:nowrap; color: var(--h-muted); }
-  .tabs button:first-child { padding-left:13px; }
-  .tabs button[aria-pressed="true"] { background: var(--tint); color:#101715; }
-  .tabs .pic { --s:22px; }
-  .goods { gap:8px; padding:0 12px; }
-  .good { position:relative; flex:none; width:88px; height:104px; border-radius:18px; display:flex; flex-direction:column; align-items:center; gap:5px; padding:12px 6px 6px; box-sizing:border-box; background: var(--home-tile, rgba(127,127,127,.1)); transition: background-color .15s, transform .12s; }
-  .good:active { transform:scale(.95); }
-  .good .pic { --s:46px; }
-  .good b { max-width:100%; font-size:.72em; line-height:1.15; font-weight:600; text-align:center; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; }
-  .good .n { position:absolute; top:6px; right:6px; min-width:20px; height:20px; box-sizing:border-box; padding:0 5px; border-radius:10px; font-size:.68em; line-height:20px; font-weight:700; text-align:center; }
-  .good .n { color: var(--h-muted); background: rgba(127,127,127,.18); }
+  .tolist { flex:none; display:flex; align-items:center; gap:8px; height:54px; padding:0 8px 0 14px; border-radius:18px; font-size:.9em; font-weight:700; background: var(--h-accent); color: var(--h-on-accent); transition: transform .12s; }
+  .tolist:active { transform:scale(.96); }
+  .tolist ha-icon { --mdc-icon-size:21px; }
+  .tolist span { min-width:30px; height:38px; box-sizing:border-box; padding:0 8px; border-radius:12px; line-height:38px; text-align:center; background: rgba(0,0,0,.16); }
+  .body { flex:1; min-height:0; display:flex; gap:10px; }
+  .rail, .goods { overflow-y:auto; overscroll-behavior:contain; scrollbar-width:none; }
+  .rail::-webkit-scrollbar, .goods::-webkit-scrollbar { display:none; }
+  .rail { ${TILE} flex:none; width:84px; box-sizing:border-box; display:flex; flex-direction:column; gap:2px; padding:6px; border-radius:22px; }
+  .rail button { position:relative; flex:none; min-height:66px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; padding:6px 2px; border-radius:16px; font-size:.64em; line-height:1.1; font-weight:600; text-align:center; color: var(--h-muted); }
+  .rail button > span:not(.pic) { max-width:100%; overflow-wrap:anywhere; }
+  .rail .pic { --s:32px; }
+  .rail button[aria-pressed="true"] { background: var(--tint); color:#101715; }
+  .rail i { position:absolute; top:4px; right:8px; min-width:18px; height:18px; box-sizing:border-box; padding:0 4px; border-radius:9px; font-style:normal; font-size:1em; line-height:18px; font-weight:700; background: var(--h-accent); color: var(--h-on-accent); }
+  .side { ${TILE} flex:1; min-width:0; box-sizing:border-box; display:flex; flex-direction:column; border-radius:22px; overflow:hidden; }
+  .side h2 { flex:none; display:flex; align-items:baseline; justify-content:space-between; gap:8px; margin:0; padding:14px 16px 10px; font-size:1.1em; font-weight:650; letter-spacing:-.015em; }
+  .side h2 span { flex:none; font-size:.68em; font-weight:500; letter-spacing:0; color: var(--h-muted); }
+  .goods { flex:1; min-height:0; display:grid; grid-template-columns:repeat(auto-fill, minmax(78px, 1fr)); grid-auto-rows:max-content; gap:8px; padding:0 10px 12px; }
+  .good { position:relative; height:112px; border-radius:18px; background: var(--home-tile, rgba(127,127,127,.1)); transition: background-color .15s, transform .12s; }
+  .good:has(.add:active) { transform:scale(.95); }
+  .good .add { width:100%; height:100%; box-sizing:border-box; display:flex; flex-direction:column; align-items:center; gap:5px; padding:14px 5px 6px; border-radius:18px; }
+  .good .pic { --s:48px; }
+  .good b { max-width:100%; font-size:.72em; line-height:1.15; font-weight:600; text-align:center; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:break-word; hyphens:auto; }
+  .good .n { position:absolute; top:5px; right:5px; min-width:22px; height:22px; box-sizing:border-box; padding:0 5px; border-radius:11px; font-size:.7em; line-height:22px; font-weight:700; text-align:center; color: var(--h-muted); background: rgba(127,127,127,.18); }
   .good.in { background: var(--tint); color:#101715; }
   .good.in .n { background:#101715; color:#fff; }
   .good.first { box-shadow:inset 0 0 0 2px var(--h-accent); }
-  .pic { flex:none; display:block; width:var(--s); height:var(--s); font-size:calc(var(--s) * .8); line-height:var(--s); text-align:center; background-repeat:no-repeat; background-size:calc(var(--s) * ${SHEET_COLS}) auto; }
+  .good .sub { position:absolute; top:0; left:0; width:38px; height:38px; display:flex; align-items:flex-start; justify-content:flex-start; padding:5px; }
+  .good .sub ha-icon { --mdc-icon-size:14px; width:22px; height:22px; align-items:center; justify-content:center; border-radius:11px; background: rgba(16,23,21,.14); }
+  /* the list: a page of its own */
+  .top { display:flex; align-items:center; gap:12px; padding:2px 4px 0; }
+  .top > div:not(.ring) { flex:1; min-width:0; }
+  .back { flex:none; width:46px; height:46px; border-radius:16px; display:flex; align-items:center; justify-content:center; background: var(--ha-card-background, var(--card-background-color, rgba(127,127,127,.12))); }
+  h1 { margin:0; font-size:1.6em; line-height:1.05; letter-spacing:-.03em; font-weight:700; }
+  .top small { display:block; margin-top:4px; font-size:.82em; color: var(--h-muted); }
+  .ring { flex:none; width:52px; height:52px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:.76em; font-weight:700;
+    background: radial-gradient(closest-side, var(--ring-in, var(--card-background-color, #fff)) 79%, transparent 80%), conic-gradient(var(--h-accent) calc(var(--p) * 1%), rgba(127,127,127,.22) 0); }
+  .more { display:flex; align-items:center; justify-content:center; gap:8px; width:100%; height:52px; margin-top:0; border-radius:18px; font-size:.9em; font-weight:600; background: var(--home-tile, rgba(127,127,127,.12)); }
+  /* a wide screen shows both */
+  @container shopping (min-width: 860px) {
+    .both { display:grid; grid-template-columns:minmax(0,1fr) 400px; gap:22px; align-items:start; }
+    .both > .shop.shop { display:flex; } .both > .listpage.listpage { display:block; }
+    .tolist, .back, .more { display:none !important; }
+    .rail { width:104px; } .rail button { font-size:.7em; }
+    .goods { grid-template-columns:repeat(auto-fill, minmax(96px, 1fr)); }
+  }
+  .pic { flex:none; display:block; width:var(--s); height:var(--s); font-size:calc(var(--s) * .8); line-height:var(--s); text-align:center; background-repeat:no-repeat; background-size:calc(var(--s) * ${SHEET_COLS}) auto; position:relative; }
+  .pic .corner { width:54%; height:54%; font-size:.54em; line-height:1.3; background-size:${SHEET_COLS * 100}% auto; position:absolute; right:-10%; bottom:-6%; filter: drop-shadow(0 1px 1px rgba(0,0,0,.35)); }
   .list { columns:310px; column-gap:14px; margin-top:14px; }
   .group { ${TILE} break-inside:avoid; margin:0 0 14px; padding:14px 8px 8px; overflow:hidden; }
   .group h2 { display:flex; align-items:center; justify-content:space-between; margin:0; padding:0 8px 8px; font-size:.86em; font-weight:600; color: color-mix(in srgb, var(--c, currentColor) 45%, var(--h-text)); }
@@ -10159,9 +10220,11 @@ function loadSheet() {
 }
 var rows = Math.ceil(SHEET.length / SHEET_COLS);
 function picture(icon) {
-  const i = SHEET.indexOf(icon);
-  if (!sheet || i < 0) return `<span class="pic" aria-hidden="true">${icon}</span>`;
-  return `<span class="pic" aria-hidden="true" style="background-image:url('${escapeHtml(sheet)}');background-position:${i % SHEET_COLS / (SHEET_COLS - 1) * 100}% ${rows > 1 ? Math.floor(i / SHEET_COLS) / (rows - 1) * 100 : 0}%"></span>`;
+  const [main, extra] = icon.split("+");
+  const i = SHEET.indexOf(main);
+  const corner = extra ? picture(extra).replace('class="pic"', 'class="pic corner"') : "";
+  if (!sheet || i < 0) return `<span class="pic" aria-hidden="true">${main}${corner}</span>`;
+  return `<span class="pic" aria-hidden="true" style="background-image:url('${escapeHtml(sheet)}');background-position:${i % SHEET_COLS / (SHEET_COLS - 1) * 100}% ${rows > 1 ? Math.floor(i / SHEET_COLS) / (rows - 1) * 100 : 0}%">${corner}</span>`;
 }
 if (typeof HTMLElement !== "undefined" && !customElements.get("home-shopping-card")) {
   class HomeShoppingCard extends HomeCard {
@@ -10175,6 +10238,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-shopping-car
       this._memory = { items: {}, shelves: {} };
       this._tab = "recent";
       this._text = "";
+      this._view = "shop";
       this._queue = Promise.resolve();
       this._flushNow = () => {
         if (document.hidden) this._flushAll();
@@ -10192,12 +10256,26 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-shopping-car
     watched() {
       return [this._config.entity];
     }
+    // „zakupki#lista” opens the list at once (the alert about the shopping leads there); the plain address the shop.
+    _follow() {
+      const view = location.hash === "#lista" ? "list" : "shop";
+      if (view !== this._view) {
+        this._view = view;
+        if (this._config && this._hass) this.update();
+      }
+    }
     connectedCallback() {
+      this._onWay || (this._onWay = () => this._follow());
+      window.addEventListener("location-changed", this._onWay);
+      window.addEventListener("popstate", this._onWay);
+      this._follow();
       waitingForSheet.add(this);
       document.addEventListener("visibilitychange", this._flushNow);
       if (this._hass && this._config) this._subscribe();
     }
     disconnectedCallback() {
+      window.removeEventListener("location-changed", this._onWay);
+      window.removeEventListener("popstate", this._onWay);
       waitingForSheet.delete(this);
       document.removeEventListener("visibilitychange", this._flushNow);
       this._flushAll();
@@ -10391,8 +10469,9 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-shopping-car
         const p = recognise(n3);
         const qty = on2.get(norm(n3));
         const [, tint] = pigmentOf(shelfOf(shelf).color);
-        return `<button class="good ${qty ? "in" : ""} ${typed && !i ? "first" : ""}" data-add="${i}" style="--tint:${tint}" aria-label="${escapeHtml(qty ? `${n3}, na li\u015Bcie: ${qty}. Dodaj jeszcze` : `Dodaj: ${n3}`)}">
-          ${picture(p ? p.icon : shelfOf(shelf).icon)}<b>${escapeHtml(n3)}</b><span class="n">${qty ? qty > 1 ? `\xD7${qty}` : "\u2713" : "+"}</span></button>`;
+        const label = escapeHtml(n3);
+        return `<div class="good ${qty ? "in" : ""} ${typed && !i ? "first" : ""}" style="--tint:${tint}"><button class="add" data-add="${i}" aria-label="${qty ? `${label}, na li\u015Bcie: ${qty}. Dodaj jeszcze` : `Dodaj: ${label}`}">
+          ${picture(p ? p.icon : shelfOf(shelf).icon)}<b lang="pl">${label}</b><span class="n">${qty ? qty > 1 ? qty : "\u2713" : "+"}</span></button>${qty ? `<button class="sub" data-sub="${i}" aria-label="${qty > 1 ? "Mniej" : "Zdejmij z listy"}: ${label}"><ha-icon icon="mdi:minus"></ha-icon></button>` : ""}</div>`;
       }).join("");
     }
     // What is not on the list yet comes first. Put in order when the shelf is opened, so nothing moves under the finger.
@@ -10420,24 +10499,32 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-shopping-car
       const items = this._items();
       const todo = items.filter((i) => i.status !== DONE);
       const done = items.filter((i) => i.status === DONE);
-      const tabs = [{ id: "recent", name: "Ostatnie", color: "grey" }, ...SHELVES.filter((s) => s.id !== "inne")];
+      const tabs = [{ id: "recent", name: "Ostatnie", short: "Ostatnie", color: "grey", icon: RECENT_ICON }, ...SHELVES.filter((s) => s.id !== "inne")];
+      const tab = tabs.find((t) => t.id === this._tab) || tabs[0];
       const groups = SHELVES.map((s) => ({ s, list: todo.filter((i) => i.shelf === s.id) })).filter((g) => g.list.length);
-      const many = (n3) => `${n3} ${plural(n3, "rzecz", "rzeczy", "rzeczy")}`;
+      const many = (n3) => `${n3} ${plural(n3, "produkt", "produkty", "produkt\xF3w")}`;
       const sub = this._error || (!this._loaded ? "Wczytuj\u0119\u2026" : todo.length ? `${many(todo.length)} do kupienia` : done.length ? "Wszystko w koszyku" : "Lista jest pusta");
       const typed = this._text.trim();
       const goods = this._goods(items);
-      paint(this.shadowRoot, `<style>${STYLE19}</style>
-        <div class="top"><div><h1>${escapeHtml(this._config.name || "Zakupy")}</h1><small role="status">${escapeHtml(sub)}</small></div>${items.length ? `<div class="ring" style="--p:${Math.round(done.length / items.length * 100)}" aria-label="W koszyku ${done.length} z ${items.length}">${done.length}/${items.length}</div>` : ""}</div>
-        <div class="shop">
-          <form class="find"><ha-icon icon="mdi:magnify"></ha-icon><input type="search" placeholder="Dodaj, np. 2 mleka, chleb" aria-label="Dodaj do listy" autocomplete="off" autocorrect="off" enterkeyhint="done"><button type="submit" ${typed ? "" : "hidden"}>Dodaj</button></form>
-          <div class="row tabs" ${typed ? 'hidden style="display:none"' : ""}>${tabs.map((s) => `<button data-tab="${s.id}" aria-pressed="${this._tab === s.id}" style="--tint:${pigmentOf(s.color)[1]}">${s.icon ? picture(s.icon) : ""}${escapeHtml(s.name)}</button>`).join("")}</div>
-          <div class="row goods" ${typed ? 'style="padding-top:12px"' : ""}>${goods}</div>
-        </div>
-        <div class="list">${groups.map(({ s, list }) => {
+      paint(this.shadowRoot, `<style>${STYLE19}</style><div class="wrap" data-view="${this._view}"><div class="both">
+        <section class="shop">
+          <div class="bar"><form class="find"><ha-icon icon="mdi:magnify"></ha-icon><input type="search" placeholder="Szukaj lub wpisz" aria-label="Dodaj do listy, np. 2 mleka, chleb" autocomplete="off" autocorrect="off" enterkeyhint="done"><button type="submit" ${typed ? "" : 'hidden style="display:none"'}>Dodaj</button></form>
+            <button class="tolist" data-view="list" aria-label="Lista: ${many(todo.length)}"><ha-icon icon="mdi:format-list-checks"></ha-icon>Lista<span>${todo.length}</span></button></div>
+          <div class="body"><nav class="rail" aria-label="Dzia\u0142y" ${typed ? 'style="display:none"' : ""}>${tabs.map((s) => {
+        const n3 = s.id === "recent" ? 0 : todo.filter((i) => i.shelf === s.id).length;
+        return `<button data-tab="${s.id}" aria-pressed="${tab === s}" style="--tint:${pigmentOf(s.color)[1]}">${picture(s.icon)}<span>${escapeHtml(s.short)}</span>${n3 ? `<i aria-label="na li\u015Bcie: ${n3}">${n3}</i>` : ""}</button>`;
+      }).join("")}</nav>
+            <div class="side"><h2>${typed ? "Wyniki" : escapeHtml(tab.name)}<span>${many(this._shown.length)}</span></h2><div class="goods">${goods}</div></div></div>
+        </section>
+        <section class="listpage">
+          <div class="top"><button class="back" data-view="shop" aria-label="Wr\xF3\u0107 do sklepu"><ha-icon icon="mdi:arrow-left"></ha-icon></button><div><h1>${escapeHtml(this._config.name || "Lista zakup\xF3w")}</h1><small role="status">${escapeHtml(sub)}</small></div>${items.length ? `<div class="ring" style="--p:${Math.round(done.length / items.length * 100)}" aria-label="W koszyku ${done.length} z ${items.length}">${done.length}/${items.length}</div>` : ""}</div>
+          <div class="list">${groups.map(({ s, list }) => {
         const [deep, tint] = pigmentOf(s.color);
         return `<section class="group" style="--deep:${deep};--tint:${tint};--c:${roomColor(s.color)}"><h2>${escapeHtml(s.name)}<span>${list.length}</span></h2>${list.map((i) => this._item(i)).join("")}</section>`;
       }).join("")}${done.length ? `<section class="group basket"><h2>W koszyku<button data-clear class="${this._sure ? "sure" : ""}">${this._sure ? "Na pewno wyczy\u015Bci\u0107?" : "Wyczy\u015B\u0107"}</button></h2>${done.map((i) => this._item(i)).join("")}</section>` : ""}</div>
-        ${this._loaded && !items.length ? `<div class="empty">${picture("\u{1F6D2}")}<b>Nic nie trzeba kupowa\u0107</b><small>Dotknij produktu na p\xF3\u0142ce albo wpisz w\u0142asny.</small></div>` : "<div hidden></div>"}
+          ${this._loaded && !items.length ? `<div class="empty">${picture("\u{1F6D2}")}<b>Nic nie trzeba kupowa\u0107</b><small>Wr\xF3\u0107 do sklepu i dotknij produktu.</small></div>` : "<div hidden></div>"}
+          <button class="more" data-view="shop"><ha-icon icon="mdi:plus"></ha-icon>Dodaj produkty</button>
+        </section></div></div>
         ${this._toast ? `<div class="toast" role="status"><span>${escapeHtml(this._toast.text)}</span>${this._toast.undo ? "<button data-undo>Cofnij</button>" : ""}</div>` : ""}`);
     }
     _submit() {
@@ -10460,7 +10547,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-shopping-car
         if (!e.target.closest(".find")) return;
         this._text = e.target.value;
         this.update();
-        root.querySelector(".goods").scrollLeft = 0;
+        root.querySelector(".goods").scrollTop = 0;
       });
       root.addEventListener("submit", (e) => {
         e.preventDefault();
@@ -10487,10 +10574,20 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-shopping-car
             root.querySelector(".find input").value = "";
             this._text = "";
           }
+        } else if (d.sub) {
+          const key = norm(this._shown[Number(d.sub)]);
+          const i = this._items().find((x) => x.key === key && x.status !== DONE);
+          if (i && i.qty > 1) this._change(i.uid, { summary: formatItem(i.name, i.qty - 1) });
+          else if (i) this._change(i.uid, {}, { removed: true });
+        } else if (d.view) {
+          this._view = d.view;
+          this.update();
+          this.scrollIntoView({ block: "start" });
+          window.scrollTo({ top: 0 });
         } else if (d.tab) {
           this._tab = d.tab;
           this._order = null;
-          root.querySelector(".goods").scrollLeft = 0;
+          root.querySelector(".goods").scrollTop = 0;
         } else if (d.tick) {
           const i = find2(d.tick);
           if (i) this._change(i.uid, { status: i.status === DONE ? OPEN : DONE });
