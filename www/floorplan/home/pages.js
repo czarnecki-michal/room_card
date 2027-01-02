@@ -25,6 +25,19 @@ export function addRoom(el) { rooms.add(el); if (pager) pager.queue(); }
 export function dropRoom(el) { rooms.delete(el); if (pager) pager.queue(); }
 
 const LAYER_CSS = 'position:absolute; left:0; top:0; width:1px; height:0; pointer-events:none; visibility:hidden;';
+export const MAX_FIT = 3;
+// Tiles as large as the screen allows: from the roomiest step to the tightest, until the card is no taller than its screen.
+export function fitRoom(el, view) {
+  const min = parseFloat(getComputedStyle(el).minHeight) || 0;
+  const key = `${el.offsetWidth}|${view}|${min}|${el.fitKey}`;
+  if (el._fitted === key) return;
+  for (let level = 0; level <= MAX_FIT; level++) {
+    el.fit = level;
+    if (el.offsetHeight <= min + 1) break;
+  }
+  el._fitted = key;
+}
+
 const TAIL = 92; // the dock with its margins
 
 // `paused()`: no pages now (the dashboard is being edited). Returns stop().
@@ -41,7 +54,7 @@ export function startPages(paused = () => false) {
   const scrolled = () => (scroller ? scroller.scrollTop : window.scrollY);
 
   const clear = () => {
-    for (const el of rooms) { el.removeAttribute('page'); el.style.removeProperty('margin-top'); }
+    for (const el of rooms) { el.removeAttribute('page'); el.fit = 0; el._fitted = null; el.style.removeProperty('margin-top'); }
     if (layer) layer.remove();
     if (dots) dots.remove();
     if (list.length) snapEl().style.removeProperty('scroll-snap-type');
@@ -84,6 +97,7 @@ export function startPages(paused = () => false) {
       list.forEach((el) => el.setAttribute('page', ''));
     }
     const vh = view();
+    list.forEach((el) => fitRoom(el, vh));
     // The notch: the same inset the cards use for their height.
     const probe = list[0];
     const inset = parseFloat(getComputedStyle(probe).scrollMarginTop) || 0;
@@ -186,4 +200,33 @@ export const PAGE_STYLE = `
   :host([page]) .graph:not(:empty) { flex:1 1 46px; min-height:46px; max-height:none; }
   :host([page]) .graph:empty { display:block; flex:1 1 0; }
   :host([page]) .graph svg { position:absolute; inset:auto 0 0; height:min(100%, 170px); }
+  /* tighter steps, set by fitRoom */
+  :host([page][fit]) .graph:not(:empty) { flex-basis:26px; min-height:26px; }
+  :host([page][fit]) .cam:not(.on) { aspect-ratio:auto; height:58px; }
+  :host([page][fit]) .cam .play { flex-direction:row; justify-content:flex-start; gap:12px; padding:0 12px; }
+  :host([page][fit]) .cam .play i { width:38px; height:38px; }
+  :host([page][fit]) .cam .play i ha-icon { --mdc-icon-size:22px; }
+  :host([page][fit]) .cam .play small { margin:0 0 0 auto; }
+  :host([page][fit="2"]) .chip:not(.confirm):not(.vac) small, :host([page][fit="3"]) .chip:not(.confirm):not(.vac.on) small { display:none; }
+  :host([page][fit="2"]) .chip, :host([page][fit="3"]) .chip { height:40px; }
+  :host([page][fit="3"]) .card { gap:6px; padding-bottom:10px; }
+  :host([page][fit="3"]) .chip { padding:0 10px 0 8px; }
+`;
+// … and the same steps for the cards inside it.
+export const FIT_LIGHTS = `
+  :host([compact][fit]) .tile { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:0 8px; padding:12px 12px 13px; min-height:58px; box-sizing:border-box; }
+  :host([compact][fit]) .top { display:contents; }
+  :host([compact][fit]) .tile .ic { grid-area:1 / 1; }
+  :host([compact][fit]) .name { grid-area:1 / 2; margin:0; }
+  :host([compact][fit]) .pct { grid-area:1 / 3; }
+  :host([compact][fit]) .bar { grid-area:2 / 1 / 3 / 4; margin-top:9px; }
+  :host([compact][fit]) .sub { display:none; }
+  :host([compact][fit="3"]) .tile { padding:8px 10px 9px; min-height:46px; }
+  :host([compact][fit="3"]) .bar { margin-top:6px; }
+  :host([compact][fit="3"]) .grid { gap:6px; }
+`;
+export const FIT_CLIMATE = `
+  :host([fit="2"]) .in, :host([fit="3"]) .in { padding-top:8px; padding-bottom:8px; row-gap:5px; }
+  :host([fit="3"]) .bar { display:none; }
+  :host([fit="3"]) .grid { gap:6px; }
 `;

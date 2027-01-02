@@ -2,6 +2,7 @@
 import {
   BASE, TILE, HomeCard, escapeHtml, brightnessPct, dimmable, lightColor, nameOf, plural, moreInfo, bindPress, domainOf, waiting,
 } from './common.js';
+import { FIT_LIGHTS } from './pages.js';
 import { LIGHTS_PIGMENT } from '../pigment.js';
 
 const ICONS = { light: 'mdi:lightbulb', switch: 'mdi:power-socket-eu', fan: 'mdi:fan', input_boolean: 'mdi:toggle-switch' };
@@ -61,7 +62,7 @@ const STYLE = BASE + `
   :host([compact]) .bar { height:12px; border-radius:6px; margin-top:8px; }
   :host([compact]) .bar .fill { border-radius:6px; }
   :host([compact]) .sub { padding-top:2px; margin-top:8px; min-height:12px; font-size:.66em; }
-` + LIGHTS_PIGMENT;
+` + LIGHTS_PIGMENT + FIT_LIGHTS;
 
 if (typeof HTMLElement !== 'undefined' && !customElements.get('home-lights-card')) {
   class HomeLightsCard extends HomeCard {

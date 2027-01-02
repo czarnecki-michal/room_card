@@ -406,7 +406,7 @@ var init_registry = __esm({
 var CARD_VERSION;
 var init_version = __esm({
   "www/floorplan/version.js"() {
-    CARD_VERSION = "0.43.0";
+    CARD_VERSION = "0.44.0";
   }
 });
 
@@ -6361,6 +6361,241 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-rooms-card")
   window.customCards.push({ type: "home-rooms-card", name: "Home \u2013 pokoje", description: "Lista pokoi: co dzia\u0142a, temperatura, \u015Bwiat\u0142a i odkurzacz jednym klikni\u0119ciem" });
 }
 
+// www/floorplan/home/pages.js
+var rooms = /* @__PURE__ */ new Set();
+var pager = null;
+function nextStart({ prev, prevHeight = 0, top, view, lead, tail: tail2 }) {
+  return Math.max(top - lead, prev + Math.max(view, prevHeight ? prevHeight + lead + tail2 : 0));
+}
+var pagesFit = (width, height) => width < 768 && height >= 560;
+var parentOf = (el) => el.assignedSlot || el.parentElement || el.getRootNode() && el.getRootNode().host || null;
+function scrollerOf(el) {
+  for (let p = parentOf(el); p && p !== document.body && p !== document.documentElement; p = parentOf(p)) {
+    if (/(auto|scroll)/.test(getComputedStyle(p).overflowY) && p.scrollHeight > p.clientHeight + 1) return p;
+  }
+  return null;
+}
+function addRoom(el) {
+  rooms.add(el);
+  if (pager) pager.queue();
+}
+function dropRoom(el) {
+  rooms.delete(el);
+  if (pager) pager.queue();
+}
+var LAYER_CSS = "position:absolute; left:0; top:0; width:1px; height:0; pointer-events:none; visibility:hidden;";
+var MAX_FIT = 3;
+function fitRoom(el, view) {
+  const min = parseFloat(getComputedStyle(el).minHeight) || 0;
+  const key = `${el.offsetWidth}|${view}|${min}|${el.fitKey}`;
+  if (el._fitted === key) return;
+  for (let level2 = 0; level2 <= MAX_FIT; level2++) {
+    el.fit = level2;
+    if (el.offsetHeight <= min + 1) break;
+  }
+  el._fitted = key;
+}
+var TAIL = 92;
+function startPages(paused = () => false) {
+  if (pager) pager.stop();
+  let frame = 0;
+  let scroller = null;
+  let layer = null;
+  let dots = null;
+  let list = [];
+  let starts = [];
+  const snapEl = () => scroller || document.documentElement;
+  const view = () => scroller ? scroller.clientHeight : window.innerHeight;
+  const scrolled = () => scroller ? scroller.scrollTop : window.scrollY;
+  const clear = () => {
+    for (const el of rooms) {
+      el.removeAttribute("page");
+      el.fit = 0;
+      el._fitted = null;
+      el.style.removeProperty("margin-top");
+    }
+    if (layer) layer.remove();
+    if (dots) dots.remove();
+    if (list.length) snapEl().style.removeProperty("scroll-snap-type");
+    layer = null;
+    dots = null;
+    list = [];
+  };
+  const mark = () => {
+    if (!dots) return;
+    const at = scrolled() + view() / 2;
+    let on2 = 0;
+    starts.forEach((s, i) => {
+      if (s <= at) on2 = i;
+    });
+    [...dots.children].forEach((d, i) => {
+      d.style.opacity = i === on2 ? "1" : ".32";
+      d.style.height = i === on2 ? "16px" : "6px";
+    });
+  };
+  const layout = () => {
+    frame = 0;
+    if (from || release != null) return;
+    const shown2 = [...rooms].filter((el) => el.isConnected && el.getClientRects().length);
+    if (paused() || !shown2.length || !pagesFit(window.innerWidth, window.innerHeight)) {
+      clear();
+      return;
+    }
+    shown2.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
+    if (!layer || !layer.isConnected || shown2.length !== list.length || shown2.some((el, i) => el !== list[i])) {
+      clear();
+      list = shown2;
+      scroller = scrollerOf(list[0]);
+      if (scroller && getComputedStyle(scroller).position === "static") scroller.style.position = "relative";
+      layer = document.createElement("div");
+      layer.style.cssText = LAYER_CSS;
+      layer.innerHTML = "<i></i>".repeat(list.length + 1);
+      (scroller || document.body).appendChild(layer);
+      dots = document.createElement("div");
+      dots.style.cssText = "position:fixed; z-index:4; right:3px; top:50%; transform:translateY(-50%); display:flex; flex-direction:column; gap:6px; pointer-events:none;";
+      dots.setAttribute("aria-hidden", "true");
+      const color = getComputedStyle(list[0]).getPropertyValue("--primary-text-color").trim() || "#888";
+      dots.innerHTML = "<i></i>".repeat(list.length + 1);
+      for (const d of dots.children) d.style.cssText = `display:block; width:5px; border-radius:3px; background:${color}; transition: height .2s, opacity .2s;`;
+      document.body.appendChild(dots);
+      list.forEach((el) => el.setAttribute("page", ""));
+    }
+    const vh = view();
+    list.forEach((el) => fitRoom(el, vh));
+    const probe = list[0];
+    const inset = parseFloat(getComputedStyle(probe).scrollMarginTop) || 0;
+    const lead = 12 + inset;
+    const zero = layer.getBoundingClientRect().top;
+    starts = [0];
+    list.forEach((el, i) => {
+      const r = el.getBoundingClientRect();
+      const margin = parseFloat(el.style.marginTop) || 0;
+      const own = r.top - zero - margin;
+      starts.push(nextStart({ prev: starts[i], prevHeight: i ? list[i - 1].offsetHeight : 0, top: own, view: vh, lead, tail: TAIL + bottomInset(el) }));
+      const want = Math.max(0, Math.round(starts[i + 1] + lead - own));
+      if (Math.abs(want - margin) > 1) el.style.marginTop = `${want}px`;
+    });
+    [...layer.children].forEach((m, i) => {
+      const next = starts[i + 1];
+      const height = next != null ? next - starts[i] : Math.max(vh, list[i - 1].offsetHeight + lead + TAIL + bottomInset(list[i - 1]));
+      m.style.cssText = `position:absolute; left:0; width:1px; top:${starts[i]}px; height:${height}px; scroll-snap-align:start; scroll-snap-stop:always;`;
+    });
+    snapEl().style.scrollSnapType = "y mandatory";
+    mark();
+  };
+  const bottomInset = (el) => parseFloat(getComputedStyle(el).scrollMarginBottom) || 0;
+  const queue = () => {
+    if (!frame) frame = requestAnimationFrame(layout);
+  };
+  const sizes = new ResizeObserver(queue);
+  sizes.observe(document.body);
+  const watch = () => rooms.forEach((el) => sizes.observe(el));
+  watch();
+  let from = null;
+  let release = null;
+  const hold = (i) => {
+    if (!layer || release === i) return;
+    if (release != null && layer.children[release]) layer.children[release].style.scrollSnapAlign = "start";
+    release = i;
+    if (i != null) layer.children[i].style.scrollSnapAlign = "none";
+  };
+  let back = 0;
+  const onTouch = (e) => {
+    clearTimeout(back);
+    hold(null);
+    if (!layer || e.touches.length !== 1) {
+      from = null;
+      return;
+    }
+    const y = scrolled();
+    let i = 0;
+    starts.forEach((s, n3) => {
+      if (s <= y + 2) i = n3;
+    });
+    const end = (starts[i + 1] != null ? starts[i + 1] : Infinity) - view();
+    from = { y, i, top: y <= starts[i] + 60, bottom: y >= end - 60 };
+  };
+  const onLift = () => {
+    from = null;
+    clearTimeout(back);
+    back = setTimeout(() => hold(null), 900);
+  };
+  const onScroll = () => {
+    if (from) {
+      const d = scrolled() - from.y;
+      hold(d > 36 && from.bottom || d < -36 && from.top && from.i > 0 ? from.i : null);
+    }
+    mark();
+  };
+  window.addEventListener("touchstart", onTouch, { passive: true, capture: true });
+  window.addEventListener("touchend", onLift, { passive: true, capture: true });
+  window.addEventListener("touchcancel", onLift, { passive: true, capture: true });
+  window.addEventListener("resize", queue);
+  window.addEventListener("scroll", onScroll, { passive: true, capture: true });
+  const timer2 = setInterval(() => {
+    watch();
+    queue();
+  }, 1e3);
+  queue();
+  const me = {
+    queue,
+    stop() {
+      cancelAnimationFrame(frame);
+      clearInterval(timer2);
+      clearTimeout(back);
+      window.removeEventListener("touchstart", onTouch, { capture: true });
+      window.removeEventListener("touchend", onLift, { capture: true });
+      window.removeEventListener("touchcancel", onLift, { capture: true });
+      sizes.disconnect();
+      window.removeEventListener("resize", queue);
+      window.removeEventListener("scroll", onScroll, { capture: true });
+      clear();
+      if (pager === me) pager = null;
+    }
+  };
+  pager = me;
+  return me.stop;
+}
+var PAGE_STYLE = `
+  :host([page]) { display:flex; flex-direction:column; box-sizing:border-box;
+    scroll-margin-top: env(safe-area-inset-top, 0px); scroll-margin-bottom: env(safe-area-inset-bottom, 0px);
+    min-height: calc(100vh - 104px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    min-height: calc(100svh - 104px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); }
+  :host([page]) .card { flex:1; }
+  /* the temperature takes the room that is left, the switches sit low, near the thumb */
+  :host([page]) .graph:not(:empty) { flex:1 1 46px; min-height:46px; max-height:none; }
+  :host([page]) .graph:empty { display:block; flex:1 1 0; }
+  :host([page]) .graph svg { position:absolute; inset:auto 0 0; height:min(100%, 170px); }
+  /* tighter steps, set by fitRoom */
+  :host([page][fit]) .graph:not(:empty) { flex-basis:26px; min-height:26px; }
+  :host([page][fit]) .cam:not(.on) { aspect-ratio:auto; height:58px; }
+  :host([page][fit]) .cam .play { flex-direction:row; justify-content:flex-start; gap:12px; padding:0 12px; }
+  :host([page][fit]) .cam .play i { width:38px; height:38px; }
+  :host([page][fit]) .cam .play i ha-icon { --mdc-icon-size:22px; }
+  :host([page][fit]) .cam .play small { margin:0 0 0 auto; }
+  :host([page][fit="2"]) .chip:not(.confirm):not(.vac) small, :host([page][fit="3"]) .chip:not(.confirm):not(.vac.on) small { display:none; }
+  :host([page][fit="2"]) .chip, :host([page][fit="3"]) .chip { height:40px; }
+  :host([page][fit="3"]) .card { gap:6px; padding-bottom:10px; }
+  :host([page][fit="3"]) .chip { padding:0 10px 0 8px; }
+`;
+var FIT_LIGHTS = `
+  :host([compact][fit]) .tile { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:0 8px; padding:12px 12px 13px; min-height:58px; box-sizing:border-box; }
+  :host([compact][fit]) .top { display:contents; }
+  :host([compact][fit]) .tile .ic { grid-area:1 / 1; }
+  :host([compact][fit]) .name { grid-area:1 / 2; margin:0; }
+  :host([compact][fit]) .pct { grid-area:1 / 3; }
+  :host([compact][fit]) .bar { grid-area:2 / 1 / 3 / 4; margin-top:9px; }
+  :host([compact][fit]) .sub { display:none; }
+  :host([compact][fit="3"]) .tile { padding:8px 10px 9px; min-height:46px; }
+  :host([compact][fit="3"]) .bar { margin-top:6px; }
+  :host([compact][fit="3"]) .grid { gap:6px; }
+`;
+var FIT_CLIMATE = `
+  :host([fit="2"]) .in, :host([fit="3"]) .in { padding-top:8px; padding-bottom:8px; row-gap:5px; }
+  :host([fit="3"]) .bar { display:none; }
+  :host([fit="3"]) .grid { gap:6px; }
+`;
+
 // www/floorplan/home/lights-card.js
 var ICONS = { light: "mdi:lightbulb", switch: "mdi:power-socket-eu", fan: "mdi:fan", input_boolean: "mdi:toggle-switch" };
 function lightTile(hass, conf) {
@@ -6417,7 +6652,7 @@ var STYLE7 = BASE + `
   :host([compact]) .bar { height:12px; border-radius:6px; margin-top:8px; }
   :host([compact]) .bar .fill { border-radius:6px; }
   :host([compact]) .sub { padding-top:2px; margin-top:8px; min-height:12px; font-size:.66em; }
-` + LIGHTS_PIGMENT;
+` + LIGHTS_PIGMENT + FIT_LIGHTS;
 if (typeof HTMLElement !== "undefined" && !customElements.get("home-lights-card")) {
   class HomeLightsCard extends HomeCard {
     static getStubConfig(hass) {
@@ -6687,7 +6922,7 @@ var STYLE9 = BASE + `
     .in { grid-template-columns: auto minmax(0, 1fr) auto; padding:12px; }
     .step { grid-column:auto; gap:4px; }
   }
-` + CLIMATE_PIGMENT;
+` + CLIMATE_PIGMENT + FIT_CLIMATE;
 if (typeof HTMLElement !== "undefined" && !customElements.get("home-climate-card")) {
   class HomeClimateCard extends HomeCard {
     static getStubConfig(hass) {
@@ -6791,198 +7026,134 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-climate-card
   window.customCards.push({ type: "home-climate-card", name: "Home \u2013 termostat", description: "Ma\u0142y kafelek grzejnika lub klimatyzacji: plus i minus, pasek do przeci\u0105gania, w\u0142\u0105cznik", preview: true });
 }
 
-// www/floorplan/home/pages.js
-var rooms = /* @__PURE__ */ new Set();
-var pager = null;
-function nextStart({ prev, prevHeight = 0, top, view, lead, tail: tail2 }) {
-  return Math.max(top - lead, prev + Math.max(view, prevHeight ? prevHeight + lead + tail2 : 0));
-}
-var pagesFit = (width, height) => width < 768 && height >= 560;
-var parentOf = (el) => el.assignedSlot || el.parentElement || el.getRootNode() && el.getRootNode().host || null;
-function scrollerOf(el) {
-  for (let p = parentOf(el); p && p !== document.body && p !== document.documentElement; p = parentOf(p)) {
-    if (/(auto|scroll)/.test(getComputedStyle(p).overflowY) && p.scrollHeight > p.clientHeight + 1) return p;
+// www/floorplan/modules/camera.js
+init_registry();
+init_plan_render();
+init_popup_style();
+var cameraModule = {
+  badge(stateObj, conf) {
+    if (!stateObj) return { icon: "mdi:help", active: false, pulse: false, unavailable: true };
+    return {
+      icon: conf.icon || "mdi:cctv",
+      active: ["recording", "streaming"].includes(stateObj.state),
+      pulse: false,
+      unavailable: stateObj.state === "unavailable"
+    };
+  },
+  tap(ctx) {
+    const el = document.createElement("floorplan-camera-popup");
+    el.conf = ctx.conf;
+    el.card = ctx.card;
+    el.hass = ctx.hass;
+    ctx.card.openPopup(el, ctx.anchor);
   }
-  return null;
+};
+registerModule("camera", cameraModule);
+function streamUrl(stateObj) {
+  const token = stateObj && stateObj.attributes.access_token;
+  return token ? `/api/camera_proxy_stream/${stateObj.entity_id}?token=${encodeURIComponent(token)}` : null;
 }
-function addRoom(el) {
-  rooms.add(el);
-  if (pager) pager.queue();
+function snapshotUrl(stateObj, now = Date.now()) {
+  const pic = stateObj && stateObj.attributes.entity_picture;
+  if (!pic) return null;
+  return `${pic}${pic.includes("?") ? "&" : "?"}t=${now}`;
 }
-function dropRoom(el) {
-  rooms.delete(el);
-  if (pager) pager.queue();
+function playCamera(img, state, onLive = () => {
+}) {
+  const live2 = streamUrl(state());
+  let mode = "snap";
+  let triedLive = false;
+  let timer2 = null;
+  const snap2 = () => {
+    const url = snapshotUrl(state());
+    if (url) img.src = url;
+  };
+  const poll = () => {
+    onLive(false);
+    if (!timer2) timer2 = setInterval(snap2, 2e3);
+  };
+  const goLive = () => {
+    triedLive = true;
+    mode = "live";
+    img.src = live2;
+    onLive(true);
+  };
+  const onLoad = () => {
+    if (mode === "snap" && !triedLive && live2 && !timer2) goLive();
+  };
+  const onError = () => {
+    if (mode === "live") {
+      mode = "snap";
+      snap2();
+    }
+    poll();
+  };
+  img.addEventListener("load", onLoad);
+  img.addEventListener("error", onError);
+  if (snapshotUrl(state())) snap2();
+  else if (live2) goLive();
+  if (!live2) poll();
+  return () => {
+    clearInterval(timer2);
+    img.removeEventListener("load", onLoad);
+    img.removeEventListener("error", onError);
+    img.removeAttribute("src");
+  };
 }
-var LAYER_CSS = "position:absolute; left:0; top:0; width:1px; height:0; pointer-events:none; visibility:hidden;";
-var TAIL = 92;
-function startPages(paused = () => false) {
-  if (pager) pager.stop();
-  let frame = 0;
-  let scroller = null;
-  let layer = null;
-  let dots = null;
-  let list = [];
-  let starts = [];
-  const snapEl = () => scroller || document.documentElement;
-  const view = () => scroller ? scroller.clientHeight : window.innerHeight;
-  const scrolled = () => scroller ? scroller.scrollTop : window.scrollY;
-  const clear = () => {
-    for (const el of rooms) {
-      el.removeAttribute("page");
-      el.style.removeProperty("margin-top");
-    }
-    if (layer) layer.remove();
-    if (dots) dots.remove();
-    if (list.length) snapEl().style.removeProperty("scroll-snap-type");
-    layer = null;
-    dots = null;
-    list = [];
-  };
-  const mark = () => {
-    if (!dots) return;
-    const at = scrolled() + view() / 2;
-    let on2 = 0;
-    starts.forEach((s, i) => {
-      if (s <= at) on2 = i;
-    });
-    [...dots.children].forEach((d, i) => {
-      d.style.opacity = i === on2 ? "1" : ".32";
-      d.style.height = i === on2 ? "16px" : "6px";
-    });
-  };
-  const layout = () => {
-    frame = 0;
-    if (from || release != null) return;
-    const shown2 = [...rooms].filter((el) => el.isConnected && el.getClientRects().length);
-    if (paused() || !shown2.length || !pagesFit(window.innerWidth, window.innerHeight)) {
-      clear();
-      return;
-    }
-    shown2.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
-    if (!layer || !layer.isConnected || shown2.length !== list.length || shown2.some((el, i) => el !== list[i])) {
-      clear();
-      list = shown2;
-      scroller = scrollerOf(list[0]);
-      if (scroller && getComputedStyle(scroller).position === "static") scroller.style.position = "relative";
-      layer = document.createElement("div");
-      layer.style.cssText = LAYER_CSS;
-      layer.innerHTML = "<i></i>".repeat(list.length + 1);
-      (scroller || document.body).appendChild(layer);
-      dots = document.createElement("div");
-      dots.style.cssText = "position:fixed; z-index:4; right:3px; top:50%; transform:translateY(-50%); display:flex; flex-direction:column; gap:6px; pointer-events:none;";
-      dots.setAttribute("aria-hidden", "true");
-      const color = getComputedStyle(list[0]).getPropertyValue("--primary-text-color").trim() || "#888";
-      dots.innerHTML = "<i></i>".repeat(list.length + 1);
-      for (const d of dots.children) d.style.cssText = `display:block; width:5px; border-radius:3px; background:${color}; transition: height .2s, opacity .2s;`;
-      document.body.appendChild(dots);
-      list.forEach((el) => el.setAttribute("page", ""));
-    }
-    const vh = view();
-    const probe = list[0];
-    const inset = parseFloat(getComputedStyle(probe).scrollMarginTop) || 0;
-    const lead = 12 + inset;
-    const zero = layer.getBoundingClientRect().top;
-    starts = [0];
-    list.forEach((el, i) => {
-      const r = el.getBoundingClientRect();
-      const margin = parseFloat(el.style.marginTop) || 0;
-      const own = r.top - zero - margin;
-      starts.push(nextStart({ prev: starts[i], prevHeight: i ? list[i - 1].offsetHeight : 0, top: own, view: vh, lead, tail: TAIL + bottomInset(el) }));
-      const want = Math.max(0, Math.round(starts[i + 1] + lead - own));
-      if (Math.abs(want - margin) > 1) el.style.marginTop = `${want}px`;
-    });
-    [...layer.children].forEach((m, i) => {
-      const next = starts[i + 1];
-      const height = next != null ? next - starts[i] : Math.max(vh, list[i - 1].offsetHeight + lead + TAIL + bottomInset(list[i - 1]));
-      m.style.cssText = `position:absolute; left:0; width:1px; top:${starts[i]}px; height:${height}px; scroll-snap-align:start; scroll-snap-stop:always;`;
-    });
-    snapEl().style.scrollSnapType = "y mandatory";
-    mark();
-  };
-  const bottomInset = (el) => parseFloat(getComputedStyle(el).scrollMarginBottom) || 0;
-  const queue = () => {
-    if (!frame) frame = requestAnimationFrame(layout);
-  };
-  const sizes = new ResizeObserver(queue);
-  sizes.observe(document.body);
-  const watch = () => rooms.forEach((el) => sizes.observe(el));
-  watch();
-  let from = null;
-  let release = null;
-  const hold = (i) => {
-    if (!layer || release === i) return;
-    if (release != null && layer.children[release]) layer.children[release].style.scrollSnapAlign = "start";
-    release = i;
-    if (i != null) layer.children[i].style.scrollSnapAlign = "none";
-  };
-  let back = 0;
-  const onTouch = (e) => {
-    clearTimeout(back);
-    hold(null);
-    if (!layer || e.touches.length !== 1) {
-      from = null;
-      return;
-    }
-    const y = scrolled();
-    let i = 0;
-    starts.forEach((s, n3) => {
-      if (s <= y + 2) i = n3;
-    });
-    const end = (starts[i + 1] != null ? starts[i + 1] : Infinity) - view();
-    from = { y, i, top: y <= starts[i] + 60, bottom: y >= end - 60 };
-  };
-  const onLift = () => {
-    from = null;
-    clearTimeout(back);
-    back = setTimeout(() => hold(null), 900);
-  };
-  const onScroll = () => {
-    if (from) {
-      const d = scrolled() - from.y;
-      hold(d > 36 && from.bottom || d < -36 && from.top && from.i > 0 ? from.i : null);
-    }
-    mark();
-  };
-  window.addEventListener("touchstart", onTouch, { passive: true, capture: true });
-  window.addEventListener("touchend", onLift, { passive: true, capture: true });
-  window.addEventListener("touchcancel", onLift, { passive: true, capture: true });
-  window.addEventListener("resize", queue);
-  window.addEventListener("scroll", onScroll, { passive: true, capture: true });
-  const timer2 = setInterval(() => {
-    watch();
-    queue();
-  }, 1e3);
-  queue();
-  const me = {
-    queue,
-    stop() {
-      cancelAnimationFrame(frame);
-      clearInterval(timer2);
-      clearTimeout(back);
-      window.removeEventListener("touchstart", onTouch, { capture: true });
-      window.removeEventListener("touchend", onLift, { capture: true });
-      window.removeEventListener("touchcancel", onLift, { capture: true });
-      sizes.disconnect();
-      window.removeEventListener("resize", queue);
-      window.removeEventListener("scroll", onScroll, { capture: true });
-      clear();
-      if (pager === me) pager = null;
-    }
-  };
-  pager = me;
-  return me.stop;
-}
-var PAGE_STYLE = `
-  :host([page]) { display:flex; flex-direction:column; box-sizing:border-box;
-    scroll-margin-top: env(safe-area-inset-top, 0px); scroll-margin-bottom: env(safe-area-inset-bottom, 0px);
-    min-height: calc(100vh - 104px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
-    min-height: calc(100svh - 104px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); }
-  :host([page]) .card { flex:1; }
-  /* the temperature takes the room that is left, the switches sit low, near the thumb */
-  :host([page]) .graph:not(:empty) { flex:1 1 46px; min-height:46px; max-height:none; }
-  :host([page]) .graph:empty { display:block; flex:1 1 0; }
-  :host([page]) .graph svg { position:absolute; inset:auto 0 0; height:min(100%, 170px); }
+var STYLE10 = BASE_STYLE + `
+  .view { position:relative; margin-top:12px; border-radius:14px; overflow:hidden; background:#000; aspect-ratio:16/9; }
+  .view > * { display:block; width:100%; height:100%; object-fit:contain; }
+  .view .msg { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:.85rem; opacity:.7; }
+  .actions { display:flex; justify-content:flex-end; margin-top:10px; }
+  .actions button { font:inherit; font-size:.8rem; color:inherit; border:0; cursor:pointer; border-radius:14px; padding:7px 12px;
+                    background: color-mix(in srgb, var(--primary-text-color, #e6e9ee) 8%, transparent); }
+  .actions button:hover { background: color-mix(in srgb, var(--primary-text-color, #e6e9ee) 14%, transparent); }
 `;
+if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-camera-popup")) {
+  class FloorplanCameraPopup extends HTMLElement {
+    constructor() {
+      super();
+      this.attachShadow({ mode: "open" });
+      this.wide = true;
+    }
+    set hass(hass) {
+      this._hass = hass;
+      const st = hass.states[this.conf.entity];
+      if (!this._built) this._build(st);
+      this._st = st;
+    }
+    _build(st) {
+      this._built = true;
+      const name = this.conf.name || st && st.attributes.friendly_name || this.conf.entity;
+      const state = !st ? "niedost\u0119pna" : { recording: "Nagrywa", streaming: "Na \u017Cywo", idle: "Gotowa", unavailable: "Niedost\u0119pna" }[st.state] || st.state;
+      this.shadowRoot.innerHTML = `<style>${STYLE10}</style>
+        <div class="head"><h2>${escapeHtml(name)}<div class="sub">${escapeHtml(state)}</div></h2></div>
+        <div class="view"></div>
+        <div class="actions"><button class="more">Szczeg\xF3\u0142y i nagrania</button></div>`;
+      this.shadowRoot.querySelector(".more").addEventListener("click", () => {
+        if (this.card && this.card.fireMoreInfo) this.card.fireMoreInfo(this.conf.entity);
+      });
+      const view = this.shadowRoot.querySelector(".view");
+      if (!st || st.state === "unavailable") {
+        view.innerHTML = '<div class="msg">Kamera jest niedost\u0119pna</div>';
+        return;
+      }
+      if (!snapshotUrl(st) && !streamUrl(st)) {
+        view.innerHTML = '<div class="msg">Kamera nie podaje obrazu</div>';
+        return;
+      }
+      const img = document.createElement("img");
+      img.alt = name;
+      this._stop = playCamera(img, () => this._hass.states[this.conf.entity]);
+      view.appendChild(img);
+    }
+    disconnectedCallback() {
+      if (this._stop) this._stop();
+      this._stop = null;
+    }
+  }
+  customElements.define("floorplan-camera-popup", FloorplanCameraPopup);
+}
 
 // www/floorplan/home/room-card.js
 function historyPoints(list) {
@@ -7059,7 +7230,7 @@ function sparkPath(points, w, h, from, to, pad = 3, buckets = 24, minSpan = 0) {
   const y = (v) => h - pad - (v - min) / span * (h - pad * 2);
   return monotonePath(series.map(([t, v]) => [x(t), y(v)]));
 }
-var STYLE10 = BASE + `
+var STYLE11 = BASE + `
   .card { padding:16px; display:flex; flex-direction:column; gap:12px; position:relative; overflow:hidden; }
   /* The room's colour: a soft wash at the top and the tint of its icon. */
   .card::before { content:''; position:absolute; inset:0 0 auto 0; height:120px; pointer-events:none;
@@ -7100,6 +7271,19 @@ var STYLE10 = BASE + `
   .chip .dot ha-icon { --mdc-icon-size:15px; }
   .chip b { font-weight:600; white-space:nowrap; }
   .chip small { color: var(--h-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  /* the camera stays dark until asked for */
+  .cam { position:relative; aspect-ratio:16/9; flex:none; border-radius:18px; overflow:hidden; background:#0b0e0d; color:#fff; }
+  .cam img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; cursor:pointer; }
+  .cam:not(.on) img, .cam.on .play, .cam:not(.on) .stop, .cam:not(.on) .live { display:none; }
+  .cam .play { position:absolute; inset:0; width:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; color:inherit; }
+  .cam .play i { width:56px; height:56px; border-radius:50%; display:flex; align-items:center; justify-content:center; background: var(--h-accent); color: var(--h-on-accent, #fff); }
+  .cam .play i ha-icon { --mdc-icon-size:30px; }
+  .cam .play b { font-size:.88em; font-weight:600; }
+  .cam .play small { font-size:.74em; opacity:.7; margin-top:-5px; }
+  .cam .play:disabled { opacity:.5; cursor:default; }
+  .cam .play:focus-visible { outline:2px solid var(--h-accent); outline-offset:-3px; border-radius:18px; }
+  .cam .live { position:absolute; left:10px; top:10px; padding:4px 10px; border-radius:10px; font-size:.72em; font-weight:600; background:rgba(0,0,0,.55); pointer-events:none; }
+  .cam .stop { position:absolute; right:8px; top:8px; width:44px; height:44px; border-radius:14px; display:flex; align-items:center; justify-content:center; color:#fff; background:rgba(0,0,0,.55); }
   .err { font-size:.72em; color:#dc2626; }
   .vac.on .dot ha-icon { animation: wiggle 1.6s ease-in-out infinite; }
   @keyframes wiggle { 0%,100% { transform: rotate(-8deg); } 50% { transform: rotate(8deg); } }
@@ -7121,7 +7305,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-room-card"))
     }
     watched() {
       const c = this._config;
-      return [...ids(c.lights), ...ids(c.media), ...ids(c.devices), ...ids(c.climate), c.temperature, c.humidity, c.vacuum].filter(Boolean);
+      return [...ids(c.lights), ...ids(c.media), ...ids(c.devices), ...ids(c.climate), c.temperature, c.humidity, c.vacuum, ids([c.camera || null].filter(Boolean))[0]].filter(Boolean);
     }
     connectedCallback() {
       addRoom(this);
@@ -7131,11 +7315,12 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-room-card"))
     }
     disconnectedCallback() {
       dropRoom(this);
+      this._stopCamera();
       clearInterval(this._histTimer);
     }
     render() {
       const c = this._config;
-      this.shadowRoot.innerHTML = `<style>${STYLE10}</style>
+      this.shadowRoot.innerHTML = `<style>${STYLE11}</style>
         <div class="card">
           <div class="head">
             <span class="dot"><ha-icon icon="${escapeHtml(c.icon || "mdi:door")}"></ha-icon></span>
@@ -7143,6 +7328,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-room-card"))
             <span class="clim"><b class="temp"></b><small class="hum"></small></span>
           </div>
           <div class="graph"></div>
+          <div class="cam"></div>
           <div class="lights"></div>
           <div class="rows"></div>
           <div class="chips"></div>
@@ -7169,11 +7355,86 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-room-card"))
         this._climate.setConfig({ compact: true, entities: c.climate });
         $(".rows").appendChild(this._climate);
       } else $(".rows").remove();
+      this._camera();
       this._chipsKey = null;
       this._confirm = false;
       this._history = null;
       this.update();
       this._loadHistory();
+    }
+    // `camera: camera.x` (or entity + name): a dark tile with a play button; the picture comes only after a tap
+    // and stops when it goes off the screen.
+    _camera() {
+      const el = this.shadowRoot.querySelector(".cam");
+      const conf = this._config.camera;
+      this._stopCamera();
+      if (!conf) {
+        el.remove();
+        return;
+      }
+      const name = typeof conf === "object" && conf.name || nameOf(this._hass, conf);
+      el.innerHTML = `<img alt="${escapeHtml(name)}"><button class="play"><i><ha-icon icon="mdi:play"></ha-icon></i><b>${escapeHtml(name)}</b><small></small></button>
+        <span class="live"></span><button class="stop" title="Wy\u0142\u0105cz podgl\u0105d" aria-label="Wy\u0142\u0105cz podgl\u0105d"><ha-icon icon="mdi:stop"></ha-icon></button>`;
+      el.querySelector(".play").addEventListener("click", () => this._playCamera());
+      el.querySelector(".stop").addEventListener("click", () => this._stopCamera());
+      el.querySelector("img").addEventListener("click", () => moreInfo(this, this._cameraId));
+    }
+    get _cameraId() {
+      const conf = this._config.camera;
+      return conf && (typeof conf === "object" ? conf.entity : conf);
+    }
+    _playCamera() {
+      const el = this.shadowRoot.querySelector(".cam");
+      if (!el || this._camStop) return;
+      const img = el.querySelector("img");
+      const label = el.querySelector(".live");
+      label.textContent = "\u0141\u0105cz\u0119\u2026";
+      el.classList.add("on");
+      let live2 = false;
+      const shown2 = () => {
+        label.textContent = live2 ? "Na \u017Cywo" : "Co 2 sekundy";
+      };
+      const stop = playCamera(img, () => this._hass.states[this._cameraId], (on2) => {
+        live2 = on2;
+        if (!on2) shown2();
+      });
+      img.addEventListener("load", shown2, { once: true });
+      const late = setTimeout(shown2, 4e3);
+      const away = new IntersectionObserver(([e]) => {
+        if (!e.isIntersecting) this._stopCamera();
+      });
+      away.observe(el);
+      const hidden2 = () => {
+        if (document.hidden) this._stopCamera();
+      };
+      document.addEventListener("visibilitychange", hidden2);
+      this._camStop = () => {
+        clearTimeout(late);
+        away.disconnect();
+        document.removeEventListener("visibilitychange", hidden2);
+        img.removeEventListener("load", shown2);
+        stop();
+        el.classList.remove("on");
+      };
+    }
+    _stopCamera() {
+      if (this._camStop) this._camStop();
+      this._camStop = null;
+    }
+    // How tight the tiles are (0 … MAX_FIT): a room that is a screen of its own takes the first step that fits.
+    set fit(level2) {
+      if ((this.getAttribute("fit") || "0") === String(level2)) return;
+      for (const el of [this, this._lights, this._climate]) {
+        if (!el) continue;
+        if (level2) el.setAttribute("fit", level2);
+        else el.removeAttribute("fit");
+      }
+    }
+    // What decides how much room the contents need.
+    get fitKey() {
+      const c = this._config || {};
+      const err = this.shadowRoot.querySelector(".err");
+      return `${ids(c.lights).length}|${ids(c.climate).length}|${this._chipsKey}|${err && !err.hidden}|${!!this._camStop}|${document.fonts ? document.fonts.status : ""}`;
     }
     async _loadHistory() {
       const c = this._config;
@@ -7223,6 +7484,13 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-room-card"))
       const info = roomInfo(hass, { ...c, devices: [...c.devices || [], ...c.climate || []] });
       root.querySelector(".sum").textContent = info.summary;
       root.querySelector(".temp").textContent = info.temp;
+      const play2 = root.querySelector(".cam .play");
+      if (play2) {
+        const cam = hass.states[this._cameraId];
+        const ok = cam && cam.state !== "unavailable" && (snapshotUrl(cam) || streamUrl(cam));
+        play2.disabled = !ok;
+        play2.querySelector("small").textContent = ok ? "Poka\u017C podgl\u0105d" : "Kamera niedost\u0119pna";
+      }
       const humEl = root.querySelector(".hum");
       humEl.textContent = info.humNote ? info.humNote.text : "";
       humEl.dataset.level = info.humNote ? info.humNote.level : "";
@@ -7261,7 +7529,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-room-card"))
         this._chipsKey = chipsKey;
         const host = root.querySelector(".chips");
         this._chips = chips;
-        paint(host, chips.map((ch, i) => `<div class="chip ${ch.confirm ? "confirm" : ""} ${ch.on ? "on" : ""}" data-i="${i}" role="button" tabindex="0">
+        paint(host, chips.map((ch, i) => `<div class="chip ${ch.vacuum ? "vac" : ""} ${ch.confirm ? "confirm" : ""} ${ch.on ? "on" : ""}" data-i="${i}" role="button" tabindex="0">
           <span class="dot ${ch.on ? "on" : ""} ${ch.wait ? "wait" : ""}"><ha-icon icon="${escapeHtml(ch.icon)}"></ha-icon></span><b>${escapeHtml(ch.name)}</b><small>${escapeHtml(ch.state)}</small></div>`).join(""));
         host.hidden = !chips.length;
         host.querySelectorAll(".chip").forEach((el) => {
@@ -7390,7 +7658,7 @@ function setHeaderHidden(hide) {
   } else if (!want && style) style.remove();
   return true;
 }
-var STYLE11 = `
+var STYLE12 = `
   :host { display:block; }
   /* room at the end of the view so the bar never covers the last card */
   .spacer { height: calc(84px + env(safe-area-inset-bottom, 0px)); }
@@ -7483,7 +7751,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-dock-card"))
       const hasMenu = more.length || c.hide_header;
       const btn = (it, i, attr = "data-i") => `<button ${attr}="${i}" title="${escapeHtml(it.name || "")}">
           <ha-icon icon="${escapeHtml(it.icon || "mdi:circle-outline")}"></ha-icon>${it.name ? `<span>${escapeHtml(it.name)}</span>` : ""}</button>`;
-      this.shadowRoot.innerHTML = `<style>${STYLE11}</style><div class="spacer"></div>
+      this.shadowRoot.innerHTML = `<style>${STYLE12}</style><div class="spacer"></div>
         <nav aria-label="Widoki">${items.map((it, i) => btn(it, i)).join("")}
           ${hasMenu ? `<button class="more" aria-haspopup="menu" aria-expanded="false" title="Wi\u0119cej"><ha-icon icon="mdi:dots-horizontal"></ha-icon><span>${escapeHtml(c.more_label || "Wi\u0119cej")}</span></button>` : ""}</nav>
         ${hasMenu ? `<div class="menu" role="menu">${more.map((it, i) => btn(it, i, "data-m")).join("")}
@@ -7574,7 +7842,7 @@ async function makeCard(conf) {
   el.setConfig(conf);
   return el;
 }
-var STYLE12 = `
+var STYLE13 = `
   :host { display:block; }
   .switch { display:flex; gap:4px; padding:4px; margin: 0 auto 12px; width:max-content; max-width:100%; box-sizing:border-box; border-radius:999px;
             background: var(--ha-card-background, rgba(127,127,127,.12)); border: 1px solid var(--ha-card-border-color, rgba(127,127,127,.15));
@@ -7626,7 +7894,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-tabs-card"))
     }
     _render() {
       const tabs = this._config.tabs;
-      this.shadowRoot.innerHTML = `<style>${STYLE12}</style>
+      this.shadowRoot.innerHTML = `<style>${STYLE13}</style>
         <div class="switch" role="tablist">${tabs.map((t, i) => `<button role="tab" data-i="${i}">
           ${t.icon ? `<ha-icon icon="${escapeHtml(t.icon)}"></ha-icon>` : ""}${escapeHtml(t.name || `Karta ${i + 1}`)}</button>`).join("")}</div>
         <div class="body"></div>`;
@@ -7665,7 +7933,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-tabs-card"))
 }
 
 // www/floorplan/home/alerts-card.js
-var STYLE13 = BASE + `
+var STYLE14 = BASE + `
   :host([hidden]) { display:none; }
   .strip { display:flex; flex-wrap:wrap; gap:8px; }
   .chip { display:flex; align-items:center; gap:9px; min-height:44px; box-sizing:border-box; padding:5px 14px 5px 5px;
@@ -7726,7 +7994,7 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-alerts-card"
       return this._config.alerts.map((a) => a.entity);
     }
     render() {
-      this.shadowRoot.innerHTML = `<style>${STYLE13}</style><div class="strip" role="list"></div>`;
+      this.shadowRoot.innerHTML = `<style>${STYLE14}</style><div class="strip" role="list"></div>`;
       this._key = null;
       this.update();
     }
@@ -7769,121 +8037,6 @@ if (typeof HTMLElement !== "undefined" && !customElements.get("home-alerts-card"
 // www/floorplan/home/printer-card.js
 init_live();
 init_paint();
-
-// www/floorplan/modules/camera.js
-init_registry();
-init_plan_render();
-init_popup_style();
-var cameraModule = {
-  badge(stateObj, conf) {
-    if (!stateObj) return { icon: "mdi:help", active: false, pulse: false, unavailable: true };
-    return {
-      icon: conf.icon || "mdi:cctv",
-      active: ["recording", "streaming"].includes(stateObj.state),
-      pulse: false,
-      unavailable: stateObj.state === "unavailable"
-    };
-  },
-  tap(ctx) {
-    const el = document.createElement("floorplan-camera-popup");
-    el.conf = ctx.conf;
-    el.card = ctx.card;
-    el.hass = ctx.hass;
-    ctx.card.openPopup(el, ctx.anchor);
-  }
-};
-registerModule("camera", cameraModule);
-function streamUrl(stateObj) {
-  const token = stateObj && stateObj.attributes.access_token;
-  return token ? `/api/camera_proxy_stream/${stateObj.entity_id}?token=${encodeURIComponent(token)}` : null;
-}
-function snapshotUrl(stateObj, now = Date.now()) {
-  const pic = stateObj && stateObj.attributes.entity_picture;
-  if (!pic) return null;
-  return `${pic}${pic.includes("?") ? "&" : "?"}t=${now}`;
-}
-var STYLE14 = BASE_STYLE + `
-  .view { position:relative; margin-top:12px; border-radius:14px; overflow:hidden; background:#000; aspect-ratio:16/9; }
-  .view > * { display:block; width:100%; height:100%; object-fit:contain; }
-  .view .msg { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:.85rem; opacity:.7; }
-  .actions { display:flex; justify-content:flex-end; margin-top:10px; }
-  .actions button { font:inherit; font-size:.8rem; color:inherit; border:0; cursor:pointer; border-radius:14px; padding:7px 12px;
-                    background: color-mix(in srgb, var(--primary-text-color, #e6e9ee) 8%, transparent); }
-  .actions button:hover { background: color-mix(in srgb, var(--primary-text-color, #e6e9ee) 14%, transparent); }
-`;
-if (typeof HTMLElement !== "undefined" && !customElements.get("floorplan-camera-popup")) {
-  class FloorplanCameraPopup extends HTMLElement {
-    constructor() {
-      super();
-      this.attachShadow({ mode: "open" });
-      this.wide = true;
-    }
-    set hass(hass) {
-      this._hass = hass;
-      const st = hass.states[this.conf.entity];
-      if (!this._built) this._build(st);
-      this._st = st;
-    }
-    _build(st) {
-      this._built = true;
-      const name = this.conf.name || st && st.attributes.friendly_name || this.conf.entity;
-      const state = !st ? "niedost\u0119pna" : { recording: "Nagrywa", streaming: "Na \u017Cywo", idle: "Gotowa", unavailable: "Niedost\u0119pna" }[st.state] || st.state;
-      this.shadowRoot.innerHTML = `<style>${STYLE14}</style>
-        <div class="head"><h2>${escapeHtml(name)}<div class="sub">${escapeHtml(state)}</div></h2></div>
-        <div class="view"></div>
-        <div class="actions"><button class="more">Szczeg\xF3\u0142y i nagrania</button></div>`;
-      this.shadowRoot.querySelector(".more").addEventListener("click", () => {
-        if (this.card && this.card.fireMoreInfo) this.card.fireMoreInfo(this.conf.entity);
-      });
-      const view = this.shadowRoot.querySelector(".view");
-      if (!st || st.state === "unavailable") {
-        view.innerHTML = '<div class="msg">Kamera jest niedost\u0119pna</div>';
-        return;
-      }
-      const img = document.createElement("img");
-      img.alt = name;
-      const snap2 = () => {
-        const url = snapshotUrl(this._hass.states[this.conf.entity]);
-        if (url) img.src = url;
-      };
-      const live2 = streamUrl(st);
-      let mode = "snap";
-      let triedLive = false;
-      const poll = () => {
-        if (!this._timer) this._timer = setInterval(snap2, 2e3);
-      };
-      img.addEventListener("load", () => {
-        if (mode !== "snap" || triedLive || !live2 || this._timer) return;
-        triedLive = true;
-        mode = "live";
-        img.src = live2;
-      });
-      img.addEventListener("error", () => {
-        if (mode === "live") {
-          mode = "snap";
-          snap2();
-        }
-        poll();
-      });
-      if (!snapshotUrl(st) && !live2) {
-        view.innerHTML = '<div class="msg">Kamera nie podaje obrazu</div>';
-        return;
-      }
-      snap2();
-      if (!live2) poll();
-      view.appendChild(img);
-    }
-    disconnectedCallback() {
-      clearInterval(this._timer);
-      this._timer = null;
-      const img = this.shadowRoot.querySelector(".view img");
-      if (img) img.removeAttribute("src");
-    }
-  }
-  customElements.define("floorplan-camera-popup", FloorplanCameraPopup);
-}
-
-// www/floorplan/home/printer-card.js
 var PARTS = {
   status: ["sensor", ["print_status"]],
   stage: ["sensor", ["current_stage", "stage"]],

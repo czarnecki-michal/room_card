@@ -227,16 +227,63 @@ const CHECKS = {
     assert.deepEqual((await swipe(110)).indexOf(12), 0, 'and back');
     await pg.setViewportSize({ width: 375, height: 600 });
     await pg.waitForTimeout(1500);
+    // More lights than even the tightest tiles can take.
+    await pg.evaluate(() => {
+      const el = document.querySelector('home-room-card');
+      el.setConfig({ ...el._config, lights: Array.from({ length: 16 }, () => 'light.salon') });
+      el.hass = window.fakeHass();
+    });
+    await pg.waitForTimeout(1500);
     await pg.evaluate(() => scrollBy(0, document.querySelector('home-room-card').getBoundingClientRect().top - 12));
     await pg.waitForTimeout(600);
     const tall = await swipe(-60);
     assert.ok(tall[0] < 0 && tall[0] > -130 && tall[1] > 300, `still in the tall room: ${tall}`);
-    await swipe(-110);
-    assert.equal((await swipe(-110)).indexOf(12), 1, 'then the next one');
+    let next = -1;
+    for (let i = 0; i < 5 && next < 0; i++) next = (await swipe(-110)).indexOf(12);
+    assert.equal(next, 1, 'then the next one');
     await pg.setViewportSize({ width: 1400, height: 900 });
     await pg.waitForTimeout(1300);
     assert.deepEqual(await pg.evaluate(() => [document.documentElement.style.scrollSnapType, document.querySelectorAll('home-room-card[page]').length,
       [...document.querySelectorAll('home-room-card')].map((e) => e.style.marginTop).join('')]), ['', 0, '']);
+  },
+  'phone: the tiles tighten until the room fits its screen, and loosen again': async () => {
+    const pg = await open('home.html?dock=1&pages=1');
+    const look = async (height) => {
+      await pg.setViewportSize({ width: 390, height });
+      await pg.waitForTimeout(1500);
+      return pg.evaluate(() => {
+        const el = document.querySelector('home-room-card');
+        return [Number(el.getAttribute('fit') || 0), el.offsetHeight - parseFloat(getComputedStyle(el).minHeight)];
+      });
+    };
+    const [roomy, mid, small] = [await look(900), await look(740), await look(600)];
+    assert.equal(roomy[0], 0);
+    assert.ok(mid[0] > 0 && small[0] >= mid[0], `steps: ${[roomy, mid, small]}`);
+    for (const [, over] of [roomy, mid, small]) assert.ok(over <= 1, `fits: ${[roomy, mid, small]}`);
+    assert.equal((await look(900))[0], 0, 'back to large tiles');
+    await pg.setViewportSize({ width: 1400, height: 900 });
+    await pg.waitForTimeout(1300);
+    assert.equal(await pg.locator('home-room-card[fit]').count(), 0);
+  },
+  'room camera: nothing is loaded before the tap, and it stops by itself off the screen': async () => {
+    const pg = await open('home.html');
+    const asked = [];
+    await pg.route('**/api/camera_proxy_stream/**', (r) => { asked.push(r.request().url()); return r.abort(); });
+    const cam = pg.locator('home-room-card .cam');
+    await cam.scrollIntoViewIfNeeded();
+    assert.equal(await cam.locator('img').getAttribute('src'), null);
+    await cam.locator('.play').tap();
+    await pg.waitForTimeout(800);
+    assert.equal(asked.length, 1, 'the live stream is asked for');
+    assert.ok(await cam.locator('img').getAttribute('src'), 'snapshots when the stream fails');
+    await cam.locator('.stop').tap();
+    assert.equal(await cam.locator('img').getAttribute('src'), null);
+    await cam.locator('.play').tap();
+    await pg.waitForTimeout(400);
+    await pg.evaluate(() => scrollTo(0, 0));
+    await pg.waitForTimeout(500);
+    assert.equal(await cam.locator('img').getAttribute('src'), null, 'off the screen');
+    assert.equal(await cam.getAttribute('class'), 'cam');
   },
 };
 
