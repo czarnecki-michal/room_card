@@ -267,6 +267,8 @@ alertem). Alerty w `home-alerts-card`: każdy ma `entity` i warunek (`state`, `s
 `above`, `below`, opcjonalnie `attribute`). `text` może zawierać `{name}`, `{state}`
 i `{attr.nazwa}`. Klik przenosi do `path` (widok), a bez niego otwiera
 szczegóły encji. `level: warn` lub `bad` barwi ikonę na pomarańczowo lub czerwono.
+Rośliny (`plant.*`) i baterie (ikona `mdi:battery…`) mają malutkie chipy z samą nazwą;
+`small: true` albo `false` zmienia to dla dowolnego alertu.
 
 ```yaml
 type: custom:home-alerts-card

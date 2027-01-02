@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { alertActive, alertText } from '../../www/floorplan/home/alerts-card.js';
+import { alertActive, alertText, isSmall, smallText } from '../../www/floorplan/home/alerts-card.js';
 
 const st = (state, attributes = {}) => ({ state, attributes });
 
@@ -16,6 +16,16 @@ test('alertActive: state, state_not, above, below, attribute', () => {
   assert.equal(alertActive({ attribute: 'moisture_status', state: 'Low' }, st('problem', { moisture_status: 'Low' })), true);
   assert.equal(alertActive({ below: 15 }, st('unavailable')), false);
   assert.equal(alertActive({}, undefined), false);
+});
+
+test('plants and batteries get small chips with the name only', () => {
+  const plant = { entity: 'plant.monstera', name: 'Monstera', text: '{name} potrzebuje uwagi' };
+  const battery = { entity: 'sensor.x', name: 'Szeflera', icon: 'mdi:battery-10', below: 15 };
+  const hass = { states: {} };
+  assert.deepEqual([plant, battery, { entity: 'todo.x', above: 0 }, { ...plant, small: false }].map(isSmall), [true, true, false, false]);
+  assert.equal(smallText(hass, plant, st('problem')), 'Monstera');
+  assert.equal(smallText(hass, battery, st('8')), 'Szeflera 8%');
+  assert.equal(smallText(hass, battery, st('8', { unit_of_measurement: '%' })), 'Szeflera 8%');
 });
 
 test('alertText fills name, state and attributes', () => {
