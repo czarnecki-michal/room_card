@@ -5,7 +5,7 @@ import { ALERTS_PIGMENT } from '../pigment.js';
 
 const STYLE = BASE + `
   :host([hidden]) { display:none; }
-  .strip { display:flex; flex-wrap:wrap; gap:8px; }
+  .strip { display:flex; flex-wrap:wrap; align-items:center; gap:8px 6px; }
   .chip { display:flex; align-items:center; gap:9px; min-height:44px; box-sizing:border-box; padding:5px 14px 5px 5px;
           border-radius:22px; background: var(--ha-card-background, var(--card-background-color, #fff));
           border: var(--ha-card-border-width, 1px) solid var(--ha-card-border-color, var(--divider-color, rgba(0,0,0,.06)));
@@ -16,6 +16,11 @@ const STYLE = BASE + `
   .chip b { font-weight:600; }
   .chip.warn { --c: #e0892b; }
   .chip.bad { --c: #e05555; }
+  /* plants and batteries: an icon and a name, after the chips that matter more */
+  .chip.small { order:1; position:relative; min-height:28px; gap:3px; padding:0 8px 0 5px; border-radius:14px; font-size:.68em; }
+  .chip.small .dot { width:18px; height:18px; background:none; }
+  .chip.small .dot ha-icon { --mdc-icon-size:15px; }
+  .chip.small::after { content:''; position:absolute; inset:-8px -2px; }
   .chip:focus-visible { outline:2px solid var(--h-accent); outline-offset:2px; }
 ` + ALERTS_PIGMENT;
 
@@ -36,6 +41,13 @@ export function alertActive(alert, stateObj) {
   if (alert.above != null && !(n > Number(alert.above))) return false;
   if (alert.below != null && !(n < Number(alert.below))) return false;
   return true;
+}
+
+// Plants and batteries can wait, so their chips are small; `small: true` or `false` decides otherwise.
+export const isSmall = (alert) => (alert.small != null ? !!alert.small
+  : String(alert.entity).startsWith('plant.') || /^mdi:battery/.test(alert.icon || ''));
+export function smallText(hass, alert, stateObj) {
+  return nameOf(hass, alert) + (alert.below != null || alert.above != null ? ` ${alertText(hass, { text: '{state}' }, stateObj)}${stateObj.attributes.unit_of_measurement || (/^mdi:battery/.test(alert.icon || '') ? '%' : '')}` : '');
 }
 
 // The chip's text: `{name}`, `{state}` and `{attr.<x>}` are filled in.
@@ -86,8 +98,8 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-alerts-card'
       const shown = this._config.alerts
         .map((a) => ({ a, st: hass.states[a.entity] }))
         .filter(({ a, st }) => alertActive(a, st))
-        .map(({ a, st }) => ({ a, text: alertText(hass, a, st) }));
-      const key = JSON.stringify(shown.map((s) => [s.a.entity, s.text]));
+        .map(({ a, st }) => ({ a, text: alertText(hass, a, st), short: isSmall(a) ? smallText(hass, a, st) : '' }));
+      const key = JSON.stringify(shown.map((s) => [s.a.entity, s.text, s.short]));
       if (key === this._key) return;
       this._key = key;
       this.hidden = !shown.length && !this._config.show_empty;
@@ -96,8 +108,8 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('home-alerts-card'
         return;
       }
       const strip = this.shadowRoot.querySelector('.strip');
-      strip.innerHTML = shown.map(({ a, text }, i) => `<div class="chip ${a.level === 'bad' ? 'bad' : a.level === 'warn' ? 'warn' : ''}" role="listitem" tabindex="0" data-i="${i}">
-        <span class="dot"><ha-icon icon="${escapeHtml(a.icon || 'mdi:alert-circle-outline')}"></ha-icon></span><b>${escapeHtml(text)}</b></div>`).join('');
+      strip.innerHTML = shown.map(({ a, text, short }, i) => `<div class="chip ${a.level === 'bad' ? 'bad' : a.level === 'warn' ? 'warn' : ''} ${short ? 'small' : ''}" role="listitem" aria-label="${escapeHtml(text)}" title="${escapeHtml(text)}" tabindex="0" data-i="${i}">
+        <span class="dot"><ha-icon icon="${escapeHtml(a.icon || 'mdi:alert-circle-outline')}"></ha-icon></span><b>${escapeHtml(short || text)}</b></div>`).join('');
       strip.querySelectorAll('.chip').forEach((el) => {
         const { a } = shown[Number(el.dataset.i)];
         const tap = () => {

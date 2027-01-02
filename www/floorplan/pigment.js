@@ -106,6 +106,8 @@ export const WEATHER_PIGMENT = `
 export const ALERTS_PIGMENT = `
   ${P} .chip { border:0; border-radius:20px; padding:5px 16px 5px 8px; -webkit-backdrop-filter:none; backdrop-filter:none; }
   ${P} .chip .dot { background:none; color:inherit; width:30px; }
+  ${P} .chip.small { border-radius:14px; padding:0 8px 0 5px; }
+  ${P} .chip.small .dot { width:18px; }
   ${P} .chip.warn { background:#f3dcae; color: var(--ink); }
   ${P} .chip.bad { background:#ffc9ae; color: var(--ink); }
 `;
